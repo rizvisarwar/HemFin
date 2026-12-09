@@ -1,6 +1,6 @@
 # HEM-030: Web, bank CSV import and dashboard entry points
 
-**Phase:** 5b (Quick start import) · **Status:** Todo · **Owner:** Engineer · **Depends on:** HEM-028 (spec), HEM-029 (API)
+**Phase:** 5b (Quick start import) · **Status:** Todo · **Owner:** Engineer · **Depends on:** HEM-028 (spec, merged #43), HEM-029 (API)
 
 ## Goal
 Users find the import on the dashboard, upload a CSV, review the analysis, and approve or reject it.
@@ -13,6 +13,14 @@ Users find the import on the dashboard, upload a CSV, review the analysis, and a
 - [ ] Copy tells the user they can edit or delete imported records later. Reject saves nothing.
 - [ ] Error and partial states handled (bad file, too large, no rows, skipped rows with reasons).
 - [ ] Playwright specs on phone and desktop with a synthetic CSV fixture; lint and build pass.
+
+## Decisions from the spec review
+- HEM-030 builds the six new components listed in `docs/design/import.md` 10.2, and makes the changes to `finance.md` and `app-shell.md` listed in section 14.
+- Import gets a row in the More sheet, under Expenses and Income.
+- The reading-state status lines are timed, not real progress; say so in a code comment.
+- The Import button shows counts only; totals come from the API summary.
+- The "Imported" tag shows on expenses, income, contracts and income sources, with a `source=import` filter. The first-run banner dismissal lives in `localStorage` (a convenience, wrapped in try/catch).
+- The consent text is DRAFT: use the wording in the spec, and the PM will review it before anyone beyond the POC testers sees it.
 
 ## Design notes
 - The file goes straight to the analyze endpoint; do not keep it in browser storage.
