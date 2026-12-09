@@ -11,6 +11,7 @@ Full scope of each phase: `docs/PROJECT_PLAN.md`, section 4.
 | 3 | Core Finance | **Built** (HEM-017 to HEM-023; PRs #25 to #28 and #30 to #32). Waiting for the live demo. The scheduled jobs need `JOB_SECRET` (Render and Actions) and the `API_BASE_URL` Actions variable before the FX job can run. |
 | 4 | Documents | **Dropped for the POC** (user, 2026-11-27): no document storage; manual entry instead. |
 | 5 | Notifications | **In progress** (HEM-025 to HEM-027). In-app only: no email or digest (user, 2026-11-27). The user approved the start on 2026-11-27. |
+| 5b | Quick start import | **Proposed** (HEM-028 to HEM-030). Bank CSV import, read and categorised by AI (Haiku) with an approve/reject step, so users don't enter expenses by hand. Needs `ANTHROPIC_API_KEY` on Render. Waiting for the user's go-ahead on order. |
 | 6 | Reports & Forecast | Not started |
 | 7 | Agent platform + Savings Agent | Not started |
 | 8 | Contract Analysis Agent | Later. The file is processed in memory and never stored; only approved fields are saved. |
