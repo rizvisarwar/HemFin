@@ -24,6 +24,14 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
   - Alembic migration (schema `app`) for the `source` column on expenses and income entries, and the idempotency key.
 - [ ] A non-member gets 404. Another space's data is never read or written.
 - [ ] **Tests:** the Anthropic client is behind an interface and **mocked in tests** (no network, no key). Cover: several layouts (Swedish `;` and `,` decimals, debit/credit columns, ISO and dd/mm/yyyy dates), a bad LLM layout (wrong column, invalid JSON, hallucinated category id) triggering retry then fallback then 422, prompt-injection text inside a description (it must not change the layout or categories outside the allowed set), masking of digit runs and emails before the call, missing consent, missing key (503), rate limit, malformed and hostile files (oversized, binary, formula cells, huge rows), duplicates, transfers, recurring detection, commit idempotency, rollback on failure, isolation (stranger 404). Fixtures use synthetic data only, never real bank data.
+- [ ] **Decisions from the HEM-028 spec review (`docs/design/import.md` section 11 and 15):**
+  - The analyse response includes `import_id` (commit is idempotent per `import_id`) and `skipped[]` items of `{row_number, reason_code}` with codes `duplicate_existing`, `zero_amount`, `unreadable_row`, `other_currency`.
+  - Rows in a currency other than SEK are skipped with `other_currency`. SEK only.
+  - `rows[]` carry `kind`, `flags[]` (`unknown_category`, `possible_duplicate`, `possible_transfer`) and `included_by_default`. Possible transfers are **not** skipped: they are flagged and excluded by default. Duplicates of existing records are skipped; duplicates inside the file are flagged and included by default.
+  - `summary` has `months_covered`, expense and income `{count, total}`, and `categories[]` with totals and share. Totals cover the whole file; the browser never sums money.
+  - **Mask `original_description` in the response** with the same rule as the AI call (digit runs of 6 or more, IBAN-like, email-like), so the API never returns more than the AI was allowed to see.
+  - `source` (`manual` | `import`) on expenses, income entries, **contracts and income sources**, with a `source` filter on the list routes. Migration covers all four tables.
+  - Dashboard response adds `has_expenses_or_income` (the existing `has_records` also counts contracts).
 - [ ] Regenerate the TS client.
 
 ## Design notes
