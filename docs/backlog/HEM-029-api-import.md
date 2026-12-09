@@ -1,13 +1,13 @@
 # HEM-029: API, bank CSV import (analyse and commit)
 
-**Phase:** 5b (Quick start import) · **Status:** Todo · **Owner:** Engineer · **Depends on:** HEM-019 (expenses and income), HEM-024 (SEK only)
+**Phase:** 5b (Quick start import) · **Status:** In Review · **Owner:** Engineer · **Depends on:** HEM-019 (expenses and income), HEM-024 (SEK only)
 **PM security review required** (file upload, Spaces).
 
 ## Goal
 A member uploads a bank CSV, gets back an analysis to review, then approves it and the records are created. The file is never stored.
 
 ## Acceptance criteria
-- [ ] **`POST /api/v1/spaces/{space_id}/imports/analyze`** (`require_space_member()`, multipart CSV). Returns a preview, **writes nothing**. The file is processed in memory and discarded.
+- [x] **`POST /api/v1/spaces/{space_id}/imports/analyze`** (`require_space_member()`, multipart CSV). Returns a preview, **writes nothing**. The file is processed in memory and discarded.
   - Limits: CSV only (content check, not just extension), at most 2 MB and 5,000 rows, UTF-8 and Windows-1252 decoding, no formulas or macros evaluated, CSV-injection-safe values.
   - **No manual column mapping anywhere.** The AI works out the file layout.
   - **Step 1, layout detection (Haiku, structured output):** the model gets the header row plus at most 15 sample rows and returns a layout: delimiter, header row, date format, decimal and thousands separators, column roles (date, description/merchant, amount, or debit/credit, optional currency and balance), sign convention, and a confidence. The server validates the layout against a strict schema, then parses **every row deterministically** with it. The LLM never sees the full file and never does arithmetic.
@@ -20,11 +20,11 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
   - **Consent:** the request must carry `ai_consent: true`, otherwise 422. Without consent nothing is sent to the LLM.
   - **Config and secrets:** `ANTHROPIC_API_KEY` is a `SecretStr` in `Settings`, read from env or secret files, never hardcoded, in `.env.example` with a placeholder and `render.yaml` as `sync: false`. A missing key must not stop the whole app: import returns 503 with a clear message and the key name. Per-request timeout, and a per-user and per-space rate limit (for example 5 analyses per hour). Log only counts, latency and token usage, never file content.
   - Response: `{summary, categories, proposed_contracts, proposed_income_sources, rows, skipped}` with a stable `row_id` per row. Cursor pagination is not needed (capped at 5,000 rows).
-- [ ] **`POST /api/v1/spaces/{space_id}/imports/commit`** takes the user's approved selection (row ids to include, category overrides, accepted contract and income-source proposals) plus the analysed rows. The server **re-validates every row** (never trusts client totals) and creates expenses, income entries, contracts and income sources in one transaction, tagged `source = "import"`. Returns counts and created ids. Idempotent per `import_id` (a retry does not duplicate).
+- [x] **`POST /api/v1/spaces/{space_id}/imports/commit`** takes the user's approved selection (row ids to include, category overrides, accepted contract and income-source proposals) plus the analysed rows. The server **re-validates every row** (never trusts client totals) and creates expenses, income entries, contracts and income sources in one transaction, tagged `source = "import"`. Returns counts and created ids. Idempotent per `import_id` (a retry does not duplicate).
   - Alembic migration (schema `app`) for the `source` column on expenses and income entries, and the idempotency key.
-- [ ] A non-member gets 404. Another space's data is never read or written.
-- [ ] **Tests:** the Anthropic client is behind an interface and **mocked in tests** (no network, no key). Cover: several layouts (Swedish `;` and `,` decimals, debit/credit columns, ISO and dd/mm/yyyy dates), a bad LLM layout (wrong column, invalid JSON, hallucinated category id) triggering retry then fallback then 422, prompt-injection text inside a description (it must not change the layout or categories outside the allowed set), masking of digit runs and emails before the call, missing consent, missing key (503), rate limit, malformed and hostile files (oversized, binary, formula cells, huge rows), duplicates, transfers, recurring detection, commit idempotency, rollback on failure, isolation (stranger 404). Fixtures use synthetic data only, never real bank data.
-- [ ] **Decisions from the HEM-028 spec review (`docs/design/import.md` section 11 and 15):**
+- [x] A non-member gets 404. Another space's data is never read or written.
+- [x] **Tests:** the Anthropic client is behind an interface and **mocked in tests** (no network, no key). Cover: several layouts (Swedish `;` and `,` decimals, debit/credit columns, ISO and dd/mm/yyyy dates), a bad LLM layout (wrong column, invalid JSON, hallucinated category id) triggering retry then fallback then 422, prompt-injection text inside a description (it must not change the layout or categories outside the allowed set), masking of digit runs and emails before the call, missing consent, missing key (503), rate limit, malformed and hostile files (oversized, binary, formula cells, huge rows), duplicates, transfers, recurring detection, commit idempotency, rollback on failure, isolation (stranger 404). Fixtures use synthetic data only, never real bank data.
+- [x] **Decisions from the HEM-028 spec review (`docs/design/import.md` section 11 and 15):**
   - The analyse response includes `import_id` (commit is idempotent per `import_id`) and `skipped[]` items of `{row_number, reason_code}` with codes `duplicate_existing`, `zero_amount`, `unreadable_row`, `other_currency`.
   - Rows in a currency other than SEK are skipped with `other_currency`. SEK only.
   - `rows[]` carry `kind`, `flags[]` (`unknown_category`, `possible_duplicate`, `possible_transfer`) and `included_by_default`. Possible transfers are **not** skipped: they are flagged and excluded by default. Duplicates of existing records are skipped; duplicates inside the file are flagged and included by default.
@@ -32,7 +32,7 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
   - **Mask `original_description` in the response** with the same rule as the AI call (digit runs of 6 or more, IBAN-like, email-like), so the API never returns more than the AI was allowed to see.
   - `source` (`manual` | `import`) on expenses, income entries, **contracts and income sources**, with a `source` filter on the list routes. Migration covers all four tables.
   - Dashboard response adds `has_expenses_or_income` (the existing `has_records` also counts contracts).
-- [ ] Regenerate the TS client.
+- [x] Regenerate the TS client.
 
 ## Design notes
 - Module `modules/imports/` (router, schemas, service, parsing, rules). Pure functions for parsing, classification and recurrence detection so they are easy to test.
@@ -42,5 +42,32 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
 - GDPR: bank descriptions can reveal health, religion and similar. Consent text and the Anthropic DPA / privacy notice wording are a PM follow-up before this goes to real users beyond the POC (same item as Phase 8). Do not enable the feature in prod until the user confirms.
 
 ## Handoff log
+
+### 2026-12-09, Engineer (Sonnet): implementation, PR pending review
+**Done** (branch `hem-029-import-api`, module `api/src/hemfin/modules/imports/`):
+- `POST /api/v1/spaces/{id}/imports/analyze` (multipart `file` + `ai_consent`) and `POST .../imports/commit`, both under `require_space_member()` (non-member 404). Analyse writes nothing and keeps the bytes in memory only. Order of checks: member (404), consent (422 `consent_required`), key (503 `ai_unavailable`, detail names `ANTHROPIC_API_KEY`), file checks (413/422), rate-limit gate, AI.
+- Layering: `layout.py` (strict `Layout` schema), `parsing.py` (decode UTF-8/UTF-16 BOM/Windows-1252, content checks, deterministic parse with `Decimal`, heuristic layout fallback), `masking.py` (the single masking rule, also applied to `original_description`), `rules.py` (recurrence, transfer hint, proposal ids), `analyzer.py` (`ImportAnalyzer` protocol, `HaikuImportAnalyzer` on the official `anthropic` SDK, forced tool call with a JSON schema), `service.py`, `router.py`, `ratelimit.py`, `models.py`.
+- Step 1 layout: model sees at most 16 masked raw lines; output validated against `Layout`; whole file parsed deterministically; below 95% parse rate or invalid layout gives one retry with parse-error counts as feedback, then heuristics, then 422 problem+json titled "We couldn't read this file" with `code` in `not_csv | no_rows | unreadable_layout | low_parse_rate | bad_encoding | too_many_rows`. Step 2: unique masked descriptions only (cap 500, chunks of 100), no amounts or dates; every answer validated (category id must be in the space's visible categories and match the row kind, else "Other" plus `unknown_category`; merchant cleaned and masked).
+- Response: `import_id`, `summary` (`months_covered`, `expenses`, `income`, `categories[]` with `share` as a fraction string such as "0.1912"), top-level `categories` (the space's categories, for the per-row select), `proposed_contracts`, `proposed_income_sources`, `rows[]` (flat `amount`/`currency`, `kind`, `flags`, `included_by_default`, newest first), `skipped[]` (`row_number` = file line, codes `duplicate_existing`, `zero_amount`, `unreadable_row`, `other_currency`). Possible transfers are flagged and excluded by default; repeats inside the file are flagged `possible_duplicate` and included; duplicates of existing records (same date, amount and description or merchant) are skipped.
+- Commit: re-validates every row (amount via `validate_amount`, date not in the future, category visible to the space and of the row's kind, text re-cleaned and re-masked, SEK only), recomputes the proposals itself from the posted rows (a posted proposal id that does not match is a 422), 409 `rows_changed` if an included row now duplicates an existing record. One transaction; idempotent per `(space_id, import_id)` through `app.import_batches` (unique constraint plus `ON CONFLICT DO NOTHING`, so concurrent retries are safe). First commit returns 201, a replay returns 200 with the stored result.
+- Migration `0010` (schema `app`): `source` (`manual` | `import`, CHECK) on expenses, income entries, contracts, income sources; `import_batches`. `source` is in all four Out schemas and a `source` query filter is on the four list routes. Dashboard adds `has_expenses_or_income`.
+- Config: `ANTHROPIC_API_KEY` (`SecretStr`, optional, blank = unset, no default) in `Settings`, `api/.env.example` (commented placeholder), `render.yaml` (`sync: false`), `docs/deploy.md`. Plus `ANTHROPIC_MODEL` (default `claude-haiku-5-5`), `IMPORT_AI_TIMEOUT_SECONDS`, `IMPORT_RATE_LIMIT_PER_HOUR` (default 5, per user and per space). Missing key does not stop startup.
+- HEM-024 review nit: `AmountIn` now uses a `field_validator`, so `errors[].loc` is `["body","amount"]` again (tests added).
+- Client regenerated (`npm run gen:api`, drift check clean). One web test fixture gained the new required `has_expenses_or_income` field; no UI change.
+
+**Tests** (all synthetic, Anthropic client mocked, no network or key): masking, parsing and layouts (Swedish `;` with decimal comma and space thousands, `,` with dot decimals, debit/credit, ISO, dd/mm/yyyy and mm/dd/yyyy dates, Windows-1252, UTF-16), hostile files (binary, NUL, oversized, 5,100 rows, huge cells, formula cells, 100 kB cell), layout retry/heuristic/422 paths (invalid JSON, wrong column, out-of-range column), Haiku analyzer with a mocked SDK client (forced tool call, no text in the system prompt, chunking, SDK errors, logs hold no content), prompt-injection (hallucinated or foreign category id, formula merchant, bogus flag, evil layout), missing consent, missing key 503, AI outage 503, rate limit with `Retry-After`, upload size gate (413/411), duplicates, transfers, recurrence, commit idempotency, rollback on a DB failure, tamper cases, stranger 404, cross-space isolation, source filters, dashboard flag, and the migration round trip.
+
+**How to verify**
+- `cd api && uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest` (DB tests need `DATABASE_URL` after `uv run alembic upgrade head`). Result here: 425 passed with a local Postgres 16, 268 passed and 157 skipped without one.
+- `npm run check:api-drift` at the repo root; `cd web && npm run lint && npm run build && npm test`.
+
+**Known limitations and follow-ups**
+- Rate limit is in memory, per API instance (fine for the single free Render instance; move to the DB or a cache if the API scales out).
+- Starlette spools a multipart upload over 1 MB to a temp file for the length of the request (deleted when the request ends). The upload is capped by a Content-Length check before the body is read (413, or 411 when the length is missing), and the in-memory processing never writes the content anywhere else. A strictly memory-only receiver would need a custom body parser.
+- Commit trusts that posted rows came from an analysis only in the sense that each field is re-validated; the file is not stored, so it cannot be compared with the original. A member could post made-up rows, which they could also create by hand through the normal routes, so this adds no new privilege.
+- Contracts created from proposals are not linked to the imported expenses (`contract_id` stays empty), and the dashboard "recurring" and "spent" figures can count the same payments twice. Follow-up for the PM to decide.
+- Weekly cadence is not proposed (ticket lists monthly, quarterly, yearly). Foreign-currency rows are skipped (`other_currency`).
+- GDPR: the feature must stay off in production (no `ANTHROPIC_API_KEY` on Render) until the PM confirms the consent text and the Anthropic DPA wording.
+- I could not call the real Anthropic API (no key, by design). The `anthropic` SDK call shape and the strict layout tool schema are verified against a mock and against the SDK's type stubs only; the first run with a real key should be watched for schema rejections (for example how the model handles `null` for optional columns).
 
 ## Review
