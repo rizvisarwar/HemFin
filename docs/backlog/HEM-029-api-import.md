@@ -43,7 +43,7 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
 
 ## Handoff log
 
-### 2026-12-09, Engineer (Sonnet): implementation, PR pending review
+### 2026-12-09, Engineer (Sonnet): implementation, PR https://github.com/rizvisarwar/HemFin/pull/45
 **Done** (branch `hem-029-import-api`, module `api/src/hemfin/modules/imports/`):
 - `POST /api/v1/spaces/{id}/imports/analyze` (multipart `file` + `ai_consent`) and `POST .../imports/commit`, both under `require_space_member()` (non-member 404). Analyse writes nothing and keeps the bytes in memory only. Order of checks: member (404), consent (422 `consent_required`), key (503 `ai_unavailable`, detail names `ANTHROPIC_API_KEY`), file checks (413/422), rate-limit gate, AI.
 - Layering: `layout.py` (strict `Layout` schema), `parsing.py` (decode UTF-8/UTF-16 BOM/Windows-1252, content checks, deterministic parse with `Decimal`, heuristic layout fallback), `masking.py` (the single masking rule, also applied to `original_description`), `rules.py` (recurrence, transfer hint, proposal ids), `analyzer.py` (`ImportAnalyzer` protocol, `HaikuImportAnalyzer` on the official `anthropic` SDK, forced tool call with a JSON schema), `service.py`, `router.py`, `ratelimit.py`, `models.py`.
