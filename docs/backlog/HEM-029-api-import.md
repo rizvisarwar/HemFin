@@ -133,3 +133,41 @@ Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 431 passed; 
 - OpenAPI and TS client: drift check clean.
 - AmountIn `loc`: unit tests in `test_money.py` and `test_import_db.py` cover it.
 - Not verified: the real Anthropic API (no key, by design). The first run with a key should be watched for schema rejections.
+
+### 2026-12-09, Reviewer (Haiku): Round 2, PR #45 at 3c87188
+
+**CHANGES_REQUESTED.** 1 blocking, 3 nit. The round 1 blocking items are fixed and were verified over HTTP on a real socket. One new blocking finding: duplicate detection misses manually entered records whose description holds a long digit run.
+
+**Round 1 status:** 1 fixed (422 over HTTP; the round 1 head gives 500). 2 fixed (a 900 KB file and a 1.5 MB request show zero temp-file rollovers; the round 1 head rolled over for 1.5 MB). 3 fixed. 4 fixed. 6 fixed for spaced digit groups (the round 1 head leaked two). 9 fixed (test present and passing). 5, 7 and 8 declined by the PM, no action.
+
+**Blocking**
+
+1. `api/src/hemfin/modules/imports/service.py:206-208` (and `:216-218` for income): existing records are compared on their raw description and merchant, but the file side is masked (`service.py:523-524`). A manual expense whose description holds a long digit run never matches its bank line. Reproduced over HTTP: a manual expense "Swish 070 123 45 67 Anna", 50.00 on 2026-03-02. Analysing the same bank line gives `skipped: []` (expected `duplicate_existing` at row 2), and commit returns 201 and creates a second expense (the manual one plus a `[number]` import). Control: a plain-text manual record is matched, so the rule works for text without digits. The gap existed in round 1 for runs of 6 or more digits, and the spaced rule widens it. Expected fix: apply the same masking to the stored texts before comparing (for example `rules.normalise(safe_description(text, 400))` for expense description and merchant in `_existing_keys`, and for income descriptions). Add tests: analyse reports `duplicate_existing`, and commit returns 409 `rows_changed`, for a manual record that contains digits. Confidence: high.
+
+**Nit**
+
+2. `docs/design/import.md:253` and `:277`: the wireframe borders are now two characters out of line after "2 MB" became "900 KB" (line 253 is 66 characters against a 68-character box, line 277 is 72 against 70). Pad the copy to the box width.
+3. `api/src/hemfin/modules/imports/service.py:614`: `assert c.category_id is not None` in production code. The branch is unreachable (every commit item carries a category), and asserts are stripped under `python -O`. Keep the type narrowing without the assert, or drop the Optional from the commit path.
+4. `api/src/hemfin/modules/imports/parsing.py:92-93` (`read_records`): a valid layout with a cell over 131,072 characters returns 422 `not_csv` with "The content is not a CSV file." The status is right, but the reason is misleading for a valid CSV. Suggest a specific reason, such as `unreadable_row` with "A cell in this file is too long."
+
+**Checks** (real uvicorn socket, same app code, scratch database)
+
+- Upload limits: a file of 900,000 bytes is accepted (total body 900,221, status 200, zero temp-file rollovers). A file of 900,001 bytes gets 413 `file_too_large` from the handler. A total body of 999,999 or 1,000,000 bytes gets 413 `file_too_large` (file 999,778 bytes, rejected by the 900 KB file check, not by the 1,000,000 middleware). A total body of 1,000,001 gets 413 from the middleware before auth. Chunked with no Content-Length gets 411. So a total body just under 1,000,000 bytes is not accepted: the effective ceiling is the 900 KB file, which matches "at most 900 KB". The 1,000,000 middleware bound is a memory guard, not the file limit.
+- Finding 1: a 200 KB field with two invalid AI layouts gives 422 `unreadable_layout` on this head (500 on the round 1 head). With a valid layout it gives 422 `not_csv` (see nit 4).
+- Consent: missing or `false` gives 422 `consent_required` with zero AI calls. Missing consent with no key gives 422, so consent is checked first.
+- Missing key: consent with no key gives 503 `ai_unavailable`. The detail names `ANTHROPIC_API_KEY` and holds no key value. A non-member with no key gets 404, so membership is checked first.
+- Masking before the AI: no digit run of 6 or more, no space group of 9 or more digits, no e-mail and no IBAN reached the layout or categorise calls. `original_description` in the response is masked. Dash dates are left alone. Amounts and dates typed inside a description are only partly masked, as the ticket says (not a finding).
+- Isolation: a stranger gets 404 on analyse, commit and list for another space. A record in another space does not cause a duplicate skip.
+- Idempotent commit: the first commit gives 201, the replay 200 with the same created ids, and row counts are unchanged (11 expenses, 6 income entries, 1 contract). The same rows with a new import_id give 409 `rows_changed`.
+- Rate limit: five analyses give 200, the sixth gives 429 with `Retry-After: 3600`.
+- Migration 0010: `alembic downgrade -1` then `alembic upgrade head` both pass, and `current` is 0010 (head). The migration targets schema `app`, the `source` CHECK is on the four tables, and `import_batches` is unique on (space_id, import_id). The downgrade reverses each step.
+
+**Tests run** (head 3c87188, Windows, uv 0.13.13, Python 3.11, Postgres 16.4 on localhost:55432 in a scratch database, removed afterwards). The venv was synced with `uv sync`, and the locked tools were run from it directly, not through `uv run`.
+
+- `ruff check .` (api/): pass, "All checks passed!"
+- `ruff format --check .` (api/): pass, 104 files formatted
+- `mypy src` (api/): pass, 74 source files
+- `alembic upgrade head`, then `pytest` with DATABASE_URL on Postgres 16.4: 431 passed, 0 skipped
+- `alembic downgrade -1`, then `alembic upgrade head`: pass
+- `npm ci`, then `npm run check:api-drift` (repo root): pass, "API client is up to date."
+- Web lint, build and test: not run (no web code changed in round 2). Playwright: not run (no UI).
