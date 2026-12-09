@@ -267,6 +267,154 @@
         "title": "AddressPatch",
         "type": "object"
       },
+      "AnalyzeOut": {
+        "properties": {
+          "categories": {
+            "description": "The categories rows may be moved to.",
+            "items": {
+              "$ref": "#/components/schemas/CategoryOut"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "import_id": {
+            "description": "Send this back on commit; commit is idempotent per id.",
+            "format": "uuid",
+            "title": "Import Id",
+            "type": "string"
+          },
+          "proposed_contracts": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedContract"
+            },
+            "title": "Proposed Contracts",
+            "type": "array"
+          },
+          "proposed_income_sources": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedIncomeSource"
+            },
+            "title": "Proposed Income Sources",
+            "type": "array"
+          },
+          "rows": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/AnalyzedRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedRow"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        },
+        "required": [
+          "import_id",
+          "summary",
+          "categories",
+          "proposed_contracts",
+          "proposed_income_sources",
+          "rows",
+          "skipped"
+        ],
+        "title": "AnalyzeOut",
+        "type": "object"
+      },
+      "AnalyzedRow": {
+        "properties": {
+          "amount": {
+            "examples": [
+              "12.50"
+            ],
+            "pattern": "^\\d+(\\.\\d+)?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "currency": {
+            "default": "SEK",
+            "title": "Currency",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/RowFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "included_by_default": {
+            "title": "Included By Default",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RowKind"
+          },
+          "original_description": {
+            "title": "Original Description",
+            "type": "string"
+          },
+          "row_id": {
+            "title": "Row Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "row_id",
+          "date",
+          "description",
+          "original_description",
+          "kind",
+          "category_id",
+          "flags",
+          "included_by_default"
+        ],
+        "title": "AnalyzedRow",
+        "type": "object"
+      },
+      "Body_analyze_import_api_v1_spaces__space_id__imports_analyze_post": {
+        "properties": {
+          "ai_consent": {
+            "default": false,
+            "description": "Must be true: descriptions are sent to an AI service.",
+            "title": "Ai Consent",
+            "type": "boolean"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The bank's CSV export.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_analyze_import_api_v1_spaces__space_id__imports_analyze_post",
+        "type": "object"
+      },
       "CategoryCreate": {
         "properties": {
           "key": {
@@ -363,6 +511,201 @@
           "system"
         ],
         "title": "CategoryOut",
+        "type": "object"
+      },
+      "CategoryOverride": {
+        "properties": {
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "row_id": {
+            "pattern": "^r\\d{1,7}$",
+            "title": "Row Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_id",
+          "category_id"
+        ],
+        "title": "CategoryOverride",
+        "type": "object"
+      },
+      "CategoryTotal": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "share": {
+            "description": "Share of all expenses as a fraction, for example \"0.1912\".",
+            "title": "Share",
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyBase"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "count",
+          "total",
+          "share"
+        ],
+        "title": "CategoryTotal",
+        "type": "object"
+      },
+      "CommitIn": {
+        "properties": {
+          "accepted_proposals": {
+            "default": [],
+            "items": {
+              "pattern": "^[cs]_[0-9a-f]{12}$",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Accepted Proposals",
+            "type": "array"
+          },
+          "category_overrides": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CategoryOverride"
+            },
+            "maxItems": 5000,
+            "title": "Category Overrides",
+            "type": "array"
+          },
+          "import_id": {
+            "format": "uuid",
+            "title": "Import Id",
+            "type": "string"
+          },
+          "row_ids": {
+            "description": "Rows to import.",
+            "items": {
+              "pattern": "^r\\d{1,7}$",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "title": "Row Ids",
+            "type": "array"
+          },
+          "rows": {
+            "description": "The analysed rows.",
+            "items": {
+              "$ref": "#/components/schemas/CommitRow"
+            },
+            "maxItems": 5000,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "import_id",
+          "row_ids",
+          "rows"
+        ],
+        "title": "CommitIn",
+        "type": "object"
+      },
+      "CommitOut": {
+        "properties": {
+          "created": {
+            "$ref": "#/components/schemas/CreatedCounts"
+          },
+          "created_ids": {
+            "$ref": "#/components/schemas/CreatedIds"
+          },
+          "import_id": {
+            "format": "uuid",
+            "title": "Import Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "import_id",
+          "created",
+          "created_ids"
+        ],
+        "title": "CommitOut",
+        "type": "object"
+      },
+      "CommitRow": {
+        "description": "An analysed row as the browser held it. The server re-validates every field.",
+        "properties": {
+          "amount": {
+            "examples": [
+              "12.50"
+            ],
+            "pattern": "^\\d+(\\.\\d+)?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "currency": {
+            "default": "SEK",
+            "title": "Currency",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 80,
+            "title": "Description",
+            "type": "string"
+          },
+          "flags": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RowFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RowKind"
+          },
+          "original_description": {
+            "maxLength": 200,
+            "title": "Original Description",
+            "type": "string"
+          },
+          "row_id": {
+            "pattern": "^r\\d{1,7}$",
+            "title": "Row Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "row_id",
+          "date",
+          "description",
+          "original_description",
+          "kind",
+          "category_id"
+        ],
+        "title": "CommitRow",
         "type": "object"
       },
       "ContractCreate": {
@@ -606,6 +949,9 @@
           "schedule": {
             "$ref": "#/components/schemas/ScheduleOut"
           },
+          "source": {
+            "$ref": "#/components/schemas/RecordSource"
+          },
           "space_id": {
             "format": "uuid",
             "title": "Space Id",
@@ -642,6 +988,7 @@
           "member_user_id",
           "status",
           "notes",
+          "source",
           "created_by",
           "created_at",
           "updated_at",
@@ -823,6 +1170,78 @@
         "title": "ContractStatus",
         "type": "string"
       },
+      "CreatedCounts": {
+        "properties": {
+          "contracts": {
+            "title": "Contracts",
+            "type": "integer"
+          },
+          "expenses": {
+            "title": "Expenses",
+            "type": "integer"
+          },
+          "income_entries": {
+            "title": "Income Entries",
+            "type": "integer"
+          },
+          "income_sources": {
+            "title": "Income Sources",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expenses",
+          "income_entries",
+          "contracts",
+          "income_sources"
+        ],
+        "title": "CreatedCounts",
+        "type": "object"
+      },
+      "CreatedIds": {
+        "properties": {
+          "contracts": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Contracts",
+            "type": "array"
+          },
+          "expenses": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Expenses",
+            "type": "array"
+          },
+          "income_entries": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Income Entries",
+            "type": "array"
+          },
+          "income_sources": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Income Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expenses",
+          "income_entries",
+          "contracts",
+          "income_sources"
+        ],
+        "title": "CreatedIds",
+        "type": "object"
+      },
       "DashboardEvent": {
         "properties": {
           "amount": {
@@ -865,6 +1284,10 @@
       },
       "DashboardOut": {
         "properties": {
+          "has_expenses_or_income": {
+            "title": "Has Expenses Or Income",
+            "type": "boolean"
+          },
           "has_records": {
             "title": "Has Records",
             "type": "boolean"
@@ -896,7 +1319,8 @@
           "recurring_monthly",
           "income_this_month",
           "upcoming",
-          "has_records"
+          "has_records",
+          "has_expenses_or_income"
         ],
         "title": "DashboardOut",
         "type": "object"
@@ -1018,6 +1442,9 @@
             "title": "Received On",
             "type": "string"
           },
+          "source": {
+            "$ref": "#/components/schemas/RecordSource"
+          },
           "source_id": {
             "anyOf": [
               {
@@ -1049,6 +1476,7 @@
           "received_on",
           "description",
           "member_user_id",
+          "source",
           "created_by",
           "created_at",
           "updated_at"
@@ -1297,6 +1725,9 @@
             ],
             "title": "Merchant"
           },
+          "source": {
+            "$ref": "#/components/schemas/RecordSource"
+          },
           "space_id": {
             "format": "uuid",
             "title": "Space Id",
@@ -1324,6 +1755,7 @@
           "merchant",
           "contract_id",
           "member_user_id",
+          "source",
           "created_by",
           "created_at",
           "updated_at"
@@ -1613,6 +2045,23 @@
         "title": "InvitationStatus",
         "type": "string"
       },
+      "KindTotal": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyBase"
+          }
+        },
+        "required": [
+          "count",
+          "total"
+        ],
+        "title": "KindTotal",
+        "type": "object"
+      },
       "MeOut": {
         "properties": {
           "display_name": {
@@ -1731,6 +2180,45 @@
           "amount"
         ],
         "title": "MoneyBase",
+        "type": "object"
+      },
+      "MonthsCovered": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "YYYY-MM",
+            "title": "From"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "YYYY-MM",
+            "title": "To"
+          }
+        },
+        "required": [
+          "count",
+          "from",
+          "to"
+        ],
+        "title": "MonthsCovered",
         "type": "object"
       },
       "Page_CategoryOut_": {
@@ -2049,6 +2537,116 @@
         "title": "ProfilePatch",
         "type": "object"
       },
+      "ProposedContract": {
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyBase"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "first_date": {
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/Frequency"
+          },
+          "last_date": {
+            "format": "date",
+            "title": "Last Date",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_date": {
+            "format": "date",
+            "title": "Next Date",
+            "type": "string"
+          },
+          "occurrences": {
+            "title": "Occurrences",
+            "type": "integer"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "name",
+          "amount",
+          "frequency",
+          "occurrences",
+          "first_date",
+          "last_date",
+          "next_date",
+          "category_id"
+        ],
+        "title": "ProposedContract",
+        "type": "object"
+      },
+      "ProposedIncomeSource": {
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyBase"
+          },
+          "first_date": {
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/IncomeFrequency"
+          },
+          "last_date": {
+            "format": "date",
+            "title": "Last Date",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "occurrences": {
+            "title": "Occurrences",
+            "type": "integer"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/IncomeType"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "name",
+          "amount",
+          "frequency",
+          "type",
+          "occurrences",
+          "first_date",
+          "last_date"
+        ],
+        "title": "ProposedIncomeSource",
+        "type": "object"
+      },
+      "RecordSource": {
+        "enum": [
+          "manual",
+          "import"
+        ],
+        "title": "RecordSource",
+        "type": "string"
+      },
       "Role": {
         "enum": [
           "owner",
@@ -2056,6 +2654,23 @@
           "member"
         ],
         "title": "Role",
+        "type": "string"
+      },
+      "RowFlag": {
+        "enum": [
+          "unknown_category",
+          "possible_duplicate",
+          "possible_transfer"
+        ],
+        "title": "RowFlag",
+        "type": "string"
+      },
+      "RowKind": {
+        "enum": [
+          "expense",
+          "income"
+        ],
+        "title": "RowKind",
         "type": "string"
       },
       "ScheduleOut": {
@@ -2103,6 +2718,33 @@
           "notice_deadline"
         ],
         "title": "ScheduleOut",
+        "type": "object"
+      },
+      "SkipReason": {
+        "enum": [
+          "duplicate_existing",
+          "zero_amount",
+          "unreadable_row",
+          "other_currency"
+        ],
+        "title": "SkipReason",
+        "type": "string"
+      },
+      "SkippedRow": {
+        "properties": {
+          "reason_code": {
+            "$ref": "#/components/schemas/SkipReason"
+          },
+          "row_number": {
+            "title": "Row Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_number",
+          "reason_code"
+        ],
+        "title": "SkippedRow",
         "type": "object"
       },
       "SourceCreate": {
@@ -2207,6 +2849,9 @@
             "title": "Name",
             "type": "string"
           },
+          "source": {
+            "$ref": "#/components/schemas/RecordSource"
+          },
           "space_id": {
             "format": "uuid",
             "title": "Space Id",
@@ -2230,6 +2875,7 @@
           "frequency",
           "member_user_id",
           "active",
+          "source",
           "created_by",
           "created_at",
           "updated_at"
@@ -2423,6 +3069,35 @@
         ],
         "title": "SpaceType",
         "type": "string"
+      },
+      "Summary": {
+        "description": "Totals for the whole file (skipped rows excluded). The browser never sums money.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryTotal"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "expenses": {
+            "$ref": "#/components/schemas/KindTotal"
+          },
+          "income": {
+            "$ref": "#/components/schemas/KindTotal"
+          },
+          "months_covered": {
+            "$ref": "#/components/schemas/MonthsCovered"
+          }
+        },
+        "required": [
+          "months_covered",
+          "expenses",
+          "income",
+          "categories"
+        ],
+        "title": "Summary",
+        "type": "object"
       },
       "TokenBody": {
         "description": "The raw invite token, sent in the body only. SecretStr keeps it out of reprs and logs.",
@@ -3752,6 +4427,24 @@
               "description": "A member's user id, or `none` for contracts that apply to the whole household.",
               "title": "Member User Id"
             }
+          },
+          {
+            "description": "Only records created this way.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RecordSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records created this way.",
+              "title": "Source"
+            }
           }
         ],
         "responses": {
@@ -4113,7 +4806,7 @@
     },
     "/api/v1/spaces/{space_id}/dashboard": {
       "get": {
-        "description": "`upcoming` covers today through today + 30 days inclusive (31 calendar days), at most 10 events. `recurring_monthly` counts active contracts that pay in the month. `has_records` is true when the space has any contract, expense or income entry.",
+        "description": "`upcoming` covers today through today + 30 days inclusive (31 calendar days), at most 10 events. `recurring_monthly` counts active contracts that pay in the month. `has_records` is true when the space has any contract, expense or income entry; `has_expenses_or_income` ignores contracts.",
         "operationId": "get_dashboard_api_v1_spaces__space_id__dashboard_get",
         "parameters": [
           {
@@ -4318,6 +5011,24 @@
                 }
               ],
               "title": "Contract Id"
+            }
+          },
+          {
+            "description": "Only records created this way.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RecordSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records created this way.",
+              "title": "Source"
             }
           }
         ],
@@ -4601,6 +5312,162 @@
         ]
       }
     },
+    "/api/v1/spaces/{space_id}/imports/analyze": {
+      "post": {
+        "description": "Multipart upload: `file` (CSV, at most 900 KB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.",
+        "operationId": "analyze_import_api_v1_spaces__space_id__imports_analyze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_analyze_import_api_v1_spaces__space_id__imports_analyze_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {}
+            },
+            "description": "Not a member"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {}
+            },
+            "description": "File too large (`file_too_large`)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {}
+            },
+            "description": "Consent missing (`consent_required`), or the file could not be read. The `code` is `not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding`, `too_many_rows` or `field_too_long`."
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {}
+            },
+            "description": "Rate limit (`rate_limited`); see `Retry-After`"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {}
+            },
+            "description": "The AI service is not configured or failed (`ai_unavailable`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analyse a bank CSV (writes nothing)",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/imports/commit": {
+      "post": {
+        "description": "Re-validates every row and creates expenses, income entries, contracts and income sources in one transaction, tagged `source=import`. A retry with the same `import_id` returns the first result with status 200 and creates nothing.",
+        "operationId": "commit_import_api_v1_spaces__space_id__imports_commit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitOut"
+                }
+              }
+            },
+            "description": "Replay of an earlier commit"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {}
+            },
+            "description": "Not a member"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {}
+            },
+            "description": "Rows already exist in the space (`rows_changed`)"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {}
+            },
+            "description": "Validation error, or an invalid selection"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create the approved records (idempotent per import_id)",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
     "/api/v1/spaces/{space_id}/income-entries": {
       "get": {
         "operationId": "list_entries_api_v1_spaces__space_id__income_entries_get",
@@ -4700,6 +5567,24 @@
                 }
               ],
               "title": "Source Id"
+            }
+          },
+          {
+            "description": "Only records created this way.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RecordSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records created this way.",
+              "title": "Source"
             }
           }
         ],
@@ -5031,6 +5916,24 @@
               ],
               "description": "Opaque cursor from `next_cursor`.",
               "title": "Cursor"
+            }
+          },
+          {
+            "description": "Only records created this way.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RecordSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only records created this way.",
+              "title": "Source"
             }
           }
         ],

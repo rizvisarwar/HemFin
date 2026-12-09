@@ -10,6 +10,7 @@ from hemfin.core.deps import SpaceAccess, require_space_member
 from hemfin.core.errors import PROBLEM_JSON
 from hemfin.core.filters import parse_member_filter
 from hemfin.core.pagination import DEFAULT_LIMIT, CursorParam, LimitParam, Page
+from hemfin.core.records import RecordSource
 from hemfin.modules.contracts import service
 from hemfin.modules.contracts.models import ContractStatus
 from hemfin.modules.contracts.schemas import (
@@ -62,6 +63,9 @@ async def list_contracts(
             ),
         ),
     ] = None,
+    source: Annotated[
+        RecordSource | None, Query(description="Only records created this way.")
+    ] = None,
 ) -> Page[ContractOut]:
     member, whole_household = parse_member_filter(member_user_id)
     items, nxt = await service.list_contracts_page(
@@ -74,6 +78,7 @@ async def list_contracts(
         status=status,
         member_user_id=member,
         whole_household=whole_household,
+        source=source,
     )
     return Page[ContractOut](items=items, next_cursor=nxt)
 

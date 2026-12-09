@@ -43,6 +43,7 @@ class IncomeSource(Base):
     __tablename__ = "income_sources"
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_income_sources_amount_positive"),
+        CheckConstraint("source IN ('manual', 'import')", name="ck_income_sources_source"),
         CheckConstraint("type IN ('salary', 'business', 'other')", name="ck_income_sources_type"),
         CheckConstraint(
             "frequency IN ('weekly', 'monthly', 'quarterly', 'semiannual', 'annual', 'irregular')",
@@ -64,6 +65,7 @@ class IncomeSource(Base):
         ForeignKey(f"{APP_SCHEMA}.users.id", ondelete="SET NULL")
     )
     active: Mapped[bool] = mapped_column(Boolean, server_default="true", default=True)
+    source: Mapped[str] = mapped_column(Text, server_default="manual", default="manual")
     created_by: Mapped[UUID] = mapped_column(ForeignKey(f"{APP_SCHEMA}.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -77,6 +79,7 @@ class IncomeEntry(Base):
     __tablename__ = "income_entries"
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_income_entries_amount_positive"),
+        CheckConstraint("source IN ('manual', 'import')", name="ck_income_entries_source"),
         Index("ix_income_entries_space_id_received_on", "space_id", "received_on", "id"),
     )
 
@@ -94,6 +97,7 @@ class IncomeEntry(Base):
     member_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey(f"{APP_SCHEMA}.users.id", ondelete="SET NULL")
     )
+    source: Mapped[str] = mapped_column(Text, server_default="manual", default="manual")
     created_by: Mapped[UUID] = mapped_column(ForeignKey(f"{APP_SCHEMA}.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

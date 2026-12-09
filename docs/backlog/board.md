@@ -94,7 +94,7 @@ Order: HEM-017, HEM-018 and HEM-020 run in parallel. HEM-019 follows HEM-018. Th
 | Ticket | Title | Owner | Status | PR |
 |---|---|---|---|---|
 | HEM-028 | Design spec: bank CSV import | Designer | Done | #43 |
-| HEM-029 | API: bank CSV import, AI analyse and commit (PM security review) | Engineer | Todo | |
+| HEM-029 | API: bank CSV import, AI analyse and commit (PM security review) | Engineer | In Review | |
 | HEM-030 | Web: import flow and dashboard entry points | Engineer | Todo | |
 
 ## Phase 5 tickets

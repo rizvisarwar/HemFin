@@ -97,12 +97,14 @@ async def dashboard(
         )
     ).all()
 
-    has_records = any(
+    has_contract = bool(await session.scalar(select(exists().where(Contract.space_id == space_id))))
+    has_expenses_or_income = any(
         [
             await session.scalar(select(exists().where(m.space_id == space_id)))
-            for m in (Contract, Expense, IncomeEntry)
+            for m in (Expense, IncomeEntry)
         ]
     )
+    has_records = has_contract or has_expenses_or_income
 
     spent = _total([a for (a,) in expenses])
     income = _total([a for (a,) in entries])
@@ -128,4 +130,5 @@ async def dashboard(
         income_this_month=income,
         upcoming=events,
         has_records=has_records,
+        has_expenses_or_income=has_expenses_or_income,
     )

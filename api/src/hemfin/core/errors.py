@@ -51,9 +51,11 @@ class CodedHTTPException(StarletteHTTPException):
         code: str,
         detail: str,
         headers: dict[str, str] | None = None,
+        title: str | None = None,
     ) -> None:
         super().__init__(status_code, detail=detail, headers=headers)
         self.code = code
+        self.title = title
 
 
 async def _http_exc(request: Request, exc: Exception) -> JSONResponse:
@@ -66,6 +68,7 @@ async def _http_exc(request: Request, exc: Exception) -> JSONResponse:
         extra = {"type": f"urn:hemfin:problem:{exc.code}", "code": exc.code}
     return problem_response(
         exc.status_code,
+        title=exc.title if isinstance(exc, CodedHTTPException) else None,
         detail=detail,
         request=request,
         headers=dict(exc.headers or {}),

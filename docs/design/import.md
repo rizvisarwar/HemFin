@@ -250,7 +250,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 | |          Drop your CSV file here             | |
 | |                     or                       | |
 | |          [ Choose file                   ]   | |  outline, 44 px
-| |  CSV files only, up to 2 MB and 5,000 rows.  | |  text-small
+| |  CSV files only, up to 900 KB and 5,000 rows.| |  text-small
 | +----------------------------------------------+ |
 |                                                  |
 | > How to export from your bank                   |  disclosure, 44 px
@@ -274,7 +274,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 | Step 1 of 4: Choose your file                                      |
 | +----------------------------------------------------------------+ |
 | | ( Upload icon )  Drop your CSV file here, or [ Choose file ]   | |
-| | CSV files only, up to 2 MB and 5,000 rows.                     | |
+| | CSV files only, up to 900 KB and 5,000 rows.                   | |
 | +----------------------------------------------------------------+ |
 | > How to export from your bank                                     |
 | [Lock] Your file is processed in memory and never stored.          |
@@ -301,7 +301,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 | Drop zone | Drop your CSV file here |
 | Or | or |
 | Button | Choose file |
-| Limit hint | CSV files only, up to 2 MB and 5,000 rows. |
+| Limit hint | CSV files only, up to 900 KB and 5,000 rows. |
 | Help disclosure | How to export from your bank |
 | Help text (inside the disclosure) | Most banks let you download transactions from your account page, often under Export, Download or Statements. Choose CSV as the format and pick the period you want, up to 12 months. Your bank may use different wording. If it asks for a format, choose CSV. |
 | Privacy note | Your file is processed in memory and never stored. It is deleted when the analysis finishes. |
@@ -313,7 +313,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 - The drop zone accepts a drag and drop, and the "Choose file" button opens the file picker. Keyboard users use the button. The drop zone itself is not focusable, so it does not trap focus.
 - The file input is labelled "Choose a CSV file" and has `accept=".csv,text/csv"`.
 - The drop zone highlights with a 2 px `--ring` outline and a `--accent` background while a file is dragged over it. It also shows the words "Release to choose this file", so the state is not shown by colour alone.
-- A file is checked on the client before it is kept: the extension must be `.csv`, the size must be 2 MB or less, and it must not be empty. Anything else shows an inline error under the drop zone (see 6.1). The server checks the content again (CSV only, not just the extension).
+- A file is checked on the client before it is kept: the extension must be `.csv`, the size must be 900 KB or less, and it must not be empty. Anything else shows an inline error under the drop zone (see 6.1). The server checks the content again (CSV only, not just the extension).
 - "Continue" is disabled until a valid file is chosen. Its `aria-describedby` points at the hint "Choose a CSV file to continue."
 - Choosing a second file replaces the first. "Remove file" clears it and returns to the drop zone.
 
@@ -789,7 +789,7 @@ Shown inline under the drop zone, `role="alert"`, with an icon. The file is not 
 | Check | Message |
 |---|---|
 | Not a `.csv` name | Choose a file that ends in .csv. |
-| Larger than 2 MB | This file is larger than 2 MB. Export a shorter period, such as 3 months, and try again. |
+| Larger than 900 KB | This file is larger than 900 KB. Export a shorter period, such as 3 months, and try again. |
 | Empty (0 bytes) | This file is empty. Export it again from your bank. |
 
 ### 6.2 Server: unreadable file (422)
