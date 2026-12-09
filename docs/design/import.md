@@ -250,7 +250,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 | |          Drop your CSV file here             | |
 | |                     or                       | |
 | |          [ Choose file                   ]   | |  outline, 44 px
-| |  CSV files only, up to 900 KB and 5,000 rows.  | |  text-small
+| |  CSV files only, up to 900 KB and 5,000 rows.| |  text-small
 | +----------------------------------------------+ |
 |                                                  |
 | > How to export from your bank                   |  disclosure, 44 px
@@ -274,7 +274,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 | Step 1 of 4: Choose your file                                      |
 | +----------------------------------------------------------------+ |
 | | ( Upload icon )  Drop your CSV file here, or [ Choose file ]   | |
-| | CSV files only, up to 900 KB and 5,000 rows.                     | |
+| | CSV files only, up to 900 KB and 5,000 rows.                   | |
 | +----------------------------------------------------------------+ |
 | > How to export from your bank                                     |
 | [Lock] Your file is processed in memory and never stored.          |

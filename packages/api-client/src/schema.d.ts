@@ -3297,7 +3297,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Consent missing (`consent_required`), or the file could not be read. The `code` is `not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding` or `too_many_rows`. */
+            /** @description Consent missing (`consent_required`), or the file could not be read. The `code` is `not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding`, `too_many_rows` or `field_too_long`. */
             422: {
                 headers: {
                     [name: string]: unknown;

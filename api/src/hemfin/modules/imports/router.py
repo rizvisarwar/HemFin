@@ -38,8 +38,8 @@ _ANALYZE_ERRORS: dict[int | str, dict[str, Any]] = {
     422: {
         "description": (
             "Consent missing (`consent_required`), or the file could not be read. The `code` is "
-            "`not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding` or "
-            "`too_many_rows`."
+            "`not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding`, "
+            "`too_many_rows` or `field_too_long`."
         ),
         **_P,
     },

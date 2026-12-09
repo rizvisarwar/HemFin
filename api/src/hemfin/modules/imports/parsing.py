@@ -90,7 +90,7 @@ def read_records(text: str, delimiter: str) -> list[tuple[int, list[str]]]:
                     "too_many_rows", f"The file has more than {MAX_ROWS:,} rows.", status=422
                 )
     except csv.Error:
-        raise unreadable("not_csv", "The content is not a CSV file.") from None
+        raise unreadable("field_too_long", "A cell in the file is too long.") from None
     return out
 
 

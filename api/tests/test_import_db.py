@@ -494,6 +494,62 @@ async def test_non_member_gets_404_everywhere_and_nothing_runs(
     assert await listing(aclient, h, space, "expenses") == []
 
 
+MANUAL_EXPENSES = [  # raw manual text that the (masked) bank line must still match
+    ("Swish 070 123 45 67 Anna", "50.00", "2040-03-02"),
+    ("Ref 1234567890 shop", "60.00", "2040-03-03"),
+    ("Paid anna@example.test", "70.00", "2040-03-04"),
+]
+MANUAL_INCOME = ("Pay 987654321 bob@example.test", "1000.00", "2040-03-05")
+
+
+def masked_dup_csv() -> str:
+    rows = [f"{d};{t};-{a.replace('.', ',')};1,00" for t, a, d in MANUAL_EXPENSES]
+    t, a, d = MANUAL_INCOME
+    rows.append(f"{d};{t};{a.replace('.', ',')};1,00")
+    return csv_text(*rows, "2040-03-06;Other shop;-5,00;1,00")
+
+
+async def add_manual(c: httpx.AsyncClient, h: dict[str, str], space: str, food: str) -> None:
+    for text, amount, day in MANUAL_EXPENSES:
+        await _mk_expense(c, h, space, food, amount=amount, spent_on=day, description=text)
+    text, amount, day = MANUAL_INCOME
+    r = await c.post(
+        f"{API}/{space}/income-entries",
+        json={"amount": amount, "received_on": day, "description": text},
+        headers=h,
+    )
+    assert r.status_code == 201, r.text
+
+
+async def test_duplicates_match_masked_text_against_raw_stored_text(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    food = await _cat(aclient, h, space, "food")
+    await add_manual(aclient, h, space, food)
+    a = await analyse(aclient, h, space, masked_dup_csv())
+    assert {s["reason_code"] for s in a["skipped"]} == {"duplicate_existing"}
+    assert sorted(s["row_number"] for s in a["skipped"]) == [2, 3, 4, 5]
+    assert [r["original_description"] for r in a["rows"]] == ["Other shop"]
+
+
+async def test_commit_rechecks_duplicates_with_masking(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    food = await _cat(aclient, h, space, "food")
+    a = await analyse(aclient, h, space, masked_dup_csv())  # nothing exists yet
+    assert len(a["rows"]) == 5
+    await add_manual(aclient, h, space, food)  # the space gets the same records meanwhile
+    r = await commit(aclient, h, space, commit_body(a))
+    assert r.status_code == 409 and r.json()["code"] == "rows_changed"
+    assert len(await listing(aclient, h, space, "expenses")) == 3
+    assert len(await listing(aclient, h, space, "income-entries")) == 1
+    assert await batch_count(space) == 0
+
+
 async def test_other_spaces_data_is_not_read_or_written(
     aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
 ) -> None:

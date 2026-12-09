@@ -190,6 +190,12 @@ def _money(amount: Decimal) -> MoneyBase:
     return MoneyBase(amount=amount.quantize(_CENT), currency=CURRENCY)
 
 
+def _key(text: str) -> str:
+    """Comparison key. Stored text is raw and the file side is masked, so both go through the
+    same clean, mask and normalise steps before they are compared."""
+    return rules.normalise(safe_description(text, 120))
+
+
 async def _existing_keys(
     session: AsyncSession, space_id: UUID, lo: date, hi: date
 ) -> tuple[set[tuple[date, Decimal, str]], set[tuple[date, Decimal, str]]]:
@@ -205,7 +211,7 @@ async def _existing_keys(
     for day, amount, description, merchant in rows:
         for text in (description, merchant):
             if text:
-                exp.add((day, amount.quantize(_CENT), rules.normalise(text)))
+                exp.add((day, amount.quantize(_CENT), _key(text)))
     entries = await session.execute(
         select(IncomeEntry.received_on, IncomeEntry.amount, IncomeEntry.description).where(
             IncomeEntry.space_id == space_id,
@@ -215,7 +221,7 @@ async def _existing_keys(
     )
     for day, amount, description in entries:
         if description:
-            inc.add((day, amount.quantize(_CENT), rules.normalise(description)))
+            inc.add((day, amount.quantize(_CENT), _key(description)))
     return exp, inc
 
 
@@ -228,7 +234,7 @@ def _is_existing(
     inc: set[tuple[date, Decimal, str]],
 ) -> bool:
     pool = exp if kind == RowKind.expense.value else inc
-    return any((day, amount.quantize(_CENT), rules.normalise(t)) in pool for t in texts if t)
+    return any((day, amount.quantize(_CENT), _key(t)) in pool for t in texts if t)
 
 
 async def analyze(
@@ -544,8 +550,11 @@ async def commit(
         for r, merchant, _, cat in clean.values()
     ]
     exp_rec, inc_rec = _recurrences(items)
+    # Each contract proposal is paired with its category, so no Optional is left to narrow later.
     contract_by_id = {
-        rules.proposal_id("c", r.key, r.frequency): r for r in exp_rec if r.category_id is not None
+        rules.proposal_id("c", r.key, r.frequency): (r, r.category_id)
+        for r in exp_rec
+        if r.category_id is not None
     }
     source_by_id = {rules.proposal_id("s", r.key, r.frequency): r for r in inc_rec}
     accepted = list(dict.fromkeys(body.accepted_proposals))
@@ -610,14 +619,13 @@ async def commit(
     for pid in accepted:
         new_id = uuid4()
         if pid in contract_by_id:
-            c = contract_by_id[pid]
-            assert c.category_id is not None  # contract_by_id only holds categorised ones
+            c, contract_category = contract_by_id[pid]
             session.add(
                 Contract(
                     id=new_id,
                     space_id=space_id,
                     created_by=actor,
-                    category_id=c.category_id,
+                    category_id=contract_category,
                     name=c.name[:120],
                     amount=c.amount,
                     currency=CURRENCY,

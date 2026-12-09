@@ -70,6 +70,13 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
 - GDPR: the feature must stay off in production (no `ANTHROPIC_API_KEY` on Render) until the PM confirms the consent text and the Anthropic DPA wording.
 - I could not call the real Anthropic API (no key, by design). The `anthropic` SDK call shape and the strict layout tool schema are verified against a mock and against the SDK's type stubs only; the first run with a real key should be watched for schema rejections (for example how the model handles `null` for optional columns).
 
+### 2026-12-09, Engineer (Sonnet): review round 3 fixes (round 2 findings)
+1. Fixed: the duplicate check compared raw stored text with masked file text. Both sides now go through one `_key()` (clean, mask, normalise) on analyse and on the commit re-check, for expenses (description and merchant) and income entries. Tests: manual records with a spaced digit group, a digit run and an e-mail (expenses) and a digit run plus e-mail (income) give `duplicate_existing` on analyse, and a commit after the records appear gives 409 `rows_changed` with nothing created.
+2. Fixed: both wireframe borders in `docs/design/import.md` realigned.
+3. Fixed: the `assert` is gone; each contract proposal is stored with its non-Optional category, so there is nothing left to narrow.
+4. Fixed: a cell over the csv field limit now gives 422 code `field_too_long` ("A cell in the file is too long."), documented in the router's 422 description. OpenAPI and client regenerated. Test added.
+Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 433 passed; `npm run check:api-drift` clean.
+
 ### 2026-12-09, Engineer (Sonnet): review round 1 fixes
 1. Fixed: `heuristic_layout` catches `csv.Error` and returns None, so an oversized field gives 422 instead of 500. Test: a 200 kB field with two invalid AI layouts, and with a valid one, gives 422 "We couldn't read this file".
 2. Fixed: `MAX_BYTES` is 900,000 and `UploadSizeLimitMiddleware` rejects Content-Length above 1,000,000 (413), so the request stays under 1 MiB and Starlette never spools it to disk. Copy updated to 900 KB (error messages, router description, this ticket, `docs/design/import.md`; HEM-030 has no size copy). OpenAPI and client regenerated. Tests: a file of `MAX_BYTES - 1` bytes is accepted, `MAX_BYTES + 1` gets 413, and a declared length of 1,000,001 gets 413 before auth. The earlier "spooling" limitation no longer applies.

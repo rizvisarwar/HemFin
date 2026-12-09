@@ -290,6 +290,9 @@ async def test_oversized_field_is_422_not_500() -> None:
         with pytest.raises(CodedHTTPException) as e:
             await detect(FakeAnalyzer(layouts=layouts), text)
         assert e.value.status_code == 422 and e.value.title == "We couldn't read this file"
+    with pytest.raises(CodedHTTPException) as e2:
+        await detect(FakeAnalyzer(layouts=[GOOD_LAYOUT]), text)
+    assert e2.value.code == "field_too_long" and "too long" in e2.value.detail
 
 
 async def test_ai_outage_propagates() -> None:
