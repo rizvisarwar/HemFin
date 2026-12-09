@@ -71,3 +71,53 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
 - I could not call the real Anthropic API (no key, by design). The `anthropic` SDK call shape and the strict layout tool schema are verified against a mock and against the SDK's type stubs only; the first run with a real key should be watched for schema rejections (for example how the model handles `null` for optional columns).
 
 ## Review
+
+### 2026-12-09, Reviewer (Haiku): Round 1, PR #45 at a53c959
+
+**CHANGES_REQUESTED.** 2 blocking, 7 nit. The core design holds: space scoping, consent order, SecretStr config, masking before the AI call, validated outputs, idempotent single-transaction commit. Blocking items 1 and 2 must be fixed or decided first.
+
+**Tests run** (PR head a53c959, Windows, Python 3.11, uv; Postgres 16.2 started locally for the DB run, stopped afterwards)
+- `uv run ruff check .`: pass
+- `uv run ruff format --check .`: pass
+- `uv run mypy src`: pass (74 files)
+- `uv run pytest` without DATABASE_URL: 268 passed, 157 skipped
+- `uv run alembic upgrade head` then `uv run pytest` with DATABASE_URL on Postgres 16.2: 425 passed, 0 skipped
+- `npm run check:api-drift` (repo root): pass
+- `npm ci`, `npm run lint`, `npm test`, `npm run build` (web): all pass (133 unit tests)
+- Playwright: not run, the ticket has no UI.
+
+**Blocking**
+
+1. `api/src/hemfin/modules/imports/parsing.py:304`: `heuristic_layout` calls `csv.reader` without catching `csv.Error`. A field over 131,072 characters raises `_csv.Error`, and the route returns 500 where the spec requires a 422 once the heuristics fail. Reproduced over HTTP with a synthetic 200 kB field and two invalid AI layouts (temporary probe, not committed). Fix: catch `csv.Error` inside `heuristic_layout` and return None. Add a test in `tests/test_import_db.py` for that case, expecting 422.
+
+2. `api/src/hemfin/modules/imports/router.py:83`: the upload is not held only in memory. Starlette spools any multipart body over 1 MB to a `SpooledTemporaryFile` on disk for the request (`starlette/formparsers.py:135,218`, `spool_max_size = 1 MB`). The ticket's acceptance item "file in memory" and design I4 "never written to storage" are therefore not met for files between 1 and 2 MB. The PR notes disclose this, but the box is checked. Expected: either read the body into memory under the 2 MB cap and parse the `file` part from memory, or the PM explicitly accepts temp-file spooling and amends the ticket and `docs/design/import.md` I4. PM decision needed; not approved as is.
+
+**Nit**
+
+3. `api/src/hemfin/modules/imports/parsing.py:30`: the `b"MZ"` magic rejects any CSV that starts with "MZ" (checked: `MZ-Bank export` gives `not_csv`). Use the full DOS stub or drop the entry.
+
+4. `api/src/hemfin/modules/imports/service.py:611-613`: the "accepted proposal has no category" branch cannot run, because `items` always carry a category. It also raises after the `import_batches` insert (lines 555-566). It rolls back today only because `get_session` closes without committing. Remove the branch, or validate before the insert.
+
+5. `api/src/hemfin/main.py:64` and `imports/router.py:141-175`: the size middleware runs before auth and membership. A non-member who sends an oversized body gets 413, not 404. Membership is not revealed, but the PR notes say "member (404) first". Align the notes, or move the check after the member dependency.
+
+6. `api/src/hemfin/modules/imports/masking.py:16,34`: only contiguous runs of 6+ digits are masked. Spaced or dashed numbers pass through: `123 456 789`, `12-345-678`, `070 123 45 67` (checked). This matches the literal rule in the ticket. PM to decide whether to also mask digit groups that total 6+ digits inside one token, since phone and account numbers are often written that way. If extended, add tests for descriptions and for the layout sample.
+
+7. `api/src/hemfin/modules/imports/analyzer.py:184`: the categorise call sends each space category's `name`, which is user-entered text. The ticket says "never send names from the profile or space". Sending ids and system keys only would remove that question. Also, bank descriptions can contain amounts or dates (for example "Swish 250,00"), which masking does not remove. PM to confirm that masking is the intended scope.
+
+8. `api/src/hemfin/modules/imports/analyzer.py:220`: `HaikuImportAnalyzer` and its SDK client are built on every analyse request. Build the client once in the provider.
+
+9. Timeout: `analyzer.py:132` passes the timeout to the SDK, but no test checks it, and the ticket lists a per-request timeout. Add a test that the client is built with `IMPORT_AI_TIMEOUT_SECONDS`.
+
+**Checklist** (pass unless noted above)
+- Spaces: both routes use `require_space_member`; non-member 404 test present. Commit reads only this space's categories, existing rows and batch (`service.py:259,512,472-478,529`). `import_batches` is unique per (space_id, import_id).
+- Money: Decimal throughout. `validate_amount` runs on parse and in `AmountIn`. The model output has no amounts, only the sign convention. The parser is deterministic.
+- Consent: checked before the provider and the AI call (422). The 503 detail names `ANTHROPIC_API_KEY`. The app starts without the key (tested). The key is a SecretStr, blank counts as unset, and it is never logged. No key literal in the diff. `.env.example` has a commented placeholder, `render.yaml` has `sync: false`, and `docs/deploy.md` is updated.
+- Masking: applied to layout lines, to the categorise input (`parsing.py:265`), to the merchant and to `original_description`. Categorise gets unique descriptions only, capped at 500.
+- Output validation: strict `Layout` (extra forbidden, StrictInt, column bounds). Category ids must belong to the space and match the row kind. Flags are an enum. Indexes are range-checked.
+- File limits: 2 MB read cap, 5,000 rows, binary/NUL/control-character checks, UTF-8/BOM, UTF-16 and cp1252, and leading formula characters stripped from text. Subject to items 1 and 3.
+- Commit: every row, category, date and amount is re-validated. Idempotent per import_id. One transaction, with a rollback test. 409 when a row now duplicates an existing one.
+- Logging: counts, latency, status and token usage only. Checked in `service.py`, `analyzer.py` and `parsing.py`.
+- Migration 0010: schema `app`, `source` on the four tables with a CHECK, `import_batches`, round trip passes.
+- OpenAPI and TS client: drift check clean.
+- AmountIn `loc`: unit tests in `test_money.py` and `test_import_db.py` cover it.
+- Not verified: the real Anthropic API (no key, by design). The first run with a key should be watched for schema rejections.
