@@ -281,7 +281,7 @@ export interface paths {
         };
         /**
          * Month totals and the next 30 days, in SEK
-         * @description `upcoming` covers today through today + 30 days inclusive (31 calendar days), at most 10 events. `recurring_monthly` counts active contracts that pay in the month. `has_records` is true when the space has any contract, expense or income entry.
+         * @description `upcoming` covers today through today + 30 days inclusive (31 calendar days), at most 10 events. `recurring_monthly` counts active contracts that pay in the month. `has_records` is true when the space has any contract, expense or income entry; `has_expenses_or_income` ignores contracts.
          */
         get: operations["get_dashboard_api_v1_spaces__space_id__dashboard_get"];
         put?: never;
@@ -327,6 +327,46 @@ export interface paths {
         head?: never;
         /** Update an expense */
         patch: operations["update_expense_api_v1_spaces__space_id__expenses__expense_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/spaces/{space_id}/imports/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyse a bank CSV (writes nothing)
+         * @description Multipart upload: `file` (CSV, at most 2 MB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.
+         */
+        post: operations["analyze_import_api_v1_spaces__space_id__imports_analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/spaces/{space_id}/imports/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the approved records (idempotent per import_id)
+         * @description Re-validates every row and creates expenses, income entries, contracts and income sources in one transaction, tagged `source=import`. A retry with the same `import_id` returns the first result with status 200 and creates nothing.
+         */
+        post: operations["commit_import_api_v1_spaces__space_id__imports_commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/spaces/{space_id}/income-entries": {
@@ -618,6 +658,80 @@ export interface components {
             /** Region */
             region?: string | null;
         };
+        /** AnalyzeOut */
+        AnalyzeOut: {
+            /**
+             * Categories
+             * @description The categories rows may be moved to.
+             */
+            categories: components["schemas"]["CategoryOut"][];
+            /**
+             * Import Id
+             * Format: uuid
+             * @description Send this back on commit; commit is idempotent per id.
+             */
+            import_id: string;
+            /** Proposed Contracts */
+            proposed_contracts: components["schemas"]["ProposedContract"][];
+            /** Proposed Income Sources */
+            proposed_income_sources: components["schemas"]["ProposedIncomeSource"][];
+            /**
+             * Rows
+             * @description Newest first.
+             */
+            rows: components["schemas"]["AnalyzedRow"][];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedRow"][];
+            summary: components["schemas"]["Summary"];
+        };
+        /** AnalyzedRow */
+        AnalyzedRow: {
+            /**
+             * Amount
+             * @example 12.50
+             */
+            amount: string;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Currency
+             * @default SEK
+             */
+            currency: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Description */
+            description: string;
+            /** Flags */
+            flags: components["schemas"]["RowFlag"][];
+            /** Included By Default */
+            included_by_default: boolean;
+            kind: components["schemas"]["RowKind"];
+            /** Original Description */
+            original_description: string;
+            /** Row Id */
+            row_id: string;
+        };
+        /** Body_analyze_import_api_v1_spaces__space_id__imports_analyze_post */
+        Body_analyze_import_api_v1_spaces__space_id__imports_analyze_post: {
+            /**
+             * Ai Consent
+             * @description Must be true: descriptions are sent to an AI service.
+             * @default false
+             */
+            ai_consent: boolean;
+            /**
+             * File
+             * @description The bank's CSV export.
+             */
+            file: string;
+        };
         /** CategoryCreate */
         CategoryCreate: {
             /** Key */
@@ -649,6 +763,110 @@ export interface components {
             parent_key: string | null;
             /** System */
             system: boolean;
+        };
+        /** CategoryOverride */
+        CategoryOverride: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Row Id */
+            row_id: string;
+        };
+        /** CategoryTotal */
+        CategoryTotal: {
+            /** Count */
+            count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Share
+             * @description Share of all expenses as a fraction, for example "0.1912".
+             */
+            share: string;
+            total: components["schemas"]["MoneyBase"];
+        };
+        /** CommitIn */
+        CommitIn: {
+            /**
+             * Accepted Proposals
+             * @default []
+             */
+            accepted_proposals: string[];
+            /**
+             * Category Overrides
+             * @default []
+             */
+            category_overrides: components["schemas"]["CategoryOverride"][];
+            /**
+             * Import Id
+             * Format: uuid
+             */
+            import_id: string;
+            /**
+             * Row Ids
+             * @description Rows to import.
+             */
+            row_ids: string[];
+            /**
+             * Rows
+             * @description The analysed rows.
+             */
+            rows: components["schemas"]["CommitRow"][];
+        };
+        /** CommitOut */
+        CommitOut: {
+            created: components["schemas"]["CreatedCounts"];
+            created_ids: components["schemas"]["CreatedIds"];
+            /**
+             * Import Id
+             * Format: uuid
+             */
+            import_id: string;
+        };
+        /**
+         * CommitRow
+         * @description An analysed row as the browser held it. The server re-validates every field.
+         */
+        CommitRow: {
+            /**
+             * Amount
+             * @example 12.50
+             */
+            amount: string;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Currency
+             * @default SEK
+             */
+            currency: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Description */
+            description: string;
+            /**
+             * Flags
+             * @default []
+             */
+            flags: components["schemas"]["RowFlag"][];
+            kind: components["schemas"]["RowKind"];
+            /** Original Description */
+            original_description: string;
+            /** Row Id */
+            row_id: string;
         };
         /** ContractCreate */
         ContractCreate: {
@@ -740,6 +958,7 @@ export interface components {
             /** Renewal Term Months */
             renewal_term_months: number | null;
             schedule: components["schemas"]["ScheduleOut"];
+            source: components["schemas"]["RecordSource"];
             /**
              * Space Id
              * Format: uuid
@@ -792,6 +1011,28 @@ export interface components {
          * @enum {string}
          */
         ContractStatus: "active" | "cancelled";
+        /** CreatedCounts */
+        CreatedCounts: {
+            /** Contracts */
+            contracts: number;
+            /** Expenses */
+            expenses: number;
+            /** Income Entries */
+            income_entries: number;
+            /** Income Sources */
+            income_sources: number;
+        };
+        /** CreatedIds */
+        CreatedIds: {
+            /** Contracts */
+            contracts: string[];
+            /** Expenses */
+            expenses: string[];
+            /** Income Entries */
+            income_entries: string[];
+            /** Income Sources */
+            income_sources: string[];
+        };
         /** DashboardEvent */
         DashboardEvent: {
             amount: components["schemas"]["MoneyBase"] | null;
@@ -811,6 +1052,8 @@ export interface components {
         };
         /** DashboardOut */
         DashboardOut: {
+            /** Has Expenses Or Income */
+            has_expenses_or_income: boolean;
             /** Has Records */
             has_records: boolean;
             income_this_month: components["schemas"]["MoneyBase"];
@@ -876,6 +1119,7 @@ export interface components {
              * Format: date
              */
             received_on: string;
+            source: components["schemas"]["RecordSource"];
             /** Source Id */
             source_id: string | null;
             /**
@@ -978,6 +1222,7 @@ export interface components {
             member_user_id: string | null;
             /** Merchant */
             merchant: string | null;
+            source: components["schemas"]["RecordSource"];
             /**
              * Space Id
              * Format: uuid
@@ -1101,6 +1346,12 @@ export interface components {
          * @enum {string}
          */
         InvitationStatus: "pending" | "accepted" | "declined" | "revoked" | "expired";
+        /** KindTotal */
+        KindTotal: {
+            /** Count */
+            count: number;
+            total: components["schemas"]["MoneyBase"];
+        };
         /** MeOut */
         MeOut: {
             /** Display Name */
@@ -1156,6 +1407,21 @@ export interface components {
              * @default SEK
              */
             currency: string;
+        };
+        /** MonthsCovered */
+        MonthsCovered: {
+            /** Count */
+            count: number;
+            /**
+             * From
+             * @description YYYY-MM
+             */
+            from: string | null;
+            /**
+             * To
+             * @description YYYY-MM
+             */
+            to: string | null;
         };
         /** Page[CategoryOut] */
         Page_CategoryOut_: {
@@ -1235,11 +1501,79 @@ export interface components {
             /** Phone E164 */
             phone_e164?: string | null;
         };
+        /** ProposedContract */
+        ProposedContract: {
+            amount: components["schemas"]["MoneyBase"];
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            frequency: components["schemas"]["Frequency"];
+            /**
+             * Last Date
+             * Format: date
+             */
+            last_date: string;
+            /** Name */
+            name: string;
+            /**
+             * Next Date
+             * Format: date
+             */
+            next_date: string;
+            /** Occurrences */
+            occurrences: number;
+            /** Proposal Id */
+            proposal_id: string;
+        };
+        /** ProposedIncomeSource */
+        ProposedIncomeSource: {
+            amount: components["schemas"]["MoneyBase"];
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            frequency: components["schemas"]["IncomeFrequency"];
+            /**
+             * Last Date
+             * Format: date
+             */
+            last_date: string;
+            /** Name */
+            name: string;
+            /** Occurrences */
+            occurrences: number;
+            /** Proposal Id */
+            proposal_id: string;
+            type: components["schemas"]["IncomeType"];
+        };
+        /**
+         * RecordSource
+         * @enum {string}
+         */
+        RecordSource: "manual" | "import";
         /**
          * Role
          * @enum {string}
          */
         Role: "owner" | "admin" | "member";
+        /**
+         * RowFlag
+         * @enum {string}
+         */
+        RowFlag: "unknown_category" | "possible_duplicate" | "possible_transfer";
+        /**
+         * RowKind
+         * @enum {string}
+         */
+        RowKind: "expense" | "income";
         /** ScheduleOut */
         ScheduleOut: {
             /** Next Payment Date */
@@ -1248,6 +1582,17 @@ export interface components {
             notice_deadline: string | null;
             /** Renewal Date */
             renewal_date: string | null;
+        };
+        /**
+         * SkipReason
+         * @enum {string}
+         */
+        SkipReason: "duplicate_existing" | "zero_amount" | "unreadable_row" | "other_currency";
+        /** SkippedRow */
+        SkippedRow: {
+            reason_code: components["schemas"]["SkipReason"];
+            /** Row Number */
+            row_number: number;
         };
         /** SourceCreate */
         SourceCreate: {
@@ -1302,6 +1647,7 @@ export interface components {
             member_user_id: string | null;
             /** Name */
             name: string;
+            source: components["schemas"]["RecordSource"];
             /**
              * Space Id
              * Format: uuid
@@ -1381,6 +1727,17 @@ export interface components {
          * @enum {string}
          */
         SpaceType: "personal" | "household";
+        /**
+         * Summary
+         * @description Totals for the whole file (skipped rows excluded). The browser never sums money.
+         */
+        Summary: {
+            /** Categories */
+            categories: components["schemas"]["CategoryTotal"][];
+            expenses: components["schemas"]["KindTotal"];
+            income: components["schemas"]["KindTotal"];
+            months_covered: components["schemas"]["MonthsCovered"];
+        };
         /**
          * TokenBody
          * @description The raw invite token, sent in the body only. SecretStr keeps it out of reprs and logs.
@@ -2377,6 +2734,8 @@ export interface operations {
                 status?: components["schemas"]["ContractStatus"] | null;
                 /** @description A member's user id, or `none` for contracts that apply to the whole household. */
                 member_user_id?: string | null;
+                /** @description Only records created this way. */
+                source?: components["schemas"]["RecordSource"] | null;
             };
             header?: never;
             path: {
@@ -2687,6 +3046,8 @@ export interface operations {
                 /** @description A member's user id, or `none` for expenses that apply to the whole household. */
                 member_user_id?: string | null;
                 contract_id?: string | null;
+                /** @description Only records created this way. */
+                source?: components["schemas"]["RecordSource"] | null;
             };
             header?: never;
             path: {
@@ -2894,6 +3255,139 @@ export interface operations {
             };
         };
     };
+    analyze_import_api_v1_spaces__space_id__imports_analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_analyze_import_api_v1_spaces__space_id__imports_analyze_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyzeOut"];
+                };
+            };
+            /** @description Not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description File too large (`file_too_large`) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Consent missing (`consent_required`), or the file could not be read. The `code` is `not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding` or `too_many_rows`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rate limit (`rate_limited`); see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description The AI service is not configured or failed (`ai_unavailable`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    commit_import_api_v1_spaces__space_id__imports_commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommitIn"];
+            };
+        };
+        responses: {
+            /** @description Replay of an earlier commit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitOut"];
+                };
+            };
+            /** @description Not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Rows already exist in the space (`rows_changed`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error, or an invalid selection */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     list_entries_api_v1_spaces__space_id__income_entries_get: {
         parameters: {
             query?: {
@@ -2906,6 +3400,8 @@ export interface operations {
                 /** @description Received on or before (inclusive). */
                 to?: string | null;
                 source_id?: string | null;
+                /** @description Only records created this way. */
+                source?: components["schemas"]["RecordSource"] | null;
             };
             header?: never;
             path: {
@@ -3120,6 +3616,8 @@ export interface operations {
                 limit?: number;
                 /** @description Opaque cursor from `next_cursor`. */
                 cursor?: string | null;
+                /** @description Only records created this way. */
+                source?: components["schemas"]["RecordSource"] | null;
             };
             header?: never;
             path: {
