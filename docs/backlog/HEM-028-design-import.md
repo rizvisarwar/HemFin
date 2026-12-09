@@ -1,6 +1,6 @@
 # HEM-028: Design spec, bank CSV import
 
-**Phase:** 5b (Quick start import) · **Status:** Todo · **Owner:** Designer · **Depends on:** HEM-017 (core finance spec)
+**Phase:** 5b (Quick start import) · **Status:** In Review · **Owner:** Designer · **Depends on:** HEM-017 (core finance spec)
 
 ## Goal
 Spec the flow that lets a user import 10 to 12 months of bank transactions from a CSV instead of typing them in, and the dashboard entry points that make new users notice it.
@@ -21,5 +21,28 @@ Spec the flow that lets a user import 10 to 12 months of bank transactions from 
 - Imported records are marked with a small "Imported" tag so users can find and review them.
 
 ## Handoff log
+
+### 2026-12-09 · Designer (Haiku 5.5)
+**Done**
+- `docs/design/import.md`: the full spec. Entry points (3.1 new-user card, 3.2 header action, 3.3 dismissible banner, 3.4 empty-state links). Flow screens: choose file (5.1), AI consent with the required checkbox (5.2), reading state (5.3), overview for approval with totals, categories, proposals, attention, skipped rows, sample list and approve bar (5.4), reject (5.5), done (5.6). Every state in section 7 and the error copy in section 6.
+- No column-mapping screen anywhere. Each screen has wireframes at 375 and 1280 px, plus 768 for the overview. Tap targets 44 px. WCAG AA, focus, live regions and reduced motion in section 12.
+- The "Imported" tag (`ImportedBadge`, outline Badge with icon) is specified for expense and income rows, the edit dialog, and an imported-only filter (8.1, 8.2).
+- The overview and the done state say records can be edited or deleted later.
+- Section 14 lists the small changes to `finance.md` (5.1, 6.1, 7.1, 7.2) and `app-shell.md` (6) that HEM-030 must apply.
+
+**Left**
+- Nothing for design on this ticket. Components in section 10.2 are not built here (Q11).
+- The consent text (5.2) is marked DRAFT and needs PM and legal review (Q14).
+
+**Open questions for the PM** (section 15, Q1 to Q16). The ones that block HEM-029 or HEM-030:
+- Q1: the reading status lines are timed, not real progress, because the analyse call returns once.
+- Q2: the Import button shows counts, and totals cover the whole file. A selected-rows total needs an API preview or a conflict with finance F10.
+- Q5 and Q12: the API needs `has_expenses_or_income` on the dashboard and `import_id` in the analyse response.
+- Q13 and Q16: `row_number` on skipped rows, and masking of `original_description` in the response.
+- Q4: should Import sit in the More sheet?
+
+**How to verify**
+- Read `docs/design/import.md` section 16 (acceptance check) against the ticket's acceptance criteria.
+- Docs only. No code changed, so `npm run lint` and `npm run build` are not affected.
 
 ## Review
