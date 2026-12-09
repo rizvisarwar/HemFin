@@ -178,3 +178,48 @@ Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 431 passed; 
 - `alembic downgrade -1`, then `alembic upgrade head`: pass
 - `npm ci`, then `npm run check:api-drift` (repo root): pass, "API client is up to date."
 - Web lint, build and test: not run (no web code changed in round 2). Playwright: not run (no UI).
+
+### 2026-12-09, Reviewer (Haiku): Round 3 (final), PR #45 at cf9c338
+
+**CHANGES_REQUESTED.** 1 blocking, 2 nit. All four round 2 items are fixed and were verified over real HTTP. The new duplicate check removes the false negatives, but it creates a false positive: distinct references that mask to the same text are skipped as duplicates and cannot be imported through the flow. This needs a PM decision (finding 1). Round 3 without approval means escalation under the team process.
+
+**Round 2 status**
+1. Fixed. Stored text is masked too. Over HTTP, after the manual record is added, the spaced Swish line, a digit run, an e-mail, an income digit run and an income e-mail each come back `duplicate_existing`. Committing such a row gives 409 `rows_changed` with nothing created. A plain-text duplicate is still skipped, and unrelated rows are still included.
+2. Fixed. The wireframe borders in `docs/design/import.md` line up (right borders at columns 52 and 70).
+3. Fixed. No `assert` remains in `api/src/hemfin/modules/imports/`.
+4. Fixed. A 140,000-character cell and a 200 kB cell both return 422 `field_too_long` over HTTP. The router documents it, and `api/tests/test_import_analyzer.py:295` covers it.
+
+**Findings**
+
+1. **Blocking.** `api/src/hemfin/modules/imports/service.py:193-197` (`_key`) and `:228-237` (`_is_existing`), used on analyse (`:307`) and on the commit re-check (`:538-544`). Masking both sides makes distinct references collapse into one key. Reproduced over HTTP: a manual expense "Klarna 123456789", 120.00 on 2026-03-08, makes the bank line "Klarna 987654321", -120,00 on the same day come back as `skipped: duplicate_existing`. Committing that row gives 409 `rows_changed`, so the real transaction cannot be imported through the flow. Two different in-file lines "Parkering 1234567" and "Parkering 7654321" are both flagged `possible_duplicate` and included. That one is a flag only.
+   The cause is design: the commit only receives masked text (the file is not stored), so the masked comparison is forced. The false positive is the trade-off that the round 2 suggested fix creates. I should have raised it then.
+   Expected, PM decision, one of:
+   (a) Accept the trade-off. Write it into the ticket and `docs/design/import.md`: a duplicate is the same date, amount and masked text, so distinct references can collide. Make the skipped reason say it is a possible match. With that recorded, this finding is closed.
+   (b) Exact matching. Analyse returns an opaque per-row fingerprint: an HMAC of the normalised raw description, keyed by a new server secret. The secret goes in `Settings` (SecretStr), `api/.env.example` and `render.yaml` as `sync: false`. Commit computes the same HMAC from the stored raw text. A plain hash is not enough, because short descriptions can be guessed.
+   Confirm the fix with the Klarna case: the row must be in `rows[]` on analyse, and the commit must be 201.
+
+2. **Nit (pre-existing, can be a follow-up).** `service.py:212-214` and `:307-312`, `:538-544`. The duplicate check is set-based and does not count occurrences. One stored record skips every identical bank line on that day. Reproduced: two "Espresso House" -45,00 lines on 2026-03-12 with one manual record are both skipped. Expected: one-to-one matching, so at most as many file rows are skipped as stored records with that key. The set-based check dates from round 1 (commit 261643f), so this is not a round 3 regression.
+
+3. **Nit.** `service.py:212` (`_existing_keys`): the merchant is part of the key, as well as the description. A manual expense with description "Kaffe" and merchant "Espresso House" makes the bank line "Espresso House" -30,00 on the same day `duplicate_existing`. This matches the round 2 design, but the ticket says "same description". PM to confirm that merchant counts.
+
+**Checks**
+- Spaces: a stranger gets 404 on analyse, commit, and list expenses and income. On the keyless instance the stranger also gets 404, so membership is checked before the key. No AI call happens for a stranger.
+- Consent: missing or `false` gives 422 `consent_required` with zero AI calls. Missing consent with no key gives 422, so consent is checked first.
+- Missing key: 503 `ai_unavailable`, the detail names `ANTHROPIC_API_KEY` and holds no value.
+- Masking before the AI call: 24 recorded requests (layout and categorise) were checked. No description, merchant or layout line contains a digit run of 6 or more, a spaced group of 9 or more digits, or an e-mail. Categorise payloads carry no amounts. The only digits left are category ids (UUIDs), which the ticket requires. `original_description` in responses is masked (for example "Swish [number] Anna").
+- Idempotent commit: a replay returns 200 with the same created ids, and the counts do not change.
+- Unrelated rows: not skipped. Two same-day lines with the same amount but different text are both included.
+- Rate limit: five analyses return 200, the sixth returns 429 with `Retry-After: 3600`. The per-user limit also applies in another space.
+- Migration 0010: `downgrade -1` (to 0009) and `upgrade head` both pass, and `current` is 0010 (head).
+
+**Tests run** (head cf9c338, Windows, Python 3.11, uv 0.13.13, Postgres 16.4 in a scratch cluster on localhost:55433, removed afterwards)
+- `uv run ruff check .` (api/): pass, "All checks passed!"
+- `uv run ruff format --check .` (api/): pass, 104 files already formatted
+- `uv run mypy src` (api/): pass, 74 source files
+- `uv run alembic upgrade head`, then `uv run pytest` with DATABASE_URL on Postgres 16.4: 433 passed, 0 skipped (3 alembic deprecation warnings)
+- `uv run alembic downgrade -1`, then `uv run alembic upgrade head`: pass
+- `npm ci` (repo root), then `npm run check:api-drift`: pass, "API client is up to date."
+- HTTP verification: uvicorn on 127.0.0.1, with the real `anthropic` SDK pointed at a local fake Messages endpoint through `ANTHROPIC_BASE_URL`. No real Anthropic call was made. The harness ran 50 checks. Three failed: the Klarna probe (finding 1), a wrong expected count in my script (6 is correct, 4 manual plus 2 imported), and a regex that matched UUID category ids (rerun on the text fields: 0 matches). An extra run covered findings 2 and 3.
+- Web lint, build, test and Playwright: not run. No web code changed in round 3 and the ticket has no UI.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
