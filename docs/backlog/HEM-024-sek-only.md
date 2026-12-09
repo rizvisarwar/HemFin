@@ -52,3 +52,37 @@ Removed multi-currency. PR: https://github.com/rizvisarwar/HemFin/pull/34
 - Existing profiles keep their stored `base_currency` (not rewritten); it is unused.
 - `docs/design/app-shell.md`, `design-system.md` and `profile.md` still mention currency; only `finance.md` was updated, as asked.
 - Service functions still take an unused `user_id` argument in expenses and income (kept to avoid router churn).
+
+## Review
+
+### Round 1 (2026-12-09)
+Reviewer: APPROVED. No blocking findings. Findings 1 to 9 are nits; they can be fixed in this PR or as a follow-up.
+
+**Checked (pass):** every API and web acceptance item is met and has a test; money is `Decimal` throughout, and the parser never converts to a number (`web/src/lib/finance/amount.ts`, NBSP and narrow NBSP tested); space scoping and `require_space_member` are unchanged on all finance routes; migration 0009 drops only `app.fx_rates`, its downgrade recreates it as in 0007, and the roundtrip test passes against Postgres 16; no `fx`, `base_amount`, `unconverted_count`, `currencyError`, `ConvertedAmount` or `defusedxml` left in `api/src`, `web/src`, `packages` or the openapi file (the only `base_currency` left is the read-only profile field, and the only `currency` left is the output field); `api/openapi.json` and `packages/api-client/src/schema.d.ts` match the API; no `FX_*` settings or secrets in config or `.env.example`; the cron workflow keeps `daily` and `weekly`.
+
+**Findings**
+1. **nit** `web/src/components/layout/auth-layout.tsx:16`: "Expenses and income, any currency" is no longer true. Fix: "Expenses and income in SEK" (or drop the clause).
+2. **nit** `web/src/app/(app)/profile/page.tsx:52`: the description "Your details, currency and addresses." names a field that is gone. Fix: "Your details and addresses."
+3. **nit** `web/src/components/income/sources-view.tsx:55`: `const phrase = ...` lost its indentation when the function body was reduced. Fix: restore the two-space indent.
+4. **nit** `web/src/lib/finance/problem.ts:14` (`invalid_amount: "amount"`) and the test at `web/src/lib/finance/common.test.ts:132`: the API no longer emits `invalid_amount` (no match in `api/src`), so this mapping is dead. Fix: remove the mapping and its test. See also finding 7.
+5. **nit** `api/src/hemfin/modules/dashboard/service.py:58` and `api/src/hemfin/modules/dashboard/router.py:48`: `user_id` is now unused in `dashboard()`. Drop it from both. The same applies to the expense and income service functions, which the handoff already lists as a follow-up. Deferring that part is fine.
+6. **nit** `api/src/hemfin/modules/profile/schemas.py:89`: `for name in ("locale",):` is a one-item loop. Fix: `if "locale" in self.model_fields_set and self.locale is None: raise ValueError("locale cannot be null.")`.
+7. **nit** Amount errors now lose their field. `api/src/hemfin/core/money.py:92` (`AmountIn._check_amount`), and the `_checks` validators in `api/src/hemfin/modules/{expenses,income,contracts}/schemas.py`, raise at model level. I checked this with pydantic: a bad amount gives `errors[].loc == []`, so the API reports `["body"]`, not `["body","amount"]`. Before this PR, a PATCH that sent only `amount` raised `invalid_amount` from the service, and the web mapped that inline to the amount field. That inline mapping is now lost for that path. The web validates first, so users rarely reach it. Fix: move the check into `@field_validator("amount")` on the create and patch schemas, so the loc is `["body","amount"]`. Then the mapping in finding 4 can go too.
+8. **nit** `web/src/components/ui/amount-input.tsx:81`: the "kr" suffix is `aria-hidden`, so a screen reader never announces the unit. Fix: give the label a visible or screen-reader "(kr)", for example "Amount (kr)". Low severity.
+9. **nit** `docs/backlog/board.md:65`: the HEM-024 row has no PR number (should be #34). Line 11 still says "HEM-024 (SEK only) follows".
+10. **nit** Stale design docs outside the ticket's list: `docs/design/design-system.md:398` (multi-currency lists), and `docs/design/app-shell.md` and `docs/design/profile.md` still describe currency. The handoff already notes these. Fix: a follow-up ticket, or fix them here.
+
+**Commands run** (worktree of `origin/hem-024-sek-only`, local Postgres 16 started from the `pgserver` package, not in the repo)
+- `uv sync`: pass
+- `uv run ruff check .`: pass ("All checks passed!")
+- `uv run ruff format --check .`: pass (86 files already formatted)
+- `uv run mypy src`: pass (62 source files, no issues)
+- `uv run pytest` without `DATABASE_URL`: 197 passed, 137 skipped
+- `uv run alembic upgrade head` with `DATABASE_URL`: pass
+- `uv run pytest -v` with `DATABASE_URL`: 334 passed (includes `test_migration_roundtrip`)
+- `npm ci` (root): pass
+- `npm run check:api-drift`: pass ("API client is up to date.")
+- `npm run lint` (web): pass
+- `npm test` (web unit, `node --test`): pass
+- `npm run build` (web): pass
+- `npx playwright test`: not run locally. The CI `web` job is green on the PR. The screenshots are gitignored and were not checked.
