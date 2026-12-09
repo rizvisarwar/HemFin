@@ -138,6 +138,18 @@ async def test_logs_hold_counts_and_usage_never_content(caplog: pytest.LogCaptur
     assert "SECRET MERCHANT" not in text
 
 
+def test_timeout_and_retries_are_passed_to_the_sdk_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, Any] = {}
+
+    def fake_client(**kw: Any) -> Any:
+        seen.update(kw)
+        return SimpleNamespace(messages=None)
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", fake_client)
+    HaikuImportAnalyzer("test-key-not-real", "claude-haiku-5-5", 12.5)
+    assert seen["timeout"] == 12.5 and seen["max_retries"] == 1
+
+
 # ---- the provider (config and secrets) ----
 
 
@@ -269,6 +281,15 @@ async def test_low_parse_rate_everywhere_is_a_422() -> None:
         await detect(fake, text)
     assert e.value.code == "low_parse_rate"
     assert len(fake.layout_calls) == 2
+
+
+async def test_oversized_field_is_422_not_500() -> None:
+    big = "2040-01-01;" + "y" * 200_000 + ";-5,00;1,00"
+    text = HEADER + big + chr(10) + "2040-01-02;ok;-1,00;1,00" + chr(10)
+    for layouts in ([{}, {}], [GOOD_LAYOUT]):  # invalid AI layouts, then a valid one
+        with pytest.raises(CodedHTTPException) as e:
+            await detect(FakeAnalyzer(layouts=layouts), text)
+        assert e.value.status_code == 422 and e.value.title == "We couldn't read this file"
 
 
 async def test_ai_outage_propagates() -> None:

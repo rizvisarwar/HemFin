@@ -17,7 +17,7 @@ from hemfin.core.money import CURRENCY, validate_amount
 from hemfin.modules.imports.layout import DATE_FORMATS, MAX_COLUMNS, Layout
 from hemfin.modules.imports.masking import safe_description
 
-MAX_BYTES = 2 * 1024 * 1024
+MAX_BYTES = 900_000  # keeps the whole request under 1 MiB, so Starlette never spools it to disk
 MAX_ROWS = 5000
 MAX_CELL_CHARS = 1000
 MAX_PREAMBLE = 25
@@ -27,7 +27,7 @@ MIN_PARSE_RATE = 0.95
 TITLE = "We couldn't read this file"
 _MIN_DATE = date(1990, 1, 1)
 
-_BINARY_MAGIC = (b"PK\x03\x04", b"%PDF", b"MZ", b"\x89PNG", b"GIF8", b"\xff\xd8\xff", b"\x1f\x8b")
+_BINARY_MAGIC = (b"PK\x03\x04", b"%PDF", b"\x89PNG", b"GIF8", b"\xff\xd8\xff", b"\x1f\x8b")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -301,7 +301,10 @@ def heuristic_layout(text: str) -> Layout | None:
     lines = non_blank_lines(text)[:40]
     best: tuple[int, str, list[list[str]]] | None = None
     for d in _DELIMITERS:
-        rows = [r for r in csv.reader(lines, delimiter=d)]
+        try:
+            rows = list(csv.reader(lines, delimiter=d))
+        except csv.Error:  # a field over the csv size limit
+            return None
         counts = [len(r) for r in rows]
         if not counts:
             continue

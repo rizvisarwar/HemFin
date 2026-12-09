@@ -8,12 +8,12 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
 
 ## Acceptance criteria
 - [x] **`POST /api/v1/spaces/{space_id}/imports/analyze`** (`require_space_member()`, multipart CSV). Returns a preview, **writes nothing**. The file is processed in memory and discarded.
-  - Limits: CSV only (content check, not just extension), at most 2 MB and 5,000 rows, UTF-8 and Windows-1252 decoding, no formulas or macros evaluated, CSV-injection-safe values.
+  - Limits: CSV only (content check, not just extension), at most 900 KB and 5,000 rows, UTF-8 and Windows-1252 decoding, no formulas or macros evaluated, CSV-injection-safe values.
   - **No manual column mapping anywhere.** The AI works out the file layout.
   - **Step 1, layout detection (Haiku, structured output):** the model gets the header row plus at most 15 sample rows and returns a layout: delimiter, header row, date format, decimal and thousands separators, column roles (date, description/merchant, amount, or debit/credit, optional currency and balance), sign convention, and a confidence. The server validates the layout against a strict schema, then parses **every row deterministically** with it. The LLM never sees the full file and never does arithmetic.
   - If the layout fails validation, or the parse success rate on the full file is below 95%, retry once with the parse errors as feedback. If it still fails, fall back to the deterministic heuristics (delimiter, date and number sniffing). If that also fails, return a 422 problem+json: "We couldn't read this file" with the reason. No mapping screen.
   - **Step 2, categorisation and merchant clean-up (Haiku):** send only the **unique** cleaned descriptions (deduplicated, capped at 500), not the whole file, with no amounts and no dates. The model returns, per description: a normalised merchant name, one of the space's category ids (or "Other"), and a flag for "looks like a transfer between own accounts" or "income". Results are validated against the allowed category ids.
-  - **Data minimisation before any LLM call:** mask digit runs of 6 or more (account, card and personal numbers), IBAN-like and email-like strings. Never send names from the profile or space.
+  - **Data minimisation before any LLM call:** mask digit runs of 6 or more (account, card and personal numbers), IBAN-like and email-like strings. Never send names from the profile, the space or its members (category names are needed for categorisation and are sent). Masking covers digit runs, IBANs and emails only; amounts or dates typed inside a description are only partly masked.
   - Money is `Decimal`, never float. Dates become `date`. Currency defaults to SEK.
   - Classifies each row: negative amount = expense, positive = income. Skips and reports: zero amounts, unparseable rows, likely transfers between own accounts, and rows that duplicate existing records (same date, amount and description in the space).
   - Detects recurring payments with a **deterministic** rule (same normalised merchant, similar amount, regular monthly/quarterly/yearly cadence, at least 3 occurrences) and proposes them as contracts. Detects recurring income and proposes income sources.
@@ -69,6 +69,18 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
 - Weekly cadence is not proposed (ticket lists monthly, quarterly, yearly). Foreign-currency rows are skipped (`other_currency`).
 - GDPR: the feature must stay off in production (no `ANTHROPIC_API_KEY` on Render) until the PM confirms the consent text and the Anthropic DPA wording.
 - I could not call the real Anthropic API (no key, by design). The `anthropic` SDK call shape and the strict layout tool schema are verified against a mock and against the SDK's type stubs only; the first run with a real key should be watched for schema rejections (for example how the model handles `null` for optional columns).
+
+### 2026-12-09, Engineer (Sonnet): review round 1 fixes
+1. Fixed: `heuristic_layout` catches `csv.Error` and returns None, so an oversized field gives 422 instead of 500. Test: a 200 kB field with two invalid AI layouts, and with a valid one, gives 422 "We couldn't read this file".
+2. Fixed: `MAX_BYTES` is 900,000 and `UploadSizeLimitMiddleware` rejects Content-Length above 1,000,000 (413), so the request stays under 1 MiB and Starlette never spools it to disk. Copy updated to 900 KB (error messages, router description, this ticket, `docs/design/import.md`; HEM-030 has no size copy). OpenAPI and client regenerated. Tests: a file of `MAX_BYTES - 1` bytes is accepted, `MAX_BYTES + 1` gets 413, and a declared length of 1,000,001 gets 413 before auth. The earlier "spooling" limitation no longer applies.
+3. Fixed: dropped the `MZ` magic check (NUL and other binary checks stay). Test: a CSV starting with "MZ" decodes.
+4. Fixed: removed the unreachable branch; `contract_by_id` only holds categorised proposals.
+5. Declined by the PM: 413/411 are the same for everyone, so nothing leaks. PR notes reworded.
+6. Fixed: space-separated digit groups with 9 or more digits are masked ("070 123 45 67", "123 456 789"); dash-separated dates and amounts like "1 234,50" are untouched; compact-date protection kept. Tests for each.
+7. Declined by the PM: category names are sent on purpose. Ticket wording clarified (above).
+8. Declined by the PM.
+9. Fixed: test that the per-call timeout and `max_retries=1` reach `anthropic.AsyncAnthropic`.
+Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 431 passed; `npm run check:api-drift` clean.
 
 ## Review
 

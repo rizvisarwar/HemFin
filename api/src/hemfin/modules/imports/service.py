@@ -544,7 +544,9 @@ async def commit(
         for r, merchant, _, cat in clean.values()
     ]
     exp_rec, inc_rec = _recurrences(items)
-    contract_by_id = {rules.proposal_id("c", r.key, r.frequency): r for r in exp_rec}
+    contract_by_id = {
+        rules.proposal_id("c", r.key, r.frequency): r for r in exp_rec if r.category_id is not None
+    }
     source_by_id = {rules.proposal_id("s", r.key, r.frequency): r for r in inc_rec}
     accepted = list(dict.fromkeys(body.accepted_proposals))
     unknown = [p for p in accepted if p not in contract_by_id and p not in source_by_id]
@@ -609,8 +611,7 @@ async def commit(
         new_id = uuid4()
         if pid in contract_by_id:
             c = contract_by_id[pid]
-            if c.category_id is None:
-                raise _invalid("An accepted proposal has no category.")
+            assert c.category_id is not None  # contract_by_id only holds categorised ones
             session.add(
                 Contract(
                     id=new_id,

@@ -57,7 +57,7 @@ _COMMIT_ERRORS: dict[int | str, dict[str, Any]] = {
     "/analyze",
     summary="Analyse a bank CSV (writes nothing)",
     description=(
-        "Multipart upload: `file` (CSV, at most 2 MB and 5,000 rows) and `ai_consent=true`. The "
+        "Multipart upload: `file` (CSV, at most 900 KB and 5,000 rows) and `ai_consent=true`. The "
         "file is processed in memory and never stored. Returns a preview to review, then send "
         "the approved selection to `commit`."
     ),
@@ -83,7 +83,7 @@ async def analyze_import(
     data = await file.read(MAX_BYTES + 1)
     await file.close()
     if len(data) > MAX_BYTES:
-        raise CodedHTTPException(413, "file_too_large", "The file is larger than 2 MB.")
+        raise CodedHTTPException(413, "file_too_large", "The file is larger than 900 KB.")
 
     def gate() -> None:
         wait = limiter.retry_after(
@@ -138,9 +138,10 @@ async def commit_import(
     return out
 
 
-# Declared size cap for the upload, checked before the body is read (uvicorn never delivers
-# more bytes than Content-Length declares). The slack covers the multipart envelope.
-ENVELOPE_SLACK = 64 * 1024
+# Declared size cap for the whole request (file plus multipart envelope), checked before the
+# body is read; uvicorn never delivers more bytes than Content-Length declares. Staying under
+# 1 MiB means Starlette never spools the body to a temp file, so the CSV stays in memory only.
+MAX_REQUEST_BYTES = 1_000_000
 _ANALYZE_PATH = re.compile(r"^/api/v1/spaces/[^/]+/imports/analyze$")
 
 
@@ -160,8 +161,8 @@ class UploadSizeLimitMiddleware:
             problem: tuple[int, str, str] | None = None
             if raw is None or not raw.isdigit():
                 problem = (411, "length_required", "Content-Length is required.")
-            elif int(raw) > MAX_BYTES + ENVELOPE_SLACK:
-                problem = (413, "file_too_large", "The file is larger than 2 MB.")
+            elif int(raw) > MAX_REQUEST_BYTES:
+                problem = (413, "file_too_large", "The file is larger than 900 KB.")
             if problem is not None:
                 status, code, detail = problem
                 response = problem_response(

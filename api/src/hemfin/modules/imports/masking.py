@@ -13,6 +13,9 @@ _EMAIL = re.compile(r"[^\s@<>()\[\]\",;:]+@[^\s@<>()\[\]\",;:]+\.[^\s@<>()\[\]\"
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{3,4}){3,8}\b")
 # Card numbers printed as groups of four.
 _CARD = re.compile(r"\b\d{4}(?:[ \-]\d{4}){2,}\b")
+# Digit groups separated by single spaces ("070 123 45 67"): masked when they hold 9 or more
+# digits in total. Dashes are left alone so dates such as 2026-01-15 stay readable.
+_SPACED = re.compile(r"(?<!\d)\d{1,4}(?: \d{1,4})+(?!\d)")
 _DIGITS = re.compile(r"\d{6,}")
 # A compact date (20260115) must stay readable in the layout sample, or the model could not
 # tell the date format. Plausible dates only; this is not applied to descriptions.
@@ -27,10 +30,16 @@ IBAN_TOKEN = "[iban]"
 NUMBER_TOKEN = "[number]"
 
 
+def _mask_if_long(m: re.Match[str]) -> str:
+    digits = sum(c.isdigit() for c in m.group(0))
+    return NUMBER_TOKEN if digits >= 9 else m.group(0)
+
+
 def mask_text(text: str) -> str:
     text = _EMAIL.sub(EMAIL_TOKEN, text)
     text = _IBAN.sub(IBAN_TOKEN, text)
     text = _CARD.sub(NUMBER_TOKEN, text)
+    text = _SPACED.sub(_mask_if_long, text)
     return _DIGITS.sub(NUMBER_TOKEN, text)
 
 

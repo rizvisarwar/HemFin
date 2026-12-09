@@ -5314,7 +5314,7 @@
     },
     "/api/v1/spaces/{space_id}/imports/analyze": {
       "post": {
-        "description": "Multipart upload: `file` (CSV, at most 2 MB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.",
+        "description": "Multipart upload: `file` (CSV, at most 900 KB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.",
         "operationId": "analyze_import_api_v1_spaces__space_id__imports_analyze_post",
         "parameters": [
           {

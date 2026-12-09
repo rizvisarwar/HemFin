@@ -15,7 +15,7 @@ from authkit import TestKey
 from hemfin.core import db
 from hemfin.core.config import Settings, get_settings
 from hemfin.modules.contracts.router import get_today
-from hemfin.modules.imports import service
+from hemfin.modules.imports import parsing, service
 from hemfin.modules.imports.analyzer import get_analyzer_provider
 from hemfin.modules.imports.masking import safe_description
 from hemfin.modules.imports.models import ImportBatch
@@ -347,11 +347,31 @@ async def test_hostile_files(aclient: httpx.AsyncClient, key: TestKey, fake: Fak
     assert await code(b"MZ\x90\x00" + b"\x00" * 100) == (422, "not_csv")
     assert await code(b"") == (422, "no_rows")
     assert await code("Datum;Text;Belopp\n") == (422, "no_rows")
-    too_big = b"a" * (2 * 1024 * 1024 + 1)
+    too_big = b"a" * (parsing.MAX_BYTES + 1)
     assert await code(too_big) == (413, "file_too_large")
     many = HEADER + "2040-01-01;x;-1,00;1,00\n" * 5100
     assert await code(many) == (422, "too_many_rows")
     assert fake.layout_calls == []  # none of these reached the AI
+
+
+async def test_file_just_under_the_cap_is_accepted(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    nl = chr(10)
+    good = "".join(f"2040-03-{d % 28 + 1:02d};Shop {d};-{d},00;1,00{nl}" for d in range(1, 1001))
+    text = HEADER + good
+    junk_row = "2040-03-01;{};-5,00;1,00" + nl  # unreadable: the cell is far too long
+    while True:  # pad up to the cap with long-cell rows (each under the csv field limit)
+        room = parsing.MAX_BYTES - 1 - len(text.encode()) - len(junk_row.format("").encode())
+        if room < 1:
+            break
+        text += junk_row.format("y" * min(100_000, room))
+    data = text.encode()
+    assert len(data) == parsing.MAX_BYTES - 1
+    r = await post_file(aclient, h, space, data)
+    assert r.status_code == 200 and len(r.json()["rows"]) == 1000
 
 
 async def test_huge_cells_and_formula_cells_are_survivable_and_neutralised(

@@ -59,6 +59,24 @@ def test_mask_text(raw: str, expected: str) -> None:
     assert mask_text(raw) == expected
 
 
+def test_space_separated_digit_groups_are_masked_when_long() -> None:
+    assert mask_text("Swish 070 123 45 67") == "Swish [number]"
+    assert mask_text("Ref 123 456 789") == "Ref [number]"
+    assert mask_text("Order 12 34 56") == "Order 12 34 56"  # only 6 digits
+    assert mask_text("Paid 1 234,50") == "Paid 1 234,50"  # an amount
+
+
+def test_dash_separated_dates_are_not_masked() -> None:
+    line = "2026-01-15;Shop 2026-01-16;-5,00"
+    assert mask_text(line) == line
+    assert mask_layout_line(line) == line
+
+
+def test_a_csv_starting_with_mz_is_not_binary() -> None:
+    text = "MZ;Text" + chr(10) + "1;a" + chr(10)
+    assert parsing.decode_upload(text.encode()) == text
+
+
 def test_layout_line_keeps_compact_dates_but_masks_the_rest() -> None:
     line = "20260115;ACCT 123456789;-5,00"
     assert mask_layout_line(line) == "20260115;ACCT [number];-5,00"

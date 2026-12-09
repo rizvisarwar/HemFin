@@ -340,7 +340,7 @@ export interface paths {
         put?: never;
         /**
          * Analyse a bank CSV (writes nothing)
-         * @description Multipart upload: `file` (CSV, at most 2 MB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.
+         * @description Multipart upload: `file` (CSV, at most 900 KB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.
          */
         post: operations["analyze_import_api_v1_spaces__space_id__imports_analyze_post"];
         delete?: never;
