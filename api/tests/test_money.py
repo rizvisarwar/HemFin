@@ -101,3 +101,14 @@ def test_amount_openapi_input_is_string_only() -> None:
 def test_patch_amount_precision_bypass_rejected() -> None:
     with pytest.raises(ValidationError):
         ContractPatch.model_validate({"amount": "10.0000000000000000000000000001"})
+
+
+def test_amount_errors_point_at_the_amount_field() -> None:
+    """A field validator, so `errors[].loc` ends in `amount` (not the whole body)."""
+    for bad in ("0", "1.234", "100000000000000"):
+        with pytest.raises(ValidationError) as e:
+            AmountIn(amount=Decimal(bad))
+        assert [x["loc"] for x in e.value.errors()] == [("amount",)]
+    with pytest.raises(ValidationError) as e2:
+        _create(amount="0")
+    assert [x["loc"] for x in e2.value.errors()] == [("amount",)]
