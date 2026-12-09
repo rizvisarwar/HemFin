@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, StringConstraints, model_validator
 
 from hemfin.core.money import Amount, AmountIn, MoneyBase, validate_amount
+from hemfin.core.records import RecordSource
 from hemfin.modules.contracts.schemas import CalendarDate, Name
 from hemfin.modules.income.models import IncomeFrequency, IncomeType
 
@@ -47,6 +48,7 @@ class SourceOut(MoneyBase):
     frequency: IncomeFrequency
     member_user_id: UUID | None
     active: bool
+    source: RecordSource
     created_by: UUID
     created_at: datetime
     updated_at: datetime
@@ -85,6 +87,7 @@ class EntryOut(MoneyBase):
     received_on: date
     description: str | None
     member_user_id: UUID | None
+    source: RecordSource
     created_by: UUID
     created_at: datetime
     updated_at: datetime

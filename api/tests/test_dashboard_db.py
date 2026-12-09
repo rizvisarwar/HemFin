@@ -131,6 +131,7 @@ async def test_empty_space_is_zeros(aclient: httpx.AsyncClient, key: TestKey) ->
         "income_this_month": _m("0.00"),
         "upcoming": [],
         "has_records": False,
+        "has_expenses_or_income": False,
     }
 
 
@@ -299,6 +300,7 @@ async def test_has_records_ignores_the_month(aclient: httpx.AsyncClient, key: Te
     await _expense(aclient, h, space, cat, "2041-05-10")  # another month
     body = await _get(aclient, h, space)
     assert body["has_records"] is True
+    assert body["has_expenses_or_income"] is True
     assert body["spent_this_month"] == _m("0.00")
     # each kind alone is enough
     for kind in ("income", "contract"):
@@ -309,4 +311,7 @@ async def test_has_records_ignores_the_month(aclient: httpx.AsyncClient, key: Te
         else:
             icat = await _cat(aclient, h, other, "insurance")
             await _contract(aclient, h, other, icat, end_date="2041-05-31")
-        assert (await _get(aclient, h, other))["has_records"] is True
+        body = await _get(aclient, h, other)
+        assert body["has_records"] is True
+        # A contract alone does not count as expenses or income (drives the import card).
+        assert body["has_expenses_or_income"] is (kind == "income")

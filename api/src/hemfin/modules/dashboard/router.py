@@ -26,7 +26,8 @@ _422: dict[int | str, dict[str, Any]] = {422: {"description": "Validation error"
     description=(
         "`upcoming` covers today through today + 30 days inclusive (31 calendar days), at most "
         "10 events. `recurring_monthly` counts active contracts that pay in the month. "
-        "`has_records` is true when the space has any contract, expense or income entry."
+        "`has_records` is true when the space has any contract, expense or income entry; "
+        "`has_expenses_or_income` ignores contracts."
     ),
     responses={**_404, **_422},
 )

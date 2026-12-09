@@ -10,6 +10,7 @@ from hemfin.core.dates import check_not_future, check_range
 from hemfin.core.errors import CodedHTTPException
 from hemfin.core.money import CURRENCY
 from hemfin.core.pagination import decode_date_cursor, encode_date_cursor
+from hemfin.core.records import RecordSource
 from hemfin.modules.categories.models import Category
 from hemfin.modules.categories.schemas import CategoryKind
 from hemfin.modules.categories.service import ensure_category
@@ -34,6 +35,7 @@ def _to_out(e: Expense, category_key: str) -> ExpenseOut:
         merchant=e.merchant,
         contract_id=e.contract_id,
         member_user_id=e.member_user_id,
+        source=RecordSource(e.source),
         created_by=e.created_by,
         created_at=e.created_at,
         updated_at=e.updated_at,
@@ -114,6 +116,7 @@ async def list_expenses_page(
     member_user_id: UUID | None = None,
     whole_household: bool = False,
     contract_id: UUID | None = None,
+    source: RecordSource | None = None,
 ) -> tuple[list[ExpenseOut], str | None]:
     check_range(from_, to)
     stmt = _ROW.where(Expense.space_id == space_id)
@@ -132,6 +135,8 @@ async def list_expenses_page(
         stmt = stmt.where(Expense.member_user_id.is_(None))
     if contract_id is not None:
         stmt = stmt.where(Expense.contract_id == contract_id)
+    if source is not None:
+        stmt = stmt.where(Expense.source == source.value)
     if cursor:
         day, rid = decode_date_cursor(cursor)
         stmt = stmt.where(tuple_(Expense.spent_on, Expense.id) < tuple_(day, rid))
