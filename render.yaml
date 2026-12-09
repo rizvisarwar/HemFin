@@ -33,6 +33,10 @@ services:
       # Secret: Resend API key for invitation emails. Optional; without it invitations return 503.
       - key: RESEND_API_KEY
         sync: false
+      # Secret: Anthropic API key for the bank CSV import. Optional; without it the import returns
+      # 503. Do not enable the feature for real users before the consent text is reviewed (HEM-029).
+      - key: ANTHROPIC_API_KEY
+        sync: false
       # Not secret: sender address on a domain verified in Resend.
       - key: EMAIL_FROM
         sync: false

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     SUPABASE_JWT_SECRET: SecretStr | None = None
     # Optional: without it the app starts and invitation emails return a 503 problem.
     RESEND_API_KEY: SecretStr | None = None
+    # Optional: without it the app starts and bank CSV import returns a 503 problem.
+    ANTHROPIC_API_KEY: SecretStr | None = None
     # Shared secret for /internal/jobs/*; without it those endpoints return 503.
     JOB_SECRET: SecretStr | None = None
 
@@ -61,6 +63,12 @@ class Settings(BaseSettings):
     # (triggered by an unknown `kid`, so a flood of bad tokens cannot hammer Supabase).
     SUPABASE_JWKS_TTL_SECONDS: int = 600
     SUPABASE_JWKS_MIN_REFETCH_SECONDS: int = 30
+    # Bank CSV import (HEM-029). The model id is config, never hardcoded in logic.
+    ANTHROPIC_MODEL: str = "claude-haiku-5-5"
+    # Per-call timeout for the AI service, in seconds.
+    IMPORT_AI_TIMEOUT_SECONDS: float = 30.0
+    # Analyses allowed per user (and per space) in a rolling hour.
+    IMPORT_RATE_LIMIT_PER_HOUR: int = 5
 
     @classmethod
     def settings_customise_sources(
@@ -80,7 +88,9 @@ class Settings(BaseSettings):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
 
-    @field_validator("RESEND_API_KEY", "JOB_SECRET", "SUPABASE_JWT_SECRET", mode="before")
+    @field_validator(
+        "RESEND_API_KEY", "JOB_SECRET", "SUPABASE_JWT_SECRET", "ANTHROPIC_API_KEY", mode="before"
+    )
     @classmethod
     def _blank_secret_is_unset(cls, v: Any) -> Any:
         """An empty or whitespace value (e.g. `JOB_SECRET=` in a template) means unset, so a
