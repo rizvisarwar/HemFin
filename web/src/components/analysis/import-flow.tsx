@@ -103,6 +103,8 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
   const [saveError, setSaveError] = React.useState<SaveErrorView | null>(null);
   const [created, setCreated] = React.useState<CommitResult["created"] | null>(null);
   const abort = React.useRef<AbortController | null>(null);
+  // Set at once, before the next render, so a double tap on Save can only ever send one request.
+  const savingNow = React.useRef(false);
   const reportHeading = React.useRef<HTMLHeadingElement>(null);
   const doneHeading = React.useRef<HTMLHeadingElement>(null);
 
@@ -204,10 +206,12 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
   }
 
   async function save() {
-    if (!result || !review || saving) return;
+    if (!result || !review || savingNow.current) return;
+    savingNow.current = true;
     setSaving(true);
     setSaveError(null);
     const outcome = await commitImport(spaceId, buildCommitRequest(result, review));
+    savingNow.current = false;
     setSaving(false);
     if (outcome.ok) {
       setCreated(outcome.data.created);
@@ -242,8 +246,8 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
 
   if (phase === "report" && result && review) {
     return (
-      // From xl the report is 960 px wide (7.2), wider than the 672 px column of the page it sits in.
-      <div className="space-y-6 xl:-mx-36">
+      // The page wraps the header and this in one 960 px block from xl (see ReportWidth), so both share a left edge.
+      <div className="space-y-6">
         <ReportView result={result} headingRef={reportHeading} />
         {isEmptyReport(result) ? (
           <div className="space-y-3" data-testid="report-empty">
@@ -261,6 +265,7 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
             saveError={saveError}
             onSave={save}
             onDiscard={discard}
+            onRestart={discard}
           />
         )}
       </div>
@@ -268,28 +273,28 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
   }
 
   if (phase === "done" && created) {
+    // One primary at a time: Go to Transactions. Back to Overview is a quiet link. Left-aligned under the page title.
     return (
-      <section aria-labelledby="done-title" className="mx-auto max-w-[560px] text-center" data-testid="import-done">
+      <section aria-labelledby="done-title" className="max-w-[560px]" data-testid="import-done">
         <h2 id="done-title" ref={doneHeading} tabIndex={-1} className="text-h2 outline-none">
           Imported
         </h2>
-        <div role="status" className="mt-3 space-y-1">
+        <div role="status" className="mt-3 space-y-3">
           <p className="text-body">{addedText(created)}</p>
           <p className="text-body" data-testid="saved-note">
-            Saved. You can edit or delete these records any time.
+            You can edit or delete any of these later. Look for the Imported tag.
           </p>
-          <p className="text-small text-muted-foreground">Look for the Imported tag.</p>
         </div>
-        <div className="mt-6 flex flex-col items-center gap-2">
+        <div className="mt-6 flex flex-col items-start gap-2">
           <Link href="/transactions" className={buttonVariants({ className: "w-full sm:w-auto" })}>
             Go to Transactions
           </Link>
           {onFinished ? (
-            <Button type="button" variant="ghost" onClick={onFinished}>
+            <Button type="button" variant="ghost" className="-ml-4" onClick={onFinished}>
               Back to Overview
             </Button>
           ) : (
-            <Link href="/dashboard" className={buttonVariants({ variant: "ghost" })}>
+            <Link href="/dashboard" className={buttonVariants({ variant: "ghost", className: "-ml-4" })}>
               Back to Overview
             </Link>
           )}
@@ -300,9 +305,10 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
 
   const blocked = blockedUntil !== null;
   return (
-    <div className="mx-auto w-full max-w-[560px] md:flex md:min-h-[50dvh] md:flex-col md:justify-center" data-testid="import-prompt">
+    // Centred on a phone, left-aligned to the page title from md (the title and the block share one edge).
+    <div className="mx-auto w-full max-w-[560px] pb-24 md:mx-0 md:pb-0" data-testid="import-prompt">
       {variant === "overview" ? (
-        <div className="mb-6 text-center">
+        <div className="mb-6 text-center md:text-left">
           <h2 className="text-h2">Start with your transactions</h2>
           <p className="mt-2 text-lead text-muted-foreground">Upload a bank file and we will sort it for you, or add one item by hand.</p>
         </div>

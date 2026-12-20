@@ -9,6 +9,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   breakdownText,
   hasSelection,
+  proposalsLabel,
+  reviewLabel,
   selectionCounts,
   skipReasonText,
   skipSummary,
@@ -38,7 +40,7 @@ function Disclosure({ id, label, children }: { id: string; label: string; childr
       <Button
         type="button"
         variant="ghost"
-        className="-ml-4 w-full justify-start"
+        className="-ml-4 h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
@@ -66,6 +68,7 @@ export function ApprovalPanel({
   saveError,
   onSave,
   onDiscard,
+  onRestart,
   headingId = "approval-title",
 }: {
   result: AnalysisResult;
@@ -75,6 +78,8 @@ export function ApprovalPanel({
   saveError: SaveErrorView | null;
   onSave: () => void;
   onDiscard: () => void;
+  /** After "rows changed": back to an empty upload prompt, without asking (nothing was saved). */
+  onRestart: () => void;
   headingId?: string;
 }) {
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
@@ -91,7 +96,7 @@ export function ApprovalPanel({
   const skipped = result.skipped;
 
   return (
-    <section aria-labelledby={headingId} className="rounded-[20px] border border-border bg-card p-5 md:p-6" data-testid="approval">
+    <section aria-labelledby={headingId} className="rounded-[20px] border border-border bg-card p-5 pb-24 md:p-6" data-testid="approval">
       {saveError ? (
         <div className="mb-5">
           <ProblemPanel
@@ -99,9 +104,9 @@ export function ApprovalPanel({
             title={saveError.title}
             body={saveError.body}
             errorId={saveError.kind}
-            signIn={saveError.kind === "session"}
-            actionLabel={saveError.canRetry ? "Try again" : undefined}
-            onAction={saveError.canRetry ? onSave : undefined}
+            signIn={saveError.action === "sign_in"}
+            actionLabel={saveError.action === "sign_in" ? undefined : saveError.actionLabel}
+            onAction={saveError.action === "retry" ? onSave : saveError.action === "restart" ? onRestart : undefined}
           />
         </div>
       ) : null}
@@ -115,6 +120,7 @@ export function ApprovalPanel({
         Saves to Personal
       </p>
       <p className="mt-2 text-small" aria-live="polite" data-testid="breakdown">
+        <span className="text-muted-foreground">To save: </span>
         {breakdownText(counts) || "Nothing selected"}
       </p>
 
@@ -146,11 +152,11 @@ export function ApprovalPanel({
 
       <div className="mt-3">
         {contracts.length > 0 || sources.length > 0 ? (
-          <Disclosure id="proposals" label={contracts.length > 0 ? "Review the recurring payments" : "Review the income sources"}>
+          <Disclosure id="proposals" label={proposalsLabel(contracts.length, sources.length)}>
             <Proposals contracts={contracts} sources={sources} review={review} onReview={onReview} />
           </Disclosure>
         ) : null}
-        <Disclosure id="review-transactions" label={`Review transactions (${result.rows.length})`}>
+        <Disclosure id="review-transactions" label={reviewLabel(result)}>
           <ReviewRows result={result} review={review} onChange={onReview} />
         </Disclosure>
         {skipped.length > 0 ? (
@@ -168,7 +174,7 @@ export function ApprovalPanel({
       <div className="mt-4 flex flex-col gap-3 md:flex-row-reverse md:justify-start">
         <Button
           type="button"
-          className="w-full md:w-auto"
+          className="w-full scroll-mb-28 md:w-auto"
           disabled={!ready || saving}
           aria-busy={saving || undefined}
           aria-describedby={!ready ? "nothing-selected" : undefined}
@@ -179,7 +185,7 @@ export function ApprovalPanel({
         >
           {saving ? "Saving…" : "Save these to your account"}
         </Button>
-        <Button type="button" variant="secondary" className="w-full md:w-auto" disabled={saving} onClick={() => setConfirmDiscard(true)} data-testid="discard">
+        <Button type="button" variant="secondary" className="w-full scroll-mb-28 md:w-auto" disabled={saving} onClick={() => setConfirmDiscard(true)} data-testid="discard">
           Discard
         </Button>
       </div>
@@ -194,6 +200,7 @@ export function ApprovalPanel({
         busyLabel="Discarding"
         dismissLabel="Keep reviewing"
         destructive
+        showClose
         onConfirm={async () => {
           setConfirmDiscard(false);
           onDiscard();

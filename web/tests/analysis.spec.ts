@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { failCommit, importCalls, isoIn, seedDashboard, seedExpenses, seedHouseholds, selectSpace, storedFinance } from "./support/auth";
+import { failCommit, importCalls, isoIn, seedDashboard, seedExpenses, seedHouseholds, selectSpace, slowCommit, storedFinance } from "./support/auth";
 import { expectNoHorizontalScroll, heading1, isPhone, setup, snap as snapTo } from "./support/ui";
 
 // HEM-034: the signed-in bank file flow (docs/design/minimal-ui.md 11): the upload prompt, the analysing
@@ -115,6 +115,7 @@ test.describe("upload prompt", () => {
     await expect(analyse(page)).toBeEnabled();
     await expect(analyse(page)).not.toHaveAttribute("aria-describedby", /./);
     await snap(page, info, "upload-consent-ticked");
+    await snap(page, info, "upload-consent-ticked-viewport", { view: true });
 
     // Remove clears the file and turns Analyse off again.
     await page.getByRole("button", { name: "Remove" }).click();
@@ -272,6 +273,7 @@ test.describe("report", () => {
     await expect(expenses.getByText("And 2 more places")).toBeVisible();
     await expectNoHorizontalScroll(page);
     await snap(page, info, "report-category-expanded");
+    await snap(page, info, "report-category-expanded-viewport", { view: true });
     await groceries.click();
     await expect(groceries).toHaveAttribute("aria-expanded", "false");
 
@@ -291,8 +293,9 @@ test.describe("report", () => {
     await openPrompt(page, context, info);
     await analyseToReport(page, "mock-empty.csv");
     await expect(page.getByText("We found no transactions in this file.")).toBeVisible();
-    await expect(page.getByText("No earnings found in this file.")).toBeVisible();
-    await expect(page.getByText("No expenses found in this file.")).toBeVisible();
+    await expect(page.getByText("We found no transactions in this file.")).toHaveCount(1); // one message only
+    await expect(page.getByText(/No (earnings|expenses) found in this file\./)).toHaveCount(0);
+    await expect(page.getByTestId("total-earnings")).not.toContainText("+"); // no "+" on zero
     await expect(page.getByTestId("approval")).toHaveCount(0);
     await snap(page, info, "report-empty");
     await page.getByRole("button", { name: "Choose another file" }).click();
@@ -325,7 +328,7 @@ test.describe("approval", () => {
     await expect(approval).toContainText("Saves to Personal");
     const breakdown = page.getByTestId("breakdown");
     await expect(breakdown).toHaveAttribute("aria-live", "polite");
-    await expect(breakdown).toHaveText("85 expenses · 12 earnings entries · 2 contracts · 1 income source");
+    await expect(breakdown).toHaveText("To save: 85 expenses · 12 earnings entries · 2 contracts · 1 income source");
     await expect(page.getByRole("checkbox", { name: "Also add 2 recurring payments as contracts" })).toBeChecked();
     await expect(page.getByRole("checkbox", { name: "Also add 1 income source" })).toBeChecked();
     await expect(approval).toContainText("You can edit or delete any of these later.");
@@ -333,7 +336,7 @@ test.describe("approval", () => {
 
     // Untick the contracts: the count follows.
     await page.getByRole("checkbox", { name: "Also add 2 recurring payments as contracts" }).uncheck();
-    await expect(breakdown).toHaveText("85 expenses · 12 earnings entries · 1 income source");
+    await expect(breakdown).toHaveText("To save: 85 expenses · 12 earnings entries · 1 income source");
     await page.getByRole("checkbox", { name: "Also add 2 recurring payments as contracts" }).check();
 
     await page.getByRole("button", { name: "Review the recurring payments" }).click();
@@ -353,13 +356,14 @@ test.describe("approval", () => {
     await expectNoHorizontalScroll(page);
     await expectTapTargets(page);
     await snap(page, info, "approval");
+    await snap(page, info, "approval-viewport", { view: true });
   });
 
   test("Review transactions: include or leave out a row, change a category, tags, and 25 more rows", async ({ page, context }, info) => {
     await openPrompt(page, context, info);
     await analyseToReport(page);
-    const toggle = page.getByRole("button", { name: /^Review transactions \(\d+\)$/ });
-    await expect(toggle).toHaveText("Review transactions (98)");
+    const toggle = page.getByRole("button", { name: /^Review transactions \(\d+\)/ });
+    await expect(toggle).toHaveText("Review transactions (98), 1 left out by default");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -368,6 +372,7 @@ test.describe("approval", () => {
     await expect(page.getByTestId("rows-shown")).toHaveText("Showing 25 of 98.");
     await expect(page.getByText("Totals cover the whole file. Changes here update the counts above.")).toBeVisible();
     await snap(page, info, "review-open");
+    await snap(page, info, "review-open-viewport", { view: true });
     await page.getByRole("button", { name: "Show 25 more rows (73 left)" }).click();
     await expect(rows).toHaveCount(50);
     await showAllRows(page);
@@ -387,11 +392,11 @@ test.describe("approval", () => {
     const includeOf = (row: ReturnType<typeof rows.filter>) => (isPhone(page) ? row.getByRole("checkbox", { name: "Import this transaction" }) : row.getByRole("checkbox", { name: /^Include / }));
     await expect(includeOf(ica)).toBeChecked();
     await includeOf(ica).uncheck();
-    await expect(breakdown).toHaveText("84 expenses · 12 earnings entries · 2 contracts · 1 income source");
+    await expect(breakdown).toHaveText("To save: 84 expenses · 12 earnings entries · 2 contracts · 1 income source");
     await expect(ica.getByTestId("row-tag").filter({ hasText: "Not imported" })).toBeVisible();
     await expect(includeOf(transfer)).not.toBeChecked();
     await includeOf(transfer).check();
-    await expect(breakdown).toHaveText("85 expenses · 12 earnings entries · 2 contracts · 1 income source");
+    await expect(breakdown).toHaveText("To save: 85 expenses · 12 earnings entries · 2 contracts · 1 income source");
     await expect(transfer.getByTestId("row-tag").filter({ hasText: "Not imported" })).toHaveCount(0);
 
     // Change a category.
@@ -436,8 +441,7 @@ test.describe("approval", () => {
     await expect(done).toBeVisible();
     await expect(done.getByRole("heading", { level: 2, name: "Imported" })).toBeFocused();
     await expect(done).toContainText("Added to Personal: 96 transactions, 2 contracts.");
-    await expect(page.getByTestId("saved-note")).toHaveText("Saved. You can edit or delete these records any time.");
-    await expect(done).toContainText("Look for the Imported tag.");
+    await expect(page.getByTestId("saved-note")).toHaveText("You can edit or delete any of these later. Look for the Imported tag.");
     await expect(page.getByTestId("report")).toHaveCount(0);
     await snap(page, info, "saved");
 
@@ -474,7 +478,7 @@ test.describe("approval", () => {
     await page.getByRole("button", { name: "Back to Overview" }).click();
     await expect(page.getByTestId("dashboard")).toBeVisible();
     await expect(page.getByTestId("dashboard-import")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Upload a file" })).toBeVisible(); // the Import entry is there later
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0); // one Add button only (spec 10.1)
   });
 
   test("a failed save keeps the choices and retries with the same import_id", async ({ page, context }, info) => {
@@ -511,14 +515,48 @@ test.describe("approval", () => {
     await expect(panel.getByTestId("google-button")).toBeVisible();
   });
 
-  test("a save that finds rows already there offers no retry", async ({ page, context }, info) => {
-    const { me } = await openPrompt(page, context, info);
+  test("rows_changed: the spec copy, no retry, and Choose another file starts over", async ({ page, context }, info) => {
+    const { me, personalId } = await openPrompt(page, context, info);
     await analyseToReport(page);
-    await failCommit(me, { status: 409, times: 1 });
+    await failCommit(me, { status: 409, code: "rows_changed", times: 1 });
     await page.getByTestId("save").click();
     const panel = page.getByTestId("save-error");
-    await expect(panel).toContainText("Some rows already exist in this space. Nothing was added.");
+    await expect(panel).toContainText("Some rows changed since you reviewed them. Nothing was added. Choose the file again to review it.");
     await expect(panel.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await snap(page, info, "error-save-rows-changed");
+    await panel.getByRole("button", { name: "Choose another file" }).click();
+    await expect(page.getByTestId("upload-prompt")).toBeVisible();
+    await expect(page.getByTestId("file-row")).toHaveCount(0);
+    expect(await storedFinance(personalId, "expenses")).toHaveLength(0);
+  });
+
+  test("import_in_progress is transient: 'Still saving', Retry reuses the same import_id and succeeds", async ({ page, context }, info) => {
+    const { me } = await openPrompt(page, context, info);
+    await analyseToReport(page);
+    await failCommit(me, { status: 409, code: "import_in_progress", times: 1 });
+    const ids: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/imports/commit")) ids.push(JSON.parse(r.postData() ?? "{}").import_id);
+    });
+    await page.getByTestId("save").click();
+    const panel = page.getByTestId("save-error");
+    await expect(panel).toContainText("Still saving your transactions. Try again in a moment.");
+    await expect(panel).not.toContainText("already");
+    await snap(page, info, "error-save-in-progress");
+    await panel.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByTestId("import-done")).toBeVisible();
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+  });
+
+  test("a double click on Save sends one request", async ({ page, context }, info) => {
+    const { me } = await openPrompt(page, context, info);
+    await analyseToReport(page);
+    await slowCommit(me, 1500);
+    await page.getByTestId("save").dblclick();
+    await expect(page.getByTestId("import-done")).toBeVisible();
+    expect((await importCalls(me)).commit_count).toBe(1);
   });
 
   test("Save is off when nothing is selected, and the line says why", async ({ page, context }, info) => {
@@ -534,7 +572,7 @@ test.describe("approval", () => {
         if (box.checked && box.getClientRects().length > 0) box.click();
       }
     });
-    await expect(page.getByTestId("breakdown")).toHaveText("Nothing selected");
+    await expect(page.getByTestId("breakdown")).toHaveText("To save: Nothing selected");
     await expect(page.getByTestId("save")).toBeDisabled();
     await expect(page.getByTestId("save")).toHaveAttribute("aria-describedby", "nothing-selected");
     await expect(page.getByText("Nothing is selected. Tick at least one transaction or recurring payment to save.")).toBeVisible();
@@ -572,12 +610,12 @@ test.describe("errors", () => {
     { code: "low_parse_rate", title: "We couldn't read this file", body: /one row per transaction/, action: "Choose another file", keeps: false },
     { code: "bad_encoding", title: "We couldn't read this file", body: /one row per transaction/, action: "Choose another file", keeps: false },
     { code: "no_rows", title: "We couldn't read this file", body: /one row per transaction/, action: "Choose another file", keeps: false },
-    { code: "too_many_rows", title: "We couldn't read this file", body: /more than 5,000 rows/, action: "Choose another file", keeps: false },
-    { code: "field_too_long", title: "We couldn't read this file", body: /A cell in the file is too long\./, action: "Choose another file", keeps: false },
-    { code: "too_complex", title: "We couldn't read this file", body: /too complex to read/, action: "Choose another file", keeps: false, file: "mock-too_complex.xlsx" },
+    { code: "too_many_rows", title: "This file is too long", body: /^(?=[\s\S]*It has more than 5,000 rows\. Export a shorter period, such as 6 months, and try again\.)(?![\s\S]*could not find a list)/, action: "Choose another file", keeps: false },
+    { code: "field_too_long", title: "We couldn't read this file", body: /A cell in the file holds far too much text\./, action: "Choose another file", keeps: false },
+    { code: "too_complex", title: "We couldn't read this file", body: /This Excel file is too complex to read\. Save the sheet with your transactions as a CSV file/, action: "Choose another file", keeps: false, file: "mock-too_complex.xlsx" },
     { code: "unsupported_format", title: "This file type is not supported yet", body: /CSV or Excel \(\.xlsx\) is supported for now\./, action: "Choose another file", keeps: false },
     { code: "not_supported_format", title: "This file type is not supported yet", body: /Export your transactions as one of these and try again\./, action: "Choose another file", keeps: false },
-    { code: "unreadable_excel", title: "We couldn't open this Excel file", body: /The Excel file is password protected\./, action: "Choose another file", keeps: false, file: "mock-unreadable_excel.xlsx" },
+    { code: "unreadable_excel", title: "We couldn't open this Excel file", body: /The Excel file is password protected\. If the file has a password, save a copy without it and try again\./, action: "Choose another file", keeps: false, file: "mock-unreadable_excel.xlsx" },
     { code: "file_too_large", title: "This file is too large", body: /The limit is 900 KB\. Export a shorter period, such as 3 months, and try again\./, action: "Choose another file", keeps: false },
     { code: "service_busy", title: "The analysis service is busy", body: /Excel files are being processed right now\. Try again in a few seconds\./, action: "Try again", keeps: true },
     { code: "ai_unavailable", title: "The analysis service is busy", body: /Your file was not sent\. Try again in a few minutes\./, action: "Try again", keeps: true },
@@ -711,12 +749,12 @@ test.describe("entry points", () => {
     const { spaceId } = await setup(context, info);
     await page.goto("/transactions");
     await expect(page.getByTestId("transactions-empty")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
     await expect(page.getByText("Upload a bank file and we will sort the rows for you, or add one by hand.")).toBeVisible();
     await snap(page, info, "transactions-empty");
     await seedExpenses(spaceId, [{ spent_on: isoIn(0) }]);
     await page.goto("/transactions");
-    const upload = page.getByRole("button", { name: "Upload a file" });
+    const upload = page.getByRole("link", { name: "Upload a file" });
     await expect(upload).toHaveAttribute("href", "/transactions/import");
     expect((await upload.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expectNoHorizontalScroll(page);
@@ -725,15 +763,16 @@ test.describe("entry points", () => {
     await expect(heading1(page, "Upload a file")).toBeVisible();
   });
 
-  test("Overview with records has the Import entry and no prompt", async ({ page, context }, info) => {
+  test("Overview with records has one Add button, no prompt and no Upload button; the entry is on Transactions", async ({ page, context }, info) => {
     const { me, spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [{ spent_on: isoIn(0) }]);
     const sek = (amount: string) => ({ amount, currency: "SEK" });
     await seedDashboard(me, { dashboard: { month: "2026-12", spent_this_month: sek("10.00"), recurring_monthly: sek("0.00"), income_this_month: sek("0.00"), upcoming: [], has_records: true } });
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { level: 2, name: "Start with your transactions" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Upload a file" }).click();
-    await expect(heading1(page, "Upload a file")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add an expense" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Upload a file" })).toHaveCount(0);
   });
 
   test("in a household the prompt is not shown, and the import page explains and offers Personal", async ({ page, context }, info) => {
@@ -749,5 +788,154 @@ test.describe("entry points", () => {
     await snap(page, info, "household-explains");
     await page.getByRole("button", { name: "Switch to Personal" }).click();
     await expect(page.getByTestId("upload-prompt")).toBeVisible();
+  });
+});
+
+test.describe("round 2", () => {
+  test("the three counts agree: strip, disclosure and breakdown, with and without rows left out", async ({ page, context, }, info) => {
+    await openPrompt(page, context, info);
+    // Default fixture: 98 rows analysed, 1 transfer left out. The report holds the other 97.
+    await analyseToReport(page);
+    await expect(page.getByTestId("report-strip")).toContainText("97 · 85 expenses · 12 earnings");
+    await expect(page.getByRole("button", { name: /^Review transactions/ })).toHaveText("Review transactions (98), 1 left out by default");
+    await expect(page.getByTestId("breakdown")).toContainText("85 expenses · 12 earnings entries"); // 97 ticked
+    await page.getByTestId("discard").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+    // No row left out: all three say the same 97.
+    await upload(page, "mock-plain.csv");
+    await expect(page.getByRole("heading", { level: 2, name: "Your report" })).toBeVisible();
+    await expect(page.getByTestId("report-strip")).toContainText("97 · 85 expenses · 12 earnings");
+    await expect(page.getByRole("button", { name: /^Review transactions/ })).toHaveText("Review transactions (97)");
+    await expect(page.getByTestId("breakdown")).toContainText("85 expenses · 12 earnings entries");
+  });
+
+  test("the proposals disclosure names income sources when it lists them", async ({ page, context }, info) => {
+    await openPrompt(page, context, info);
+    await analyseToReport(page);
+    await expect(page.getByRole("button", { name: "Review the recurring payments and income sources" })).toBeVisible();
+  });
+
+  test("hostile text from the file is shown as text, truncated, never run", async ({ page, context }, info) => {
+    await openPrompt(page, context, info);
+    const dialogs: string[] = [];
+    page.on("dialog", (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    await analyseToReport(page, "mock-hostile.csv");
+    await page.getByTestId("column-expenses").getByRole("button", { name: /^Grocery shopping/ }).click();
+    await page.getByRole("button", { name: /^Review transactions/ }).click();
+    await showAllRows(page);
+    await expect(page.getByText("<img src=x onerror=alert(1)>").first()).toBeVisible(); // as text
+    await expect(page.locator("main img")).toHaveCount(0);
+    await expect(page.getByText("שלום עולם").first()).toBeVisible();
+    expect(dialogs).toEqual([]);
+    await expectNoHorizontalScroll(page);
+    await expectTapTargets(page);
+    await snap(page, info, "hostile-text", { view: true });
+  });
+
+  test("a response that arrives after Cancel and a second upload is ignored", async ({ page, context }, info) => {
+    const { me } = await openPrompt(page, context, info);
+    await upload(page, "mock-slow.csv"); // answers after 6 s
+    await expect(page.getByTestId("analysing")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByTestId("upload-prompt")).toBeVisible();
+    await page.getByRole("button", { name: "Remove" }).click();
+    await upload(page, "mock-warning.csv"); // answers at once
+    await expect(page.getByTestId("report-warnings")).toBeVisible();
+    await page.waitForTimeout(6500); // the first answer is long gone by now
+    await expect(page.getByTestId("report-warnings")).toBeVisible(); // still the second file's report
+    await expect(page.getByTestId("analysing")).toHaveCount(0);
+    expect((await importCalls(me)).analyze_count).toBe(2);
+  });
+
+  test("the discard confirmation has a 44 px close control at the top right", async ({ page, context }, info) => {
+    await openPrompt(page, context, info);
+    await analyseToReport(page);
+    await page.getByTestId("discard").click();
+    const dialog = page.getByRole("alertdialog", { name: "Discard this file?" });
+    const close = dialog.getByRole("button", { name: "Close" });
+    const box = (await close.boundingBox())!;
+    const d = (await dialog.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeGreaterThan(d.x + d.width - 40); // at the right edge
+    expect(box.y).toBeLessThan(d.y + 90); // at the top
+    await close.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("report")).toBeVisible(); // closing keeps everything
+  });
+
+  test("phone: Analyse and the approval buttons clear the bottom bar when focused", async ({ page, context }, info) => {
+    test.skip(!isPhone(page), "the bottom bar is a phone control");
+    await openPrompt(page, context, info);
+    await page.getByRole("button", { name: "How to export from your bank" }).click(); // makes the page taller
+    await fileInput(page).setInputFiles(csv());
+    await consent(page).check();
+    await analyse(page).focus();
+    const bar = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
+    const clear = async (target: ReturnType<typeof page.locator>) => {
+      const b = (await target.boundingBox())!;
+      expect(b.y + b.height, "bottom of the control").toBeLessThanOrEqual(bar.y);
+    };
+    await clear(analyse(page));
+    await snap(page, info, "upload-focus-analyse", { view: true });
+    await analyse(page).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Your report" })).toBeVisible();
+    await page.getByTestId("save").focus();
+    await clear(page.getByTestId("save"));
+    await page.getByTestId("discard").focus();
+    await clear(page.getByTestId("discard"));
+    await snap(page, info, "approval-focus-discard", { view: true });
+  });
+
+  test("desktop: the title and the report share one left edge at 1280 px", async ({ page, context }, info) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 1280, "the 960 px block starts at xl");
+    await openPrompt(page, context, info);
+    await analyseToReport(page);
+    const h1 = (await heading1(page, "Overview").boundingBox())!;
+    const report = (await page.getByTestId("report").boundingBox())!;
+    expect(Math.abs(h1.x - report.x)).toBeLessThan(1.5);
+    expect(report.width).toBeGreaterThan(900); // still 960, not pulled back to 672
+    await snap(page, info, "report-aligned", { view: true });
+  });
+
+  test("tablet and desktop: the upload block is left-aligned with the title", async ({ page, context }, info) => {
+    test.skip(isPhone(page), "centred on a phone");
+    await openPrompt(page, context, info);
+    const h1 = (await heading1(page, "Overview").boundingBox())!;
+    const prompt = (await page.getByTestId("upload-prompt").boundingBox())!;
+    expect(Math.abs(h1.x - prompt.x)).toBeLessThan(1.5);
+    await snap(page, info, "upload-aligned", { view: true });
+  });
+
+  test("after a save there is one primary: Go to Transactions, left-aligned, with a gap before the note", async ({ page, context }, info) => {
+    await openPrompt(page, context, info);
+    await analyseToReport(page);
+    await page.getByTestId("save").click();
+    const done = page.getByTestId("import-done");
+    await expect(done).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add an expense" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    await expect(done.getByRole("link", { name: "Go to Transactions" })).toBeVisible();
+    const h1 = (await heading1(page, "Overview").boundingBox())!;
+    const block = (await done.boundingBox())!;
+    expect(Math.abs(h1.x - block.x)).toBeLessThan(1.5);
+    const lines = done.locator('[role="status"] p');
+    const first = (await lines.nth(0).boundingBox())!;
+    const second = (await lines.nth(1).boundingBox())!;
+    expect(second.y - (first.y + first.height)).toBeGreaterThanOrEqual(8);
+    await snap(page, info, "saved-aligned", { view: true });
+  });
+
+  test("a keyboard focus ring shows on the primary controls", async ({ page, context }, info) => {
+    test.skip(isPhone(page), "keyboard focus ring: tablet and desktop");
+    await openPrompt(page, context, info);
+    await fileInput(page).setInputFiles(csv());
+    await consent(page).check();
+    await page.keyboard.press("Tab"); // from the checkbox to Analyse
+    await expect(analyse(page)).toBeFocused();
+    await snap(page, info, "focus-ring-analyse", { view: true });
   });
 });

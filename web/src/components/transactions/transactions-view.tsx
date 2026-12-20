@@ -9,7 +9,7 @@ import { useActiveSpace } from "@/components/layout/app-shell-client";
 import { contractLabel, ListSkeleton, useReferenceData, useToday } from "@/components/finance/finance-parts";
 import { ExpenseFormDialog } from "@/components/expenses/expense-form-dialog";
 import { EntryFormDialog } from "@/components/income/entry-form-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { CategorySelect } from "@/components/ui/category-select";
 import { CheckboxRow } from "@/components/ui/checkbox-row";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -153,9 +153,9 @@ function SpaceTransactions({
           addMenu ? (
             <div className="flex flex-col gap-2 md:flex-row">
               {addMenu}
-              <Button variant="secondary" nativeButton={false} render={<Link href="/transactions/import" />}>
+              <Link href="/transactions/import" className={buttonVariants({ variant: "secondary" })}>
                 Upload a file
-              </Button>
+              </Link>
             </div>
           ) : undefined
         }
@@ -267,8 +267,12 @@ function SpaceTransactions({
             space="active"
             title="No transactions yet"
             description="Upload a bank file and we will sort the rows for you, or add one by hand."
-            primaryAction={{ label: "Upload a file", href: "/transactions/import" }}
           />
+          <div className="mt-6 flex flex-col items-center gap-2">
+            <Link href="/transactions/import" className={buttonVariants({ className: "w-full sm:w-auto" })}>
+              Upload a file
+            </Link>
+          </div>
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             <Button type="button" variant="ghost" onClick={() => openForm(null, "spending", true)}>
               Add spending

@@ -52,6 +52,29 @@ A visitor sees a minimal page with one "Continue with Google" button. After sign
 
 **Screenshots** (light and dark each) under `web/test-results/screenshots/hem034/{phone,tablet,desktop}/`: `landing`, `upload-empty`, `upload-file-chosen`, `upload-consent-ticked`, `upload-drag`, `analysing`, `report`, `report-category-expanded`, `report-empty`, `approval`, `review-open`, `review-rows`, `discard-confirm`, `saved`, `page-upload`, `transactions-empty`, `transactions-entry`, `household-explains`, `error-save`, `error-network`, `error-rate-limited`, `error-session`, `error-client-unsupported`, `error-client-too-large`, and one `error-<code>` each for unreadable_layout, low_parse_rate, bad_encoding, no_rows, too_many_rows, field_too_long, too_complex, unsupported_format, not_supported_format, unreadable_excel, file_too_large, service_busy, ai_unavailable, server_error, gateway_timeout. (Screenshots are gitignored output.)
 
+### 2026-12-20, Engineer (Sonnet): round 1 fixes, still In Review
+Reviewer findings (R) and designer findings (D, numbered as the PM sent them). Money, API and client untouched.
+- R1 E3: body is now the API sentence followed by the spec hint ("If the file has a password, save a copy without it and try again."), spec title kept. Test and unit test updated.
+- R2 save 409: `rows_changed` shows the spec 6.7 copy, no retry, button "Choose another file" (back to an empty prompt, nothing saved). `import_in_progress` shows "Still saving your transactions. Try again in a moment." with Retry reusing the same `import_id` (tested: same id on both requests). Old enshrining test replaced, two new tests.
+- R3 too_many_rows: title "This file is too long" with spec 6.3 body; field_too_long and too_complex each one clear message; the API sentence is no longer prefixed to the E1 body.
+- R5 and R13: consent copy unchanged (unreachable from the UI, DRAFT stays). Tests updated with R1/R2.
+- R6 and D6: "Upload a file" removed from the Overview header. Overview has one Add button only; during a report or the saved note the header has no action. The Import entry is on Transactions (header and empty state) and the Overview empty-state prompt. I did not add a text link: the prompt is the empty-state entry. Say if you want a quiet link on Overview with records.
+- R7: Done wording is spec 11.7: "You can edit or delete any of these later. Look for the Imported tag." (the ticket's "Saved. ..." sentence is gone).
+- R8: disclosure label is "Review the recurring payments and income sources" when both exist.
+- R9: Upload links on Transactions (header and empty state) are real links (`buttonVariants` on `Link`), no role=button; tests use the link role. Left unchanged: the existing "Add an expense" and EmptyState-based buttons (shared pattern, other tickets).
+- R10: `anySignal` (in `analysis.ts`) uses `AbortSignal.any` when it exists and combines the signals by hand otherwise; unit tested both ways.
+- R11: new tests for hostile strings (markup, a 140-character unbroken word, Hebrew and Arabic text; no img, no dialog, no overflow), double click on Save (one request, counted by the mock), and a stale response after Cancel plus a second upload.
+- R12: place keys are `index-name`.
+- D3 bottom bar: Analyse, Save and Discard have `scroll-mb-28`, the prompt and approval stacks have bottom padding. Phone test focuses each and asserts its bottom edge is above the bar's top. Viewport screenshots `upload-focus-analyse`, `approval-focus-discard`.
+- D4: the page title and the report share one 960 px block from xl while the report shows (Overview and `/transactions/import`); test asserts h1 left edge equals the report's at 1280 and the width stays above 900.
+- D5 counts: mock was consistent by design (98 rows analysed, 1 transfer left out by default), but unlabelled. Labels now say what they count: strip "In this report 97 · 85 expenses · 12 earnings"; disclosure "Review transactions (98), 1 left out by default"; breakdown "To save: 85 expenses · 12 earnings entries · ...". New fixture `mock-plain.csv` (no row left out) and a test that all three agree for both fixtures.
+- D nits: upload block and Done block left-aligned with the title from md; period shows "2026-01 to 2026-10 (10 months)"; empty report shows one message and no "+" on zero; discard confirmation has a 44 px close control at the top right (new `showClose` on `ConfirmDialog` and `ResponsiveDialog`, used by Discard only); Done has a paragraph gap between the added line and the note; the added line already lists income sources when created.
+- Not changed, as instructed: 900 KB limit, DRAFT consent copy.
+
+**Results (in `web/`)**: `npm run lint` clean; `npm test` 169/169; `npm run build` OK; full `npx playwright test` (phone, tablet, desktop) 1003 passed, 23 skipped (project-conditional), 0 failed; `npx playwright test -c playwright.dev.config.ts` 1/1.
+
+**New screenshots** (light and dark; under `web/test-results/screenshots/hem034/<phone|tablet|desktop>/`): `report-category-expanded-viewport`, `review-open-viewport`, `approval-viewport`, `upload-consent-ticked-viewport` (all three viewports); `discard-confirm` (all three); `error-session`, `error-client-unsupported`, `error-client-too-large`, `error-ai_unavailable`, `error-gateway_timeout` (all three); `error-save-rows-changed`, `error-save-in-progress`, `hostile-text`, `saved-aligned` (all three); `upload-aligned` (tablet, desktop); `report-aligned` (desktop); `focus-ring-analyse` (tablet, desktop); `upload-focus-analyse`, `approval-focus-discard` (phone). Reduced motion: the Playwright config runs every project with `reducedMotion: "reduce"`, so all screenshots show the static spinner and no transitions.
+
 ## Review
 
 ### 2026-12-20, Reviewer (Haiku): Round 1, CHANGES_REQUESTED

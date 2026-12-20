@@ -19,6 +19,8 @@ export interface ResponsiveDialogProps {
   footer?: React.ReactNode;
   /** A confirmation that interrupts the user (role alertdialog, does not close on an outside tap). */
   alert?: boolean;
+  /** A close control at the top right. On by default, except for a confirmation (it has its own Cancel). */
+  showClose?: boolean;
   /** Dismiss is blocked while a request is running. */
   busy?: boolean;
   className?: string;
@@ -42,6 +44,7 @@ export function ResponsiveDialog({
   children,
   footer,
   alert,
+  showClose = !alert,
   busy,
   className,
   initialFocus,
@@ -53,6 +56,7 @@ export function ResponsiveDialog({
   const Popup = alert ? AlertDialogPrimitive.Popup : DialogPrimitive.Popup;
   const Title = alert ? AlertDialogPrimitive.Title : DialogPrimitive.Title;
   const Description = alert ? AlertDialogPrimitive.Description : DialogPrimitive.Description;
+  const CloseControl = alert ? AlertDialogPrimitive.Close : DialogPrimitive.Close;
 
   return (
     <Root
@@ -86,15 +90,15 @@ export function ResponsiveDialog({
               ) : null}
               {headerExtra ? <div className="mt-2">{headerExtra}</div> : null}
             </div>
-            {/* A confirmation has a Cancel button, so it has no close X. */}
-            {alert ? null : (
-              <DialogPrimitive.Close
+            {/* A confirmation has a Cancel button, so it has no close X unless asked for. */}
+            {!showClose ? null : (
+              <CloseControl
                 disabled={busy}
                 render={<Button variant="ghost" size="icon" className="-mr-2 -mt-1 shrink-0" />}
               >
                 <XIcon aria-hidden="true" />
                 <span className="sr-only">Close</span>
-              </DialogPrimitive.Close>
+              </CloseControl>
             )}
           </div>
           {children ? <div data-dialog-scroll className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">{children}</div> : null}

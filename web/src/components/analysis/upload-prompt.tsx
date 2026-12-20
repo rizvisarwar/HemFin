@@ -131,7 +131,8 @@ export function UploadPrompt({
       <div>
         <Button
           type="button"
-          className="w-full"
+          // scroll-mb: when focus scrolls the button into view it clears the phone's bottom bar (WCAG 2.4.11).
+          className="w-full scroll-mb-28"
           disabled={!ready || !hydrated}
           aria-describedby={hint ? "analyse-hint" : undefined}
           onClick={onAnalyse}

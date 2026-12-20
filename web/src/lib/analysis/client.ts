@@ -1,5 +1,6 @@
 import { createBrowserApi } from "@/lib/api";
 import {
+  anySignal,
   parseRetryAfter,
   REQUEST_TIMEOUT_MS,
   type AnalysisResult,
@@ -43,7 +44,7 @@ export async function analyzeFile(spaceId: string, file: File, signal: AbortSign
         form.append("file", file, file.name);
         return form;
       },
-      signal: AbortSignal.any([signal, timeout.signal]),
+      signal: anySignal([signal, timeout.signal]),
       cache: "no-store",
     });
     if (response.ok && data) return { ok: true, data };

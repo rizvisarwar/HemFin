@@ -7,6 +7,8 @@
 //   mock-hang.csv         does not answer for 25 s (to press Cancel)
 //   mock-empty.csv        succeeds with no transactions at all
 //   mock-warning.csv      succeeds, with the `sheet_chosen` warning
+//   mock-plain.csv        succeeds with no row left out (no transfer row): all counts are equal
+//   mock-hostile.csv      succeeds with hostile place names (markup, a very long unbroken word, right-to-left text)
 //   anything else         succeeds with the realistic report below
 //
 // The report's totals are computed here, in integer cents, from the same rows the response carries, so
@@ -62,6 +64,13 @@ const EARNINGS = [
   { key: "other_income", name: "Other earnings", cat: "income.other", places: [place("Swish från Sam", 290000, 2)] },
 ];
 
+const HOSTILE = ["<img src=x onerror=alert(1)>", "A".repeat(140), "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd \u0645\u0631\u062d\u0628\u0627"];
+/** The expense groups of a variant. "hostile" renames the first three places of the first group. */
+function expenseGroups(variant) {
+  if (variant !== "hostile") return EXPENSES;
+  return EXPENSES.map((g, gi) => (gi === 0 ? { ...g, places: g.places.map((p, i) => (i < 3 ? { ...p, name: HOSTILE[i] } : p)) } : g));
+}
+
 const sumCents = (places) => places.reduce((n, p) => n + p.cents * p.count, 0);
 const money = (cents) => ({ amount: (cents / 100).toFixed(2), currency: SEK });
 const shareOf = (part, whole) => (whole === 0 ? "0.0000" : (part / whole).toFixed(4));
@@ -88,10 +97,10 @@ function column(groups) {
 }
 
 /** One analysed row per transaction (a place can repeat), newest first. */
-function buildRows(uuidFor, categoryId) {
+function buildRows(uuidFor, categoryId, expenseList, withTransfer) {
   const rows = [];
   let n = 0;
-  const groups = [...EXPENSES.map((g) => ({ ...g, kind: "expense" })), ...EARNINGS.map((g) => ({ ...g, kind: "income" }))];
+  const groups = [...expenseList.map((g) => ({ ...g, kind: "expense" })), ...EARNINGS.map((g) => ({ ...g, kind: "income" }))];
   for (const g of groups) {
     for (const p of g.places) {
       for (let i = 0; i < p.count; i++) {
@@ -116,7 +125,7 @@ function buildRows(uuidFor, categoryId) {
   }
   // Two rows the user should look at: a possible duplicate, and a transfer that is left out by default.
   rows[0].flags = ["possible_duplicate"];
-  rows.push({
+  if (withTransfer) rows.push({
     row_id: `r${n + 1}`,
     date: "2026-10-02",
     description: "Överföring till sparkonto",
@@ -152,9 +161,10 @@ export function buildAnalysis({ uuidFor, importId, categories, categoryId, varia
       },
     };
   }
-  const rows = buildRows(uuidFor, categoryId);
+  const expenseList = expenseGroups(variant);
+  const rows = buildRows(uuidFor, categoryId, expenseList, variant !== "plain");
   const included = rows.filter((r) => r.included_by_default);
-  const expenses = column(EXPENSES);
+  const expenses = column(expenseList);
   const earnings = column(EARNINGS);
   return {
     import_id: importId,
@@ -231,7 +241,7 @@ export function registerAnalysisRoutes(h) {
       if (code === "hang") await new Promise((r) => setTimeout(r, 25000));
       seq += 1;
       const importId = uuidFor(`import:${space.id}:${seq}:${Math.random()}`);
-      return [200, buildAnalysis({ uuidFor, importId, categories: analysisCategories(), categoryId, variant: code === "empty" ? "empty" : code === "warning" ? "warning" : "report" })];
+      return [200, buildAnalysis({ uuidFor, importId, categories: analysisCategories(), categoryId, variant: ["empty", "warning", "plain", "hostile"].includes(code) ? code : "report" })];
     }),
   );
 
@@ -244,9 +254,12 @@ export function registerAnalysisRoutes(h) {
       if (failing && failing.times > 0) {
         failing.times -= 1;
         if (failing.status === 401) return problem(401, "Not authenticated.");
+        if (failing.status === 409 && failing.code === "import_in_progress") return coded(409, "import_in_progress", "This import is in progress.");
         if (failing.status === 409) return coded(409, "rows_changed", "Some rows already exist in this space. Nothing was added.");
         return [500, { type: "about:blank", title: "Internal Server Error", status: 500 }, "application/problem+json"];
       }
+      me.commit_count = (me.commit_count ?? 0) + 1;
+      if (me.commit_delay_ms) await new Promise((r) => setTimeout(r, me.commit_delay_ms));
       const key = `${space.id}:${body.import_id}`;
       if (committed.has(key)) return [200, committed.get(key)];
       const wanted = new Set(body.row_ids ?? []);
@@ -293,10 +306,11 @@ export function registerAnalysisRoutes(h) {
   addRoute("POST", /^\/__test\/import-mode$/, async ({ body }) => {
     const me = userState({ sub: userIdOf(body.email), email: body.email });
     if ("commit_fail" in body) me.commit_fail = body.commit_fail;
+    if ("commit_delay_ms" in body) me.commit_delay_ms = body.commit_delay_ms;
     return [204, null];
   });
   addRoute("POST", /^\/__test\/import-last$/, async ({ body }) => {
     const me = userState({ sub: userIdOf(body.email), email: body.email });
-    return [200, { analyze: me.last_analyze ?? null, analyze_count: me.analyze_count ?? 0, commit: me.last_commit ?? null }];
+    return [200, { analyze: me.last_analyze ?? null, analyze_count: me.analyze_count ?? 0, commit_count: me.commit_count ?? 0, commit: me.last_commit ?? null }];
   });
 }

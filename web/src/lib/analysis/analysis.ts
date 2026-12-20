@@ -71,14 +71,10 @@ const UNREADABLE_CODES = new Set([
   "no_rows",
   "low_parse_rate",
   "bad_encoding",
-  "too_many_rows",
   "not_csv",
-  "field_too_long",
-  "too_complex",
 ]);
-/** Of those, the API's own sentence is specific and safe to show (it names the limit or the cause). */
-const SHOW_DETAIL_CODES = new Set(["too_many_rows", "field_too_long", "too_complex"]);
 
+const EXCEL_HINT = "If the file has a password, save a copy without it and try again.";
 export const UNSUPPORTED_COPY: AnalyzeErrorView = {
   id: "E2",
   title: "This file type is not supported yet",
@@ -92,6 +88,24 @@ export const TOO_LARGE_COPY: AnalyzeErrorView = {
   body: "The limit is 900 KB. Export a shorter period, such as 3 months, and try again.",
   action: "choose_another",
   keepFile: false,
+};
+/** Codes with a message of their own (spec 6.3 for too many rows). One clear message each; the API's sentence is not added. */
+const OWN_COPY: Record<string, Omit<AnalyzeErrorView, "action" | "keepFile">> = {
+  too_many_rows: {
+    id: "E1",
+    title: "This file is too long",
+    body: "It has more than 5,000 rows. Export a shorter period, such as 6 months, and try again.",
+  },
+  field_too_long: {
+    id: "E1",
+    title: "We couldn't read this file",
+    body: "A cell in the file holds far too much text. Check that it is the export from your bank and try again.",
+  },
+  too_complex: {
+    id: "E1",
+    title: "We couldn't read this file",
+    body: "This Excel file is too complex to read. Save the sheet with your transactions as a CSV file and try again.",
+  },
 };
 const UNREADABLE_COPY: AnalyzeErrorView = {
   id: "E1",
@@ -151,7 +165,8 @@ export function describeAnalyzeFailure(f: AnalyzeFailure): AnalyzeErrorView {
     return {
       id: "E3",
       title: "We couldn't open this Excel file",
-      body: detail ?? "If the file has a password, save a copy without it and try again.",
+      // The API's sentence says what is wrong (a password, tables, links, macros); the spec's hint always follows it.
+      body: detail ? `${detail} ${EXCEL_HINT}` : EXCEL_HINT,
       action: "choose_another",
       keepFile: false,
     };
@@ -195,9 +210,8 @@ export function describeAnalyzeFailure(f: AnalyzeFailure): AnalyzeErrorView {
       keepFile: true,
     };
   }
-  if (f.code !== undefined && UNREADABLE_CODES.has(f.code)) {
-    return { ...UNREADABLE_COPY, body: SHOW_DETAIL_CODES.has(f.code) && detail ? `${detail} ${UNREADABLE_COPY.body}` : UNREADABLE_COPY.body };
-  }
+  if (f.code !== undefined && OWN_COPY[f.code]) return { ...OWN_COPY[f.code], action: "choose_another", keepFile: false };
+  if (f.code !== undefined && UNREADABLE_CODES.has(f.code)) return UNREADABLE_COPY;
   if (f.status === 422) return UNREADABLE_COPY;
   // Any other failure (a 5xx, 504 after the server's own limit, an unexpected status): the user can only try again.
   return {
@@ -249,17 +263,10 @@ export function formatShare(share: string): string {
   return new Intl.NumberFormat("sv-SE", { style: "percent", maximumFractionDigits: 0 }).format(n);
 }
 
-/** "2026-01" as "jan. 2026". */
-export function monthText(ym: string): string {
-  const m = /^(\d{4})-(\d{2})$/.exec(ym);
-  if (!m) return ym;
-  return new Intl.DateTimeFormat("sv-SE", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)));
-}
-
-/** "jan. 2026 to okt. 2026 (10 months)". Empty when the file had no dates. */
+/** "2026-01 to 2026-10 (10 months)": one numeric form, so no language is mixed. Empty when the file had no dates. */
 export function periodText(period: { count: number; from?: string | null; to?: string | null }): string {
   if (!period.from || !period.to) return "";
-  const range = period.from === period.to ? monthText(period.from) : `${monthText(period.from)} to ${monthText(period.to)}`;
+  const range = period.from === period.to ? period.from : `${period.from} to ${period.to}`;
   return `${range} (${plural(period.count, "month")})`;
 }
 
@@ -413,26 +420,33 @@ export function buildCommitRequest(r: AnalysisResult, review: Review): CommitReq
 
 /** How a failed save reads (11.7 failure). */
 export interface SaveErrorView {
-  kind: "session" | "changed" | "failed";
+  kind: "session" | "changed" | "in_progress" | "failed";
   title: string;
   body: string;
-  /** "Try again" with the same `import_id` is offered. */
-  canRetry: boolean;
+  /** What the panel offers: retry with the same `import_id`, start over from a new file, or sign in. */
+  action: "retry" | "restart" | "sign_in";
+  actionLabel?: string;
 }
 
 export function describeSaveFailure(f: { status: number; code?: string; detail?: string }): SaveErrorView {
   if (f.status === 401) {
-    return { kind: "session", title: "Your session has ended", body: "Nothing was added. Sign in again and upload the file to continue.", canRetry: false };
+    return { kind: "session", title: "Your session has ended", body: "Nothing was added. Sign in again and upload the file to continue.", action: "sign_in" };
   }
-  if (f.status === 409 || f.code === "rows_changed") {
+  if (f.code === "rows_changed") {
+    // Spec import.md 6.7: nothing changed, and a retry cannot help. The file is chosen again.
     return {
       kind: "changed",
-      title: "Some of these are already saved",
-      body: `${f.detail?.trim() || "Some rows already exist in this space."} Discard this report and upload the file again.`,
-      canRetry: false,
+      title: "Some rows changed",
+      body: "Some rows changed since you reviewed them. Nothing was added. Choose the file again to review it.",
+      action: "restart",
+      actionLabel: "Choose another file",
     };
   }
-  return { kind: "failed", title: "We could not save the import", body: "Nothing was added. Try again. Your choices are still here.", canRetry: true };
+  if (f.code === "import_in_progress") {
+    // The same import is still being written (a double tap, a slow request). It resolves by itself: retry with the same id.
+    return { kind: "in_progress", title: "Still saving", body: "Still saving your transactions. Try again in a moment.", action: "retry", actionLabel: "Retry" };
+  }
+  return { kind: "failed", title: "We could not save the import", body: "Nothing was added. Try again. Your choices are still here.", action: "retry", actionLabel: "Try again" };
 }
 
 // ---- Review rows (11.8) -----------------------------------------------------------------------
@@ -448,4 +462,38 @@ export const TAG_TEXT: Record<RowTag, string> = {
 };
 export function rowTags(row: AnalyzedRow): RowTag[] {
   return row.flags.filter((f): f is RowTag => f in TAG_TEXT);
+}
+
+/** How many analysed rows are left out by default (a possible transfer between own accounts, for example). */
+export function leftOutCount(r: AnalysisResult): number {
+  return r.rows.filter((row) => !row.included_by_default).length;
+}
+
+/** "Review transactions (98), 1 left out by default": every analysed row can be reviewed, and the label says so. */
+export function reviewLabel(r: AnalysisResult): string {
+  const out = leftOutCount(r);
+  return `Review transactions (${r.rows.length})${out > 0 ? `, ${out} left out by default` : ""}`;
+}
+
+/** The label of the proposals disclosure: it lists income sources too when there are any. */
+export function proposalsLabel(contracts: number, sources: number): string {
+  if (contracts > 0 && sources > 0) return "Review the recurring payments and income sources";
+  return contracts > 0 ? "Review the recurring payments" : "Review the income sources";
+}
+
+/**
+ * One signal that aborts when any of `signals` does. `AbortSignal.any` needs Safari 17.4, so older
+ * iOS gets the same thing built by hand.
+ */
+export function anySignal(signals: AbortSignal[]): AbortSignal {
+  if (typeof AbortSignal.any === "function") return AbortSignal.any(signals);
+  const controller = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) {
+      controller.abort();
+      break;
+    }
+    s.addEventListener("abort", () => controller.abort(), { once: true });
+  }
+  return controller.signal;
 }

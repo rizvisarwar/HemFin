@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  anySignal,
   addedText,
   breakdownText,
   buildCommitRequest,
@@ -15,6 +16,8 @@ import {
   MAX_FILE_BYTES,
   morePlacesText,
   parseRetryAfter,
+  proposalsLabel,
+  reviewLabel,
   periodText,
   retryMinutes,
   rowTags,
@@ -48,7 +51,7 @@ test("fileCheckError uses the spec copy", () => {
 // ---- error mapping ----
 
 test("unreadable codes map to E1 and keep no file", () => {
-  for (const code of ["unreadable_layout", "low_parse_rate", "bad_encoding", "no_rows", "too_many_rows", "field_too_long", "too_complex", "not_csv"]) {
+  for (const code of ["unreadable_layout", "low_parse_rate", "bad_encoding", "no_rows", "not_csv"]) {
     const v = describeAnalyzeFailure({ status: 422, code, detail: "x" });
     assert.equal(v.id, "E1", code);
     assert.equal(v.title, "We couldn't read this file");
@@ -57,9 +60,17 @@ test("unreadable codes map to E1 and keep no file", () => {
   }
 });
 
-test("a refused file shows the API's own sentence only for the codes that name a limit or a cause", () => {
-  assert.match(describeAnalyzeFailure({ status: 422, code: "too_many_rows", detail: "The file has more than 5,000 rows." }).body, /^The file has more than 5,000 rows\./);
-  assert.match(describeAnalyzeFailure({ status: 422, code: "too_complex", detail: "The Excel file is too complex to read." }).body, /too complex/);
+test("too long, a cell too long and too complex each get one clear message, never the E1 body after the API's sentence", () => {
+  const long = describeAnalyzeFailure({ status: 422, code: "too_many_rows", detail: "The file has more than 5,000 rows." });
+  assert.equal(long.title, "This file is too long");
+  assert.equal(long.body, "It has more than 5,000 rows. Export a shorter period, such as 6 months, and try again.");
+  assert.equal(long.action, "choose_another");
+  assert.equal(long.keepFile, false);
+  const cell = describeAnalyzeFailure({ status: 422, code: "field_too_long", detail: "A cell in the file is too long." });
+  assert.match(cell.body, /^A cell in the file holds far too much text\./);
+  const complex = describeAnalyzeFailure({ status: 422, code: "too_complex", detail: "The Excel file is too complex to read." });
+  assert.match(complex.body, /^This Excel file is too complex to read\. Save the sheet/);
+  for (const v of [long, cell, complex]) assert.doesNotMatch(v.body, /could not find a list of transactions/);
   // The generic ones use the spec copy, not the API's wording.
   assert.doesNotMatch(describeAnalyzeFailure({ status: 422, code: "no_rows", detail: "The file is empty." }).body, /empty/);
 });
@@ -70,11 +81,12 @@ test("unsupported format: 415 and both 422 codes", () => {
   assert.equal(describeAnalyzeFailure({ status: 415, code: "not_supported_format" }).id, "E2");
 });
 
-test("unreadable_excel shows the API's specific message, with a fallback", () => {
-  const v = describeAnalyzeFailure({ status: 422, code: "unreadable_excel", detail: "The Excel file is password protected." });
+test("unreadable_excel: the API's specific sentence, then the spec's hint, under the spec title", () => {
+  const v = describeAnalyzeFailure({ status: 422, code: "unreadable_excel", detail: "The Excel file has tables and macros we cannot read." });
   assert.equal(v.id, "E3");
-  assert.equal(v.body, "The Excel file is password protected.");
-  assert.match(describeAnalyzeFailure({ status: 422, code: "unreadable_excel" }).body, /password/);
+  assert.equal(v.title, "We couldn't open this Excel file");
+  assert.equal(v.body, "The Excel file has tables and macros we cannot read. If the file has a password, save a copy without it and try again.");
+  assert.equal(describeAnalyzeFailure({ status: 422, code: "unreadable_excel" }).body, "If the file has a password, save a copy without it and try again.");
 });
 
 test("too large: 413 or file_too_large", () => {
@@ -174,8 +186,8 @@ test("formatShare: whole percent in sv-SE, and <1 % for a small share", () => {
 });
 
 test("periodText and morePlacesText", () => {
-  assert.match(periodText({ count: 10, from: "2026-01", to: "2026-10" }), /^jan\.? 2026 to okt\.? 2026 \(10 months\)$/);
-  assert.match(periodText({ count: 1, from: "2026-03", to: "2026-03" }), /^mars 2026 \(1 month\)$/);
+  assert.equal(periodText({ count: 10, from: "2026-01", to: "2026-10" }), "2026-01 to 2026-10 (10 months)");
+  assert.equal(periodText({ count: 1, from: "2026-03", to: "2026-03" }), "2026-03 (1 month)");
   assert.equal(periodText({ count: 0, from: null, to: null }), "");
   assert.equal(morePlacesText(2), "And 2 more places");
   assert.equal(morePlacesText(1), "And 1 more place");
@@ -266,18 +278,54 @@ test("addedText uses the commit's own counts and leaves zeros out", () => {
   assert.equal(addedText({ expenses: 1, income_entries: 0, contracts: 0, income_sources: 0 }), "Added to Personal: 1 transaction.");
 });
 
-test("save failures: 401 needs sign-in, 409 cannot be retried, others can", () => {
+test("save failures: 401 needs sign-in, rows_changed starts over, import_in_progress retries, others retry", () => {
   assert.equal(describeSaveFailure({ status: 401 }).kind, "session");
-  assert.equal(describeSaveFailure({ status: 401 }).canRetry, false);
+  assert.equal(describeSaveFailure({ status: 401 }).action, "sign_in");
   const changed = describeSaveFailure({ status: 409, code: "rows_changed", detail: "Some rows already exist in this space. Nothing was added." });
   assert.equal(changed.kind, "changed");
-  assert.equal(changed.canRetry, false);
-  assert.match(changed.body, /Nothing was added/);
+  assert.equal(changed.action, "restart");
+  assert.equal(changed.actionLabel, "Choose another file");
+  assert.equal(changed.body, "Some rows changed since you reviewed them. Nothing was added. Choose the file again to review it.");
+  // A transient 409 is not "already saved": it retries, with the same import id.
+  const busy = describeSaveFailure({ status: 409, code: "import_in_progress", detail: "This import is in progress." });
+  assert.equal(busy.kind, "in_progress");
+  assert.equal(busy.action, "retry");
+  assert.equal(busy.actionLabel, "Retry");
+  assert.equal(busy.body, "Still saving your transactions. Try again in a moment.");
   for (const status of [0, 500, 422]) {
     const v = describeSaveFailure({ status });
     assert.equal(v.title, "We could not save the import");
     assert.equal(v.body, "Nothing was added. Try again. Your choices are still here.");
-    assert.equal(v.canRetry, true);
+    assert.equal(v.action, "retry");
+  }
+});
+
+test("labels say what each number counts", () => {
+  const a = result();
+  assert.equal(reviewLabel(a), "Review transactions (3), 1 left out by default");
+  assert.equal(reviewLabel(result({ rows: [row(1), row(2)] })), "Review transactions (2)");
+  assert.equal(proposalsLabel(2, 1), "Review the recurring payments and income sources");
+  assert.equal(proposalsLabel(2, 0), "Review the recurring payments");
+  assert.equal(proposalsLabel(0, 1), "Review the income sources");
+});
+
+test("anySignal aborts when any input does, with or without AbortSignal.any", () => {
+  const original = AbortSignal.any;
+  try {
+    for (const native of [true, false]) {
+      if (!native) (AbortSignal as unknown as { any?: unknown }).any = undefined;
+      const a = new AbortController();
+      const b = new AbortController();
+      const joined = anySignal([a.signal, b.signal]);
+      assert.equal(joined.aborted, false);
+      b.abort();
+      assert.equal(joined.aborted, true);
+      const done = new AbortController();
+      done.abort();
+      assert.equal(anySignal([new AbortController().signal, done.signal]).aborted, true);
+    }
+  } finally {
+    AbortSignal.any = original;
   }
 });
 

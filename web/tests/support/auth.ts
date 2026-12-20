@@ -359,14 +359,21 @@ export function failFinance(who: { email: string }, flags: { list?: boolean; sav
 // ---- Bank file analysis (HEM-034) ----------------------------------------------------------------
 
 /** Makes the next `times` commit calls fail (500, 401 or 409), or `null` to stop failing. */
-export function failCommit(who: { email: string }, commit: { status: 500 | 401 | 409; times: number } | null) {
+export function failCommit(who: { email: string }, commit: { status: 500 | 401 | 409; code?: "rows_changed" | "import_in_progress"; times: number } | null) {
   return post<void>("/__test/import-mode", { email: who.email, commit_fail: commit });
+}
+
+/** Makes every commit take this long to answer (a slow save, to double-click Save). */
+export function slowCommit(who: { email: string }, ms: number) {
+  return post<void>("/__test/import-mode", { email: who.email, commit_delay_ms: ms });
 }
 
 export interface ImportCalls {
   /** What the last analyse request carried: the file's name and size, and the `ai_consent` field. */
   analyze: { space_id: string; filename: string | null; size: number; ai_consent: string | null; parts: string[] } | null;
   analyze_count: number;
+  /** How many commit requests reached the API (a failed or repeated one counts). */
+  commit_count: number;
   /** The last commit request body. */
   commit: {
     import_id: string;

@@ -139,11 +139,15 @@ function DashboardBody({ data, today, noTransactions }: { data: DashboardRespons
   const firstRun = isFirstRun(data);
 
   if (showFlow) {
+    // The action header only while the prompt is showing: with a report or the saved note there is one primary at a time.
+    // While the report is up, the title and the report share one 960 px block from xl (one left edge).
     return (
       <>
-        {firstRun ? <AppPageHeader title="Overview" /> : <OverviewHeader />}
-        <div data-testid="dashboard-import">
-          <ImportFlow variant="overview" onPhaseChange={onPhaseChange} onFinished={() => setDismissed(true)} />
+        <div className={phase === "report" ? "xl:-mx-36" : undefined} data-testid="overview-block">
+          {firstRun || phase !== "upload" ? <AppPageHeader title="Overview" /> : <OverviewHeader />}
+          <div data-testid="dashboard-import">
+            <ImportFlow variant="overview" onPhaseChange={onPhaseChange} onFinished={() => setDismissed(true)} />
+          </div>
         </div>
         {phase === "upload" && !firstRun ? (
           <div className="mt-10">
@@ -182,19 +186,14 @@ function DashboardBody({ data, today, noTransactions }: { data: DashboardRespons
 }
 
 function OverviewHeader() {
+  // One Add button only (spec 10.1, M5). The Import entry lives on Transactions and in the empty-state prompt.
   return (
     <AppPageHeader
       title="Overview"
-      // The Import entry (HEM-034): one tap to upload a bank file again. It saves to Personal only (a household explains).
       primaryAction={
-        <div className="flex flex-col gap-2 md:flex-row">
-          <Button nativeButton={false} render={<Link href="/transactions?type=spending" />}>
-            Add an expense
-          </Button>
-          <Button variant="secondary" nativeButton={false} render={<Link href="/transactions/import" />}>
-            Upload a file
-          </Button>
-        </div>
+        <Button nativeButton={false} render={<Link href="/transactions?type=spending" />}>
+          Add an expense
+        </Button>
       }
     />
   );

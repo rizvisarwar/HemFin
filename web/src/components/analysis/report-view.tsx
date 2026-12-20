@@ -8,6 +8,7 @@ import { MoneyText } from "@/components/ui/money-text";
 import {
   CATEGORY_PREVIEW,
   formatShare,
+  isEmptyReport,
   morePlacesText,
   periodText,
   transactionsText,
@@ -27,6 +28,8 @@ export function ReportView({ result, headingRef }: { result: AnalysisResult; hea
   const { report } = result;
   const period = periodText(report.period);
   const warnings = warningLines(result);
+  // A file with nothing in it says so once, below; the columns stay, quietly, with no figures to explain.
+  const empty = isEmptyReport(result);
   return (
     <section aria-labelledby="report-title" data-testid="report">
       <h2 id="report-title" ref={headingRef} tabIndex={-1} className="text-h2 outline-none">
@@ -39,7 +42,7 @@ export function ReportView({ result, headingRef }: { result: AnalysisResult; hea
             <dd>{period}</dd>
           </>
         ) : null}
-        <dt className="text-muted-foreground">Transactions</dt>
+        <dt className="text-muted-foreground">In this report</dt>
         <dd>
           {report.counts.transactions} · {report.counts.expenses} expenses · {report.counts.earnings} earnings
         </dd>
@@ -55,14 +58,14 @@ export function ReportView({ result, headingRef }: { result: AnalysisResult; hea
       ) : null}
       {/* Earnings first in the document, so it is first when stacked and on the left from md. */}
       <div className="mt-5 grid gap-4 md:grid-cols-2 md:items-start md:gap-6">
-        <Column kind="earnings" column={report.earnings} />
-        <Column kind="expenses" column={report.expenses} />
+        <Column kind="earnings" column={report.earnings} empty={empty} />
+        <Column kind="expenses" column={report.expenses} empty={empty} />
       </div>
     </section>
   );
 }
 
-function Column({ kind, column }: { kind: "earnings" | "expenses"; column: ReportColumn }) {
+function Column({ kind, column, empty }: { kind: "earnings" | "expenses"; column: ReportColumn; empty: boolean }) {
   const [showAll, setShowAll] = React.useState(false);
   const earnings = kind === "earnings";
   const title = earnings ? "Earnings" : "Expenses";
@@ -75,13 +78,13 @@ function Column({ kind, column }: { kind: "earnings" | "expenses"; column: Repor
         {title}
       </h3>
       <div className="mt-2" data-testid={`total-${kind}`}>
-        <MoneyText amount={column.total.amount} currency={column.total.currency} size="lg" signDisplay={earnings ? "always" : "auto"} />
+        <MoneyText amount={column.total.amount} currency={column.total.currency} size="lg" signDisplay={earnings && !empty ? "always" : "auto"} />
       </div>
       <p className="text-small text-muted-foreground">
         Total {kind}, {transactionsText(column.count)}
       </p>
       {column.categories.length === 0 ? (
-        <p className="mt-4 text-small text-muted-foreground">No {kind} found in this file.</p>
+        empty ? null : <p className="mt-4 text-small text-muted-foreground">No {kind} found in this file.</p>
       ) : (
         <ul className="mt-4 divide-y divide-border border-t border-border">
           {shown.map((c) => (
@@ -123,8 +126,8 @@ function CategoryRow({ kind, category }: { kind: string; category: ReportCategor
       </h4>
       <div id={panel} hidden={!open} className="pb-3 pl-7">
         <ul className="space-y-1">
-          {category.items.map((p) => (
-            <li key={p.name} className="flex items-baseline justify-between gap-3 text-small">
+          {category.items.map((p, i) => (
+            <li key={`${i}-${p.name}`} className="flex items-baseline justify-between gap-3 text-small">
               <span className="min-w-0 truncate">
                 {p.name}
                 <span className="text-muted-foreground"> · {p.count}</span>
