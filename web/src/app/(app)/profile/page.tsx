@@ -8,6 +8,7 @@ import { ProfileForm } from "@/components/profile/profile-form";
 import { RetryButton } from "@/components/profile/retry-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchAddresses, fetchMe, fetchProfile } from "@/lib/api-server";
+import { features } from "@/lib/features";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -28,7 +29,7 @@ async function ProfileContent() {
     <div className="max-w-3xl space-y-8">
       <ProfileForm email={me.email} displayName={me.display_name} profile={profile} />
       <AddressesSection initial={addresses} />
-      <DangerZone />
+      {features.accountDeletion ? <DangerZone /> : null}
     </div>
   );
 }

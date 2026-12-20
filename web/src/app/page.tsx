@@ -72,7 +72,7 @@ export default function LandingPage() {
 
             {/* Static, anonymised product preview. Desktop only, decorative. */}
             <div aria-hidden="true" className="hidden xl:block">
-              <HemCard className="shadow-level-2">
+              <HemCard>
                 <div className="mb-4 flex items-center justify-between">
                   <span className="text-h3">Dashboard</span>
                   <SpaceBadge type="personal" label="Personal" />

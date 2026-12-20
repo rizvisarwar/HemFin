@@ -1,6 +1,8 @@
 # HemFin Design System
 
-Status: v1 (HEM-002). Owner: Designer. Used by: HEM-003 (web shell) and every later screen.
+Status: v2 (HEM-035, adopts `minimal-ui.md` sections 5 to 9). v1 was HEM-002. Owner: Designer. Used by: HEM-003 (web shell) and every later screen.
+
+> **What changed in v2.** The visual tokens (sections 2 to 4) and the icon stroke (section 6) follow `minimal-ui.md`: a warm paper palette with an ink primary and one warm accent, a serif for page and section titles, hairline borders instead of shadows, 1.75 icon strokes. The shell and navigation are in `minimal-ui.md` section 8, which replaces `app-shell.md` sections 2 to 4 and 8. Component rules in `minimal-ui.md` section 9 apply to the components in `web/src/components/ui/`. Sections 5, 7 and 8 below are unchanged.
 
 HemFin is a household finance app. Most users are not finance experts, and they are managing money that matters to their family. The interface should feel **calm, plain-spoken and trustworthy**: quiet surfaces, generous spacing, numbers that are easy to read, and no alarm colours unless something really needs attention.
 
@@ -10,271 +12,58 @@ HemFin is a household finance app. Most users are not finance experts, and they 
 
 | Quality | What it means in the UI |
 |---|---|
-| Calm | Off-white background, low-contrast borders, no gradients on working screens, no decorative animation. |
-| Trustworthy | Deep navy as the primary colour, consistent layout, every number traceable to a record. |
+| Calm | Warm off-white paper, hairline borders, no shadows, no gradients on working screens, no decorative animation. |
+| Trustworthy | Near-black ink as the primary colour, one warm accent, consistent layout, every number traceable to a record. |
 | Clear about privacy | Personal and household data always carry a label, an icon and an accent colour. |
-| Plain-spoken | Short sentences, no jargon ("renews on 3 Dec", not "next billing cycle anchor"). |
+| Plain-spoken | Short sentences, no jargon ("renews on 3 Dec", not "next billing cycle anchor"). Sentence case everywhere. |
 | Not alarming | Money is shown in neutral text colour. Red is only for errors and destructive actions. Amber is only for things that need attention soon. |
 
-**Do not** use emoji in product UI. **Do not** use money colour to signal good or bad (income is not "green" and spending is not "red"). Direction is shown with a sign and a text label.
+**Do not** use emoji in product UI. **Do not** use money colour to signal good or bad (earnings are not "green" and spending is not "red"). Direction is shown with a sign and a text label.
 
 ---
 
 ## 2. Colour tokens
 
-Each colour is a CSS variable that holds a full **`hsl(...)` value** (for example `hsl(218 45% 26%)`). The variables are set on `:root` and `.dark`, and Tailwind CSS v4 maps them to utilities in `@theme inline` (section 2.2). The names follow shadcn/ui so its components work unchanged. HemFin adds the semantic tokens `--success`, `--warning`, `--destructive` and the space accents `--personal` and `--household`.
+Each colour is a CSS variable that holds a **hex value** (for example `#F6F4EF`), set on `:root` (light) and `.dark` (dark). Tailwind CSS v4 maps them to utilities in `@theme inline`. The names follow shadcn/ui so its components work unchanged. HemFin adds `--warm`, `--warm-subtle`, the status tokens (`--success`, `--warning`, `--destructive` and their `-subtle` fills) and the space accents (`--personal`, `--household` and their `-subtle` fills). The theme class is applied by `next-themes` with `attribute="class"`, and it follows the OS setting by default. Settings has a System, Light, Dark switch.
 
-Tokens live on `:root` (light) and `.dark` (dark). The theme class is applied by `next-themes` with `attribute="class"`, and it follows the OS setting by default.
+### 2.1 Values
 
-### 2.1 Light and dark values
+The single source of truth is **`web/src/app/globals.css`**. The table in `minimal-ui.md` section 5.2 lists every token with its light and dark hex, and section 5.4 is the CSS. Do not copy values into other files. Summary of the roles:
 
-| Token | Light (HSL) | Light (hex) | Dark (HSL) | Dark (hex) | Used for |
-|---|---|---|---|---|---|
-| `--background` | `40 20% 98%` | #FBFAF9 | `215 28% 8%` | #0F131A | Page background |
-| `--foreground` | `215 25% 14%` | #1B222D | `210 20% 94%` | #EDF0F3 | Body text, headings |
-| `--card` | `0 0% 100%` | #FFFFFF | `215 24% 11%` | #151B23 | Cards, sheets, popovers |
-| `--card-foreground` | `215 25% 14%` | | `210 20% 94%` | | Text on cards |
-| `--popover` | `0 0% 100%` | | `215 24% 11%` | | Dropdowns, tooltips |
-| `--popover-foreground` | `215 25% 14%` | | `210 20% 94%` | | |
-| `--primary` | `218 45% 26%` | #243A60 | `218 70% 78%` | #A0BCEE | Primary buttons, active nav, links |
-| `--primary-foreground` | `0 0% 100%` | #FFFFFF | `218 40% 12%` | #121B2B | Text on primary |
-| `--secondary` | `40 14% 93%` | #F0EEEB | `215 18% 18%` | #262D36 | Secondary buttons |
-| `--secondary-foreground` | `215 25% 18%` | | `210 20% 92%` | | |
-| `--muted` | `40 14% 94%` | #F2F0EE | `215 18% 16%` | #212830 | Skeletons, empty-state icon circles, table headers |
-| `--muted-foreground` | `215 12% 36%` | #515A67 | `215 14% 68%` | #A2ABB9 | Helper text, meta, placeholders |
-| `--accent` | `172 30% 93%` | #E8F3F1 | `175 30% 18%` | #203C39 | Hover and selected row backgrounds |
-| `--accent-foreground` | `175 50% 20%` | #1A4D48 | `172 50% 75%` | #9FDFD7 | Text on accent |
-| `--destructive` | `0 60% 42%` | #AB2B2B | `0 70% 68%` | #E77474 | Delete buttons, error text |
-| `--destructive-foreground` | `0 0% 100%` | #FFFFFF | `215 30% 10%` | #121821 | Text on destructive buttons. Dark pair measured 6.07:1 (see section 3) |
-| `--destructive-subtle` | `0 70% 95%` | #FBE9E9 | `0 35% 17%` | #3B1C1C | Error alert backgrounds |
-| `--success` | `152 55% 26%` | #1E6745 | `152 50% 58%` | #5EC997 | Success text and icons |
-| `--success-foreground` | `0 0% 100%` | #FFFFFF | `215 30% 10%` | | Text on success fills |
-| `--success-subtle` | `152 40% 93%` | #E6F4EE | `152 30% 16%` | #1D352A | Success badges and alerts |
-| `--warning` | `32 90% 33%` | #A05908 | `38 90% 62%` | #F5B547 | Warning text and icons ("renews in 7 days") |
-| `--warning-foreground` | `0 0% 100%` | #FFFFFF | `215 30% 10%` | | |
-| `--warning-subtle` | `40 95% 92%` | #FEF1D7 | `35 40% 17%` | #3D2E1A | Warning badges and alerts |
-| `--border` | `40 12% 88%` | #E4E2DD | `215 16% 22%` | #2F3741 | Card and divider borders (decorative) |
-| `--input` | `215 10% 52%` | #788391 | `215 12% 45%` | #657081 | Form control borders (3:1 against background, see 2.3) |
-| `--ring` | `218 60% 40%` | #2956A3 | `218 75% 78%` | #9DBCF1 | Focus ring |
-| `--personal` | `175 55% 27%` | #1F6B64 | `172 50% 60%` | #66CCBE | Personal space accent (text, icon, border) |
-| `--personal-foreground` | `0 0% 100%` | #FFFFFF | `215 30% 10%` | | Text on a personal fill |
-| `--personal-subtle` | `170 35% 93%` | #E7F3F1 | `175 30% 16%` | #1D3533 | Personal badge background |
-| `--household` | `265 40% 42%` | #644096 | `265 65% 78%` | #C1A2EB | Household space accent |
-| `--household-foreground` | `0 0% 100%` | #FFFFFF | `215 30% 10%` | | Text on a household fill |
-| `--household-subtle` | `265 40% 95%` | #F1EDF7 | `265 30% 18%` | #2C203C | Household badge background |
-| `--chart-1` | `175 55% 27%` | | `172 50% 60%` | | Chart series 1 (personal) |
-| `--chart-2` | `265 40% 42%` | | `265 65% 78%` | | Chart series 2 (household) |
-| `--chart-3` | `218 45% 26%` | | `218 70% 78%` | | Chart series 3 (neutral) |
-| `--chart-4` | `32 90% 33%` | | `38 90% 62%` | | Chart series 4 (highlight) |
+| Token | Role |
+|---|---|
+| `--background`, `--foreground` | Paper and ink: page background and body text |
+| `--card`, `--popover` | A shade lighter than the paper: prompt box, report columns, sheets, dialogs, inputs, menus |
+| `--muted`, `--muted-foreground` | Track, skeletons and icon circles. Meta text, helper text, placeholders |
+| `--accent` | Neutral hover background for rows and ghost buttons (shadcn meaning) |
+| `--primary` | The ink: primary button fill, selected segment, toast. Not a blue |
+| `--secondary` | Hover fill for outline buttons |
+| `--warm`, `--warm-subtle` | The one accent: links, focus ring, spinner, selected marker. Never a button fill |
+| `--border` | Hairline dividers and card edges (decorative, 1.2:1) |
+| `--input` | Input and outline-button borders (at least 3:1) |
+| `--ring` | Focus ring, same as `--warm` |
+| `--destructive`, `--success`, `--warning` (+ `-subtle`) | Meaning only, always with an icon and text |
+| `--personal`, `--household` (+ `-subtle`) | Space icon colour, 2 px line and badge tint |
+| `--chart-1` to `--chart-4` | Charts (Phase 6) |
 
-Space accents are **not** the only signal. Every space appears with its icon and its text label as well (see 2.4).
+### 2.2 Using the tokens
 
-### 2.2 CSS
-
-```css
-/* app/globals.css (HEM-003). Tailwind CSS v4 with current shadcn/ui. */
-@import "tailwindcss";
-
-@custom-variant dark (&:is(.dark *));
-
-@layer base {
-  :root {
-    --background: hsl(40 20% 98%);
-    --foreground: hsl(215 25% 14%);
-    --card: hsl(0 0% 100%);
-    --card-foreground: hsl(215 25% 14%);
-    --popover: hsl(0 0% 100%);
-    --popover-foreground: hsl(215 25% 14%);
-    --primary: hsl(218 45% 26%);
-    --primary-foreground: hsl(0 0% 100%);
-    --secondary: hsl(40 14% 93%);
-    --secondary-foreground: hsl(215 25% 18%);
-    --muted: hsl(40 14% 94%);
-    --muted-foreground: hsl(215 12% 36%);
-    --accent: hsl(172 30% 93%);
-    --accent-foreground: hsl(175 50% 20%);
-    --destructive: hsl(0 60% 42%);
-    --destructive-foreground: hsl(0 0% 100%);
-    --destructive-subtle: hsl(0 70% 95%);
-    --success: hsl(152 55% 26%);
-    --success-foreground: hsl(0 0% 100%);
-    --success-subtle: hsl(152 40% 93%);
-    --warning: hsl(32 90% 33%);
-    --warning-foreground: hsl(0 0% 100%);
-    --warning-subtle: hsl(40 95% 92%);
-    --border: hsl(40 12% 88%);
-    --input: hsl(215 10% 52%);
-    --ring: hsl(218 60% 40%);
-    --personal: hsl(175 55% 27%);
-    --personal-foreground: hsl(0 0% 100%);
-    --personal-subtle: hsl(170 35% 93%);
-    --household: hsl(265 40% 42%);
-    --household-foreground: hsl(0 0% 100%);
-    --household-subtle: hsl(265 40% 95%);
-    --chart-1: hsl(175 55% 27%);
-    --chart-2: hsl(265 40% 42%);
-    --chart-3: hsl(218 45% 26%);
-    --chart-4: hsl(32 90% 33%);
-    --radius: 0.75rem;
-  }
-
-  .dark {
-    --background: hsl(215 28% 8%);
-    --foreground: hsl(210 20% 94%);
-    --card: hsl(215 24% 11%);
-    --card-foreground: hsl(210 20% 94%);
-    --popover: hsl(215 24% 11%);
-    --popover-foreground: hsl(210 20% 94%);
-    --primary: hsl(218 70% 78%);
-    --primary-foreground: hsl(218 40% 12%);
-    --secondary: hsl(215 18% 18%);
-    --secondary-foreground: hsl(210 20% 92%);
-    --muted: hsl(215 18% 16%);
-    --muted-foreground: hsl(215 14% 68%);
-    --accent: hsl(175 30% 18%);
-    --accent-foreground: hsl(172 50% 75%);
-    --destructive: hsl(0 70% 68%);
-    --destructive-foreground: hsl(215 30% 10%);
-    --destructive-subtle: hsl(0 35% 17%);
-    --success: hsl(152 50% 58%);
-    --success-foreground: hsl(215 30% 10%);
-    --success-subtle: hsl(152 30% 16%);
-    --warning: hsl(38 90% 62%);
-    --warning-foreground: hsl(215 30% 10%);
-    --warning-subtle: hsl(35 40% 17%);
-    --border: hsl(215 16% 22%);
-    --input: hsl(215 12% 45%);
-    --ring: hsl(218 75% 78%);
-    --personal: hsl(172 50% 60%);
-    --personal-foreground: hsl(215 30% 10%);
-    --personal-subtle: hsl(175 30% 16%);
-    --household: hsl(265 65% 78%);
-    --household-foreground: hsl(215 30% 10%);
-    --household-subtle: hsl(265 30% 18%);
-    --chart-1: hsl(172 50% 60%);
-    --chart-2: hsl(265 65% 78%);
-    --chart-3: hsl(218 70% 78%);
-    --chart-4: hsl(38 90% 62%);
-  }
-
-  * {
-    @apply border-border;
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
-
-  body {
-    @apply bg-background text-foreground antialiased;
-    font-feature-settings: "cv11", "ss01";
-  }
-}
-
-/* Map the tokens to Tailwind utilities (bg-primary, text-muted-foreground, bg-personal-subtle, rounded-lg ...). */
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-destructive-subtle: var(--destructive-subtle);
-  --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
-  --color-success-subtle: var(--success-subtle);
-  --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
-  --color-warning-subtle: var(--warning-subtle);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-personal: var(--personal);
-  --color-personal-foreground: var(--personal-foreground);
-  --color-personal-subtle: var(--personal-subtle);
-  --color-household: var(--household);
-  --color-household-foreground: var(--household-foreground);
-  --color-household-subtle: var(--household-subtle);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-}
-```
-
-There is no `tailwind.config` file. Tailwind v4 reads the `@theme inline` block above, so each token becomes a utility: `bg-background`, `text-muted-foreground`, `border-border`, `ring-ring`, `bg-personal-subtle`, `text-household`, `rounded-lg`. Opacity modifiers such as `bg-primary/50` work on the full `hsl()` value through v4's colour mixing, so the tokens do not need an `<alpha-value>` wrapper. Components from shadcn/ui use the same names, so they work unchanged.
+- Tailwind utilities: `bg-background`, `bg-card`, `text-muted-foreground`, `text-warm`, `bg-warm-subtle`, `border-input`, `bg-personal-subtle` and so on.
+- Radius variables `--radius` (12 px), `--radius-card` (16), `--radius-surface` (20) and `--radius-sheet` (24) feed `rounded-lg`, `rounded-xl`, `rounded-2xl` and `rounded-3xl` (section 4.3).
 
 ### 2.3 Contrast (WCAG 2.2 AA)
 
-Text needs 4.5:1, large text (24 px or 18.66 px bold and up) needs 3:1, and non-text UI (focus rings, input borders, icons that carry meaning) needs 3:1. Ratios were calculated from the HSL values above.
+`minimal-ui.md` section 5.3 lists every measured pair for both themes. `web/src/lib/design/contrast.test.ts` recomputes those pairs from `globals.css` (`npm test`), so a colour change that drops a pair below 4.5:1 (text) or 3:1 (input borders, focus ring) fails the build.
 
-**Light theme**
-
-| Text | Background | Ratio | Requirement | Result |
-|---|---|---|---|---|
-| `--foreground` #1B222D | `--background` #FBFAF9 | 15.3:1 | 4.5 | Pass |
-| `--foreground` | `--card` #FFFFFF | 16.0:1 | 4.5 | Pass |
-| `--muted-foreground` #515A67 | `--background` | 6.7:1 | 4.5 | Pass |
-| `--muted-foreground` | `--muted` | 6.1:1 | 4.5 | Pass |
-| `--primary-foreground` #FFFFFF | `--primary` #243A60 | 11.4:1 | 4.5 | Pass |
-| `--accent-foreground` #1A4D48 | `--accent` | 8.4:1 | 4.5 | Pass |
-| `--destructive` #AB2B2B | `--background` | 6.5:1 | 4.5 | Pass |
-| `--destructive-foreground` #FFFFFF | `--destructive` | 6.7:1 | 4.5 | Pass |
-| `--success` #1E6745 | `--background` | 6.5:1 | 4.5 | Pass |
-| `--warning` #A05908 | `--background` | 5.1:1 | 4.5 | Pass |
-| `--warning` | `--warning-subtle` | 4.8:1 | 4.5 | Pass |
-| `--personal` #1F6B64 | `--background` | 6.0:1 | 4.5 | Pass |
-| `--personal` | `--personal-subtle` | 5.5:1 | 4.5 | Pass |
-| `--household` #644096 | `--background` | 7.4:1 | 4.5 | Pass |
-| `--household` | `--household-subtle` | 6.7:1 | 4.5 | Pass |
-| `--ring` #2956A3 | `--background` | 6.8:1 | 3.0 | Pass |
-| `--input` #788391 | `--background` | 3.7:1 | 3.0 | Pass |
-
-**Dark theme**
-
-| Text | Background | Ratio | Requirement | Result |
-|---|---|---|---|---|
-| `--foreground` #EDF0F3 | `--background` #0F131A | 16.3:1 | 4.5 | Pass |
-| `--foreground` | `--card` #151B23 | 15.1:1 | 4.5 | Pass |
-| `--muted-foreground` #A2ABB9 | `--background` | 8.0:1 | 4.5 | Pass |
-| `--muted-foreground` | `--muted` #212830 | 6.4:1 | 4.5 | Pass |
-| `--primary-foreground` #121B2B | `--primary` #A0BCEE | 9.0:1 | 4.5 | Pass |
-| `--accent-foreground` #9FDFD7 | `--accent` #203C39 | 7.9:1 | 4.5 | Pass |
-| `--destructive` #E77474 | `--background` | 6.3:1 | 4.5 | Pass |
-| `--destructive-foreground` #121821 on `--destructive` #E77474 | `--destructive` | 6.07:1 (HEM-015: WCAG 2.x relative luminance from the sRGB hex values, computed with a short script; the earlier "about 5.9:1" and the designer's 5.8:1 were estimates). Hover, at 90% opacity over the dark page, about 5.1:1 | 4.5 | Pass |
-| `--success` #5EC997 | `--background` | 9.1:1 | 4.5 | Pass |
-| `--warning` #F5B547 | `--background` | 10.3:1 | 4.5 | Pass |
-| `--warning` | `--warning-subtle` | 7.2:1 | 4.5 | Pass |
-| `--personal` #66CCBE | `--background` | 9.7:1 | 4.5 | Pass |
-| `--personal` | `--personal-subtle` | 6.8:1 | 4.5 | Pass |
-| `--household` #C1A2EB | `--background` | 8.5:1 | 4.5 | Pass |
-| `--household` | `--household-subtle` | 7.0:1 | 4.5 | Pass |
-| `--ring` #9DBCF1 | `--background` | 9.7:1 | 3.0 | Pass |
-| `--input` #657081 | `--background` | 3.7:1 | 3.0 | Pass |
-
-Rules that go with these numbers:
-- Never put `--muted-foreground` on a coloured fill. On `--muted` it is fine (6.1:1), but on any accent fill use `--foreground`.
-- Never put a status colour on a status fill other than its own `-subtle` token.
-- `--primary` is for filled buttons, active navigation and links. Body text is always `--foreground`.
+Rules:
+- `--muted-foreground` is for meta text and helper text. Body copy is `--foreground`.
+- `--warm` text is approved on `--background`, `--card` and `--warm-subtle` only.
+- A status colour is only ever placed on its own `-subtle` token or on the background.
+- `--border` is not a boundary on its own. Inputs and outline buttons use `--input`.
 
 ### 2.4 Space accents (personal vs. household)
 
-The space is the most important context in the app, so it gets a fixed visual signature everywhere.
+The space is the most important context in the app, so it keeps a fixed visual signature. Colour is only a hint: the label always says the space.
 
 | Space | Icon (lucide) | Accent token | Label | Badge |
 |---|---|---|---|---|
@@ -282,8 +71,8 @@ The space is the most important context in the app, so it gets a fixed visual si
 | Household | `Users` | `--household` | Household name (e.g. "The Rizvi family") | Icon + label + `--household-subtle` fill |
 
 Rules:
-- Every page that shows finance data shows a **SpaceBadge** next to its title (see `app-shell.md`).
-- The top bar's bottom border is 2 px in the active space's accent colour.
+- Every page that shows finance data shows a **SpaceBadge** next to its title.
+- The phone top bar's bottom border is 2 px in the active space's accent colour. From md up there is no top bar; the space switcher pill in the sidebar is tinted with the space's `-subtle` fill.
 - Charts never mix personal and household series in the same chart without a legend.
 - Creating a record defaults to the active space. The form shows the space badge in its header, so the user always knows where the record goes.
 
@@ -291,7 +80,7 @@ Rules:
 
 | Use | Colour |
 |---|---|
-| Amounts in lists, tables and totals | `--foreground` |
+| Amounts in lists and totals | `--foreground` |
 | Secondary amounts (for example, "per month" equivalent) | `--muted-foreground` |
 | Upcoming, due soon | `--warning` text plus a clock icon and the words "due in 7 days" |
 | Failed or overdue | `--destructive` text plus an alert icon and the word "overdue" |
@@ -300,28 +89,32 @@ Rules:
 
 ## 3. Typography
 
-**Font:** Inter, loaded with `next/font/google` (`subsets: ["latin"]`, `display: "swap"`), with the fallback stack `ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Inter is free and very legible in small sizes, and it has good tabular figures.
+**Fonts**, both open source (SIL OFL) and self-hosted by `next/font/google` at build time, so the browser makes no request to a third party and no script is added (`subsets: ["latin"]`, `display: "swap"`):
+- **Inter** for the UI (`--font-inter`), fallback `ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`.
+- **Source Serif 4**, weight 400 only, for page titles (h1) and section headings (h2) (`--font-source-serif`), fallback `ui-serif, Georgia, Cambria, serif`.
 
-**Figures:** every amount, date and count uses `tabular-nums` (`font-variant-numeric: tabular-nums`) so columns line up.
+**Figures:** every amount, date and count uses `tabular-nums` so columns line up.
 
-| Token (Tailwind) | Phone (375) size / line | md and up size / line | Weight | Use |
-|---|---|---|---|---|
-| `text-display` | 32 / 40 | 48 / 56 | 700 | Landing hero only |
-| `text-h1` | 24 / 32 | 30 / 38 | 600 | Page title (PageHeader) |
-| `text-h2` | 20 / 28 | 22 / 30 | 600 | Section title |
-| `text-h3` | 18 / 26 | 18 / 26 | 600 | Card title |
-| `text-lead` | 18 / 28 | 18 / 28 | 400 | Intro paragraph under a title |
-| `text-body` | 16 / 24 | 16 / 24 | 400 | Running text, form input text |
-| `text-body-strong` | 16 / 24 | 16 / 24 | 600 | Row titles, emphasised labels |
-| `text-small` | 14 / 20 | 14 / 20 | 400 / 500 | Helper text, meta, timestamps, form errors |
-| `text-caption` | 12 / 16 | 12 / 16 | 500 | Bottom-nav labels, chart axes and status badges (for example "Default") only |
-| `text-money-lg` | 28 / 36 | 32 / 40 | 600 | Hero totals on the dashboard |
-| `text-money` | 16 / 24 | 16 / 24 | 500 | Amounts in lists and tables |
+| Token (Tailwind) | Phone (375) size / line | md and up size / line | Weight | Font | Use |
+|---|---|---|---|---|---|
+| `text-page-title` | 30 / 38 | 36 / 44 | 400 | serif | h1: page titles |
+| `text-section-title` | 22 / 30 | 24 / 32 | 400 | serif | h2: section and dialog titles |
+| `text-card-title` | 16 / 24 | 16 / 24 | 600 | sans | h3: row titles in dialogs, empty-state titles inside a panel |
+| `text-lead` | 18 / 28 | 18 / 28 | 400 | sans | Intro paragraph under a title. Muted, two lines at most |
+| `text-body` | 16 / 24 | 16 / 24 | 400 | sans | Running text, form input text |
+| `text-body-strong` | 16 / 24 | 16 / 24 | 500 | sans | Row names, button labels |
+| `text-small` | 14 / 20 | 14 / 20 | 400 / 500 | sans | Meta, labels, hints, errors |
+| `text-caption` | 12 / 16 | 12 / 16 | 500 | sans | Bottom-nav labels and tags only |
+| `text-money-lg` | 28 / 36 | 32 / 40 | 500 | sans | Overview figures and report totals |
+| `text-money` | 16 / 24 | 16 / 24 | 500 | sans | Amounts in rows |
+
+The earlier names `text-display`, `text-h1`, `text-h2` and `text-h3` still exist so existing screens inherit the new look: display and h1 are the page title, h2 is the section title and h3 is the card title. New code uses the names in the table.
 
 Rules:
-- **Body text is never below 16 px.** Helper text (14 px) is allowed for metadata only, never for paragraphs.
-- Nothing is below 12 px. Captions are for nav labels, chart axes and status badges only.
-- Line length for running text stays under about 70 characters (`max-w-prose` on the body).
+- **Body text is never below 16 px.** Helper text (14 px) is for metadata only, never for paragraphs.
+- Nothing is below 12 px. Captions are for nav labels and tags only.
+- No bold serif. Serif titles use `letter-spacing: -0.01em`.
+- Line length for running text stays under about 70 characters (`max-w-prose`).
 - Headings use sentence case ("Your renewals this month"), not Title Case.
 
 ---
@@ -329,60 +122,52 @@ Rules:
 ## 4. Spacing, layout and radius
 
 ### 4.1 Spacing scale
-We use the Tailwind default 4 px scale. Only these values are used for layout:
+We use the Tailwind default 4 px scale. Values used for layout: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64.
 
-| Token | px | Typical use |
-|---|---|---|
-| `1` | 4 | Icon-to-text gap in badges |
-| `2` | 8 | Gap between tightly grouped items |
-| `3` | 12 | Gap inside a row |
-| `4` | 16 | **Phone side gutter**, card padding on phone |
-| `5` | 20 | Card padding on md and up |
-| `6` | 24 | **Tablet side gutter**, gap between cards and sections |
-| `8` | 32 | **Desktop side gutter**, gap between page sections |
-| `12` | 48 | Space above empty-state blocks |
+| Use | Phone | md | xl |
+|---|---|---|---|
+| Side gutter | 20 px | 32 px | 40 px |
+| Top padding of a page | 32 px | 48 px | 48 px |
+| Title to content | 24 px | 32 px | 32 px |
+| Between sections | 40 px | 48 px | 48 px |
+| Row vertical padding | 16 px | 16 px | 16 px |
+| Card or panel padding | 20 px | 24 px | 28 px |
 
 ### 4.2 Layout constants
 
 | Constant | Phone (375) | Tablet (768) | Desktop (1280) |
 |---|---|---|---|
-| Side gutter | 16 px | 24 px | 32 px |
-| Top bar height | 56 px | 64 px | 64 px |
-| Bottom nav height | 64 px + safe-area inset | none | none |
-| Icon rail width | none | 72 px | none |
-| Sidebar width | none | none | 256 px |
-| Content max width | 100% | 100% | 1120 px (centred in the remaining area) |
-| Cards per row | 1 | 2 | 2 or 3 (`min 320 px` each) |
-| Min tap target | 44 × 44 px | 44 × 44 px | 44 × 44 px (buttons may be visually smaller, but their hit area is 44 px) |
+| Top bar | 56 px, sticky, wordmark, space switcher, account avatar | none | none |
+| Bottom bar | 64 px + safe-area inset, four destinations | none | none |
+| Sidebar | none | 64 px rail (collapsed by default) | 240 px (expanded by default) |
+| Main column | 100%, gutter 20 px | max 672 px, centred beside the rail | max 672 px, centred beside the sidebar |
+| Min tap target | 44 × 44 px | 44 × 44 px | 44 × 44 px |
+
+The sidebar's collapsed or expanded state is stored in the `hemfin-sidebar` cookie (`open` or `closed`), read on the server, and wins over the width default at every width. The CSS follows `data-sidebar` through the `sb-open:` and `sb-closed:` variants in `globals.css`.
 
 ### 4.3 Radius
 
 | Token | Value | Use |
 |---|---|---|
-| `rounded-sm` | 8 px | Checkboxes, small chips |
-| `rounded-md` | 10 px | Buttons, inputs, selects |
-| `rounded-lg` | 12 px | Cards, popovers, tooltips |
-| `rounded-xl` | 16 px | Bottom sheets (top corners), dialogs |
-| `rounded-full` | 9999 px | Badges, avatars, the space switcher pill |
+| `rounded-md` | 10 px | Checkboxes |
+| `rounded-lg` | 12 px | Buttons, inputs, selects, the segmented track, menus |
+| `rounded-xl` | 16 px | Cards, report columns, empty-state panels, popovers |
+| `rounded-2xl` | 20 px | Dialogs (md and up), the prompt box |
+| `rounded-3xl` | 24 px | Bottom sheets (top corners only) |
+| `rounded-full` | pill | Space switcher, badges, tags, avatars |
 
 ### 4.4 Elevation
 
-| Level | Light | Dark | Use |
-|---|---|---|---|
-| 0 | none, border `--border` | none, border `--border` | Cards in a list |
-| 1 | `0 1px 2px 0 rgb(15 23 42 / 0.06)` | none (border only) | Cards on the dashboard |
-| 2 | `0 8px 24px -8px rgb(15 23 42 / 0.18)` | `0 8px 24px -8px rgb(0 0 0 / 0.5)` | Popovers, dropdowns, sheets, dialogs |
-
-Dark mode relies on the lighter card surface and the border, not on heavy shadows.
+**No shadows.** Separation comes from the hairline `--border`, the contrast between paper and card, and a backdrop tint behind sheets and dialogs (`bg-foreground/20` in light, `bg-black/60` in dark). There are no `shadow-*` utilities in the app.
 
 ### 4.5 Focus
-- Every focusable element shows a **2 px `--ring` outline with a 2 px offset** in `--background`, on `:focus-visible` only.
+- Every focusable element shows a **2 px `--ring` outline with a 2 px offset** on `:focus-visible` only. `--ring` is the warm accent.
 - Never remove the outline without replacing it.
 
 ### 4.6 Motion
 - Hover and colour changes: 150 ms, `ease-out`.
 - Sheet and dialog enter and exit: 200 ms, `ease-out`, with a slide for the bottom sheet and a fade-and-scale for the dialog.
-- Under `prefers-reduced-motion: reduce`, sheets and dialogs fade only, with no translation, and transitions drop to 0 ms.
+- Under `prefers-reduced-motion: reduce`, sheets and dialogs fade only, transitions drop to 0 ms, and skeletons do not pulse.
 
 ---
 
@@ -426,7 +211,7 @@ export function formatMoney(
 
 ## 6. Icons
 
-**Set:** `lucide-react`, the only icon library. Default stroke width 2. Never mix icon sets.
+**Set:** `lucide-react`, the only icon library. Stroke width 1.75 (set once for every `.lucide` icon in `globals.css`). Never mix icon sets.
 
 | Size | Use |
 |---|---|
@@ -443,13 +228,13 @@ Navigation and space icons:
 
 | Item | Icon | Item | Icon |
 |---|---|---|---|
-| Dashboard | `LayoutDashboard` | Income | `Banknote` |
-| Contracts | `FileText` | Reports | `BarChart3` |
-| Expenses | `Receipt` | Documents | `Paperclip` |
-| Notifications | `Bell` | Suggestions | `Lightbulb` |
-| More | `Ellipsis` | Assistant | `MessageSquare` |
-| Household | `Users` | Profile | `CircleUser` |
+| Overview | `LayoutDashboard` | Account (menu) | `CircleUser` |
+| Transactions | `ArrowLeftRight` | Settings | `Settings` |
+| Contracts | `FileText` | Sign out | `LogOut` |
+| Household | `Users` | Collapse and expand sidebar | `PanelLeftClose`, `PanelLeftOpen` |
 | Personal space | `Lock` | Household space | `Users` |
+
+The notifications, reports, suggestions, assistant and documents icons are gone with their navigation entries (`minimal-ui.md` 8.2). A feature that returns as an Overview card brings its own icon then.
 
 ---
 

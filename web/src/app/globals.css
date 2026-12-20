@@ -1,87 +1,105 @@
-/* app/globals.css (HEM-003). Tailwind CSS v4 with current shadcn/ui. */
+/* app/globals.css (HEM-003, restyled in HEM-035). Tailwind CSS v4 with current shadcn/ui.
+   Tokens follow docs/design/minimal-ui.md section 5: warm paper, ink primary, one warm accent,
+   hairline borders, no shadows. Every contrast pair in section 5.3 is checked by
+   src/lib/design/contrast.test.ts against the hex values below. */
 @import "tailwindcss";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
+/* Sidebar state (minimal-ui.md 8.5). The sidebar sets data-sidebar to open, closed or auto. Auto is the
+   default: a rail below 1280 px and expanded from it. `sb-open:` and `sb-closed:` style a descendant
+   for each state, so the cookie choice overrides the width default with no layout shift. */
+@custom-variant sb-open {
+  &:where([data-sidebar="open"] *) { @slot; }
+  @media (min-width: 80rem) {
+    &:where([data-sidebar="auto"] *) { @slot; }
+  }
+}
+@custom-variant sb-closed {
+  &:where([data-sidebar="closed"] *) { @slot; }
+  @media (width < 80rem) {
+    &:where([data-sidebar="auto"] *) { @slot; }
+  }
+}
+
 @layer base {
   :root {
-    --background: hsl(40 20% 98%);
-    --foreground: hsl(215 25% 14%);
-    --card: hsl(0 0% 100%);
-    --card-foreground: hsl(215 25% 14%);
-    --popover: hsl(0 0% 100%);
-    --popover-foreground: hsl(215 25% 14%);
-    --primary: hsl(218 45% 26%);
-    --primary-foreground: hsl(0 0% 100%);
-    --secondary: hsl(40 14% 93%);
-    --secondary-foreground: hsl(215 25% 18%);
-    --muted: hsl(40 14% 94%);
-    --muted-foreground: hsl(215 12% 36%);
-    --accent: hsl(172 30% 93%);
-    --accent-foreground: hsl(175 50% 20%);
-    --destructive: hsl(0 60% 42%);
-    --destructive-foreground: hsl(0 0% 100%);
-    --destructive-subtle: hsl(0 70% 95%);
-    --success: hsl(152 55% 26%);
-    --success-foreground: hsl(0 0% 100%);
-    --success-subtle: hsl(152 40% 93%);
-    --warning: hsl(32 90% 33%);
-    --warning-foreground: hsl(0 0% 100%);
-    --warning-subtle: hsl(40 95% 92%);
-    --border: hsl(40 12% 88%);
-    --input: hsl(215 10% 52%);
-    --ring: hsl(218 60% 40%);
-    --personal: hsl(175 55% 27%);
-    --personal-foreground: hsl(0 0% 100%);
-    --personal-subtle: hsl(170 35% 93%);
-    --household: hsl(265 40% 42%);
-    --household-foreground: hsl(0 0% 100%);
-    --household-subtle: hsl(265 40% 95%);
-    --chart-1: hsl(175 55% 27%);
-    --chart-2: hsl(265 40% 42%);
-    --chart-3: hsl(218 45% 26%);
-    --chart-4: hsl(32 90% 33%);
+    --background: #F6F4EF;
+    --foreground: #201E1A;
+    --card: #FFFDF9;
+    --card-foreground: #201E1A;
+    --popover: #FFFDF9;
+    --popover-foreground: #201E1A;
+    --muted: #EDE9E1;
+    --muted-foreground: #5E5950;
+    --accent: #ECE8DF;
+    --accent-foreground: #201E1A;
+    --primary: #201E1A;
+    --primary-foreground: #FBFAF7;
+    --secondary: #ECE8DF;
+    --secondary-foreground: #201E1A;
+    --warm: #9C4822;
+    --warm-subtle: #F3E4DA;
+    --border: #E4DFD5;
+    --input: #8C8578;
+    --ring: #9C4822;
+    --destructive: #A83A2F;
+    --destructive-foreground: #FFFFFF;
+    --destructive-subtle: #F8E7E4;
+    --success: #2E6B45;
+    --success-subtle: #E4F1E8;
+    --warning: #7D5210;
+    --warning-subtle: #F7EDD8;
+    --personal: #2D6A63;
+    --personal-subtle: #E3EFEC;
+    --household: #6B4A9A;
+    --household-subtle: #EFE9F6;
+    --chart-1: #2D6A63;
+    --chart-2: #6B4A9A;
+    --chart-3: #9C4822;
+    --chart-4: #7D5210;
     --radius: 0.75rem;
+    --radius-card: 1rem;
+    --radius-surface: 1.25rem;
+    --radius-sheet: 1.5rem;
   }
 
   .dark {
-    --background: hsl(215 28% 8%);
-    --foreground: hsl(210 20% 94%);
-    --card: hsl(215 24% 11%);
-    --card-foreground: hsl(210 20% 94%);
-    --popover: hsl(215 24% 11%);
-    --popover-foreground: hsl(210 20% 94%);
-    --primary: hsl(218 70% 78%);
-    --primary-foreground: hsl(218 40% 12%);
-    --secondary: hsl(215 18% 18%);
-    --secondary-foreground: hsl(210 20% 92%);
-    --muted: hsl(215 18% 16%);
-    --muted-foreground: hsl(215 14% 68%);
-    --accent: hsl(175 30% 18%);
-    --accent-foreground: hsl(172 50% 75%);
-    --destructive: hsl(0 70% 68%);
-    --destructive-foreground: hsl(215 30% 10%);
-    --destructive-subtle: hsl(0 35% 17%);
-    --success: hsl(152 50% 58%);
-    --success-foreground: hsl(215 30% 10%);
-    --success-subtle: hsl(152 30% 16%);
-    --warning: hsl(38 90% 62%);
-    --warning-foreground: hsl(215 30% 10%);
-    --warning-subtle: hsl(35 40% 17%);
-    --border: hsl(215 16% 22%);
-    --input: hsl(215 12% 45%);
-    --ring: hsl(218 75% 78%);
-    --personal: hsl(172 50% 60%);
-    --personal-foreground: hsl(215 30% 10%);
-    --personal-subtle: hsl(175 30% 16%);
-    --household: hsl(265 65% 78%);
-    --household-foreground: hsl(215 30% 10%);
-    --household-subtle: hsl(265 30% 18%);
-    --chart-1: hsl(172 50% 60%);
-    --chart-2: hsl(265 65% 78%);
-    --chart-3: hsl(218 70% 78%);
-    --chart-4: hsl(38 90% 62%);
+    --background: #1B1A17;
+    --foreground: #EDEAE3;
+    --card: #232220;
+    --card-foreground: #EDEAE3;
+    --popover: #232220;
+    --popover-foreground: #EDEAE3;
+    --muted: #2A2825;
+    --muted-foreground: #A7A196;
+    --accent: #2E2C29;
+    --accent-foreground: #EDEAE3;
+    --primary: #EDEAE3;
+    --primary-foreground: #1B1A17;
+    --secondary: #2A2825;
+    --secondary-foreground: #EDEAE3;
+    --warm: #E39A6E;
+    --warm-subtle: #3A2A20;
+    --border: #3A3833;
+    --input: #7E786C;
+    --ring: #E39A6E;
+    --destructive: #F08A7E;
+    --destructive-foreground: #1B1A17;
+    --destructive-subtle: #3A2320;
+    --success: #7FCB99;
+    --success-subtle: #1F3327;
+    --warning: #E8B45A;
+    --warning-subtle: #3A2F1A;
+    --personal: #7ED0C6;
+    --personal-subtle: #1B3634;
+    --household: #C4A8F0;
+    --household-subtle: #2C2238;
+    --chart-1: #7ED0C6;
+    --chart-2: #C4A8F0;
+    --chart-3: #E39A6E;
+    --chart-4: #E8B45A;
   }
 
   * {
@@ -93,13 +111,18 @@
     outline-offset: 2px;
   }
 
+  /* Icon stroke 1.75 (was 2) for a lighter look (minimal-ui.md 9.14). CSS wins over lucide's attribute. */
+  .lucide {
+    stroke-width: 1.75;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv11", "ss01";
   }
 }
 
-/* Map the tokens to Tailwind utilities (bg-primary, text-muted-foreground, bg-personal-subtle, rounded-lg ...). */
+/* Map the tokens to Tailwind utilities (bg-primary, text-muted-foreground, bg-warm-subtle, rounded-lg ...). */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -115,51 +138,77 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-warm: var(--warm);
+  --color-warm-subtle: var(--warm-subtle);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-subtle: var(--destructive-subtle);
   --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
   --color-success-subtle: var(--success-subtle);
   --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
   --color-warning-subtle: var(--warning-subtle);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-personal: var(--personal);
-  --color-personal-foreground: var(--personal-foreground);
   --color-personal-subtle: var(--personal-subtle);
   --color-household: var(--household);
-  --color-household-foreground: var(--household-foreground);
   --color-household-subtle: var(--household-subtle);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, Cambria, serif;
+  /* Radius scale (minimal-ui.md 7.3): md 10, lg 12, xl 16 cards, 2xl 20 dialogs, 3xl 24 sheets. */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: var(--radius-card);
+  --radius-2xl: var(--radius-surface);
+  --radius-3xl: var(--radius-sheet);
 }
 
-/* Typography tokens (design-system.md section 3). Phone size first, md and up scales. */
-@utility text-display { font-size: 2rem; line-height: 2.5rem; font-weight: 700; @media (min-width: 48rem) { font-size: 3rem; line-height: 3.5rem; } }
-@utility text-h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 600; @media (min-width: 48rem) { font-size: 1.875rem; line-height: 2.375rem; } }
-@utility text-h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; @media (min-width: 48rem) { font-size: 1.375rem; line-height: 1.875rem; } }
-@utility text-h3 { font-size: 1.125rem; line-height: 1.625rem; font-weight: 600; }
+/* Typography tokens (minimal-ui.md section 6). Phone size first, md and up scales. Serif is for h1 and
+   h2 only. The long family lists are spelled out so the utilities do not depend on a theme variable. */
+@utility text-page-title {
+  font-family: var(--font-source-serif), ui-serif, Georgia, Cambria, serif;
+  font-size: 1.875rem; line-height: 2.375rem; font-weight: 400; letter-spacing: -0.01em;
+  @media (min-width: 48rem) { font-size: 2.25rem; line-height: 2.75rem; }
+}
+@utility text-section-title {
+  font-family: var(--font-source-serif), ui-serif, Georgia, Cambria, serif;
+  font-size: 1.375rem; line-height: 1.875rem; font-weight: 400; letter-spacing: -0.01em;
+  @media (min-width: 48rem) { font-size: 1.5rem; line-height: 2rem; }
+}
+@utility text-card-title { font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
+/* Earlier names kept so existing screens inherit the new look: display and h1 are the page title, h2
+   the section title, h3 the card title. New code uses the names above. */
+@utility text-display {
+  font-family: var(--font-source-serif), ui-serif, Georgia, Cambria, serif;
+  font-size: 1.875rem; line-height: 2.375rem; font-weight: 400; letter-spacing: -0.01em;
+  @media (min-width: 48rem) { font-size: 2.25rem; line-height: 2.75rem; }
+}
+@utility text-h1 {
+  font-family: var(--font-source-serif), ui-serif, Georgia, Cambria, serif;
+  font-size: 1.875rem; line-height: 2.375rem; font-weight: 400; letter-spacing: -0.01em;
+  @media (min-width: 48rem) { font-size: 2.25rem; line-height: 2.75rem; }
+}
+@utility text-h2 {
+  font-family: var(--font-source-serif), ui-serif, Georgia, Cambria, serif;
+  font-size: 1.375rem; line-height: 1.875rem; font-weight: 400; letter-spacing: -0.01em;
+  @media (min-width: 48rem) { font-size: 1.5rem; line-height: 2rem; }
+}
+@utility text-h3 { font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
 @utility text-lead { font-size: 1.125rem; line-height: 1.75rem; font-weight: 400; }
 @utility text-body { font-size: 1rem; line-height: 1.5rem; font-weight: 400; }
-@utility text-body-strong { font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
+@utility text-body-strong { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
 @utility text-small { font-size: 0.875rem; line-height: 1.25rem; }
 @utility text-caption { font-size: 0.75rem; line-height: 1rem; font-weight: 500; }
-@utility text-money-lg { font-size: 1.75rem; line-height: 2.25rem; font-weight: 600; font-variant-numeric: tabular-nums; @media (min-width: 48rem) { font-size: 2rem; line-height: 2.5rem; } }
+@utility text-money-lg { font-size: 1.75rem; line-height: 2.25rem; font-weight: 500; font-variant-numeric: tabular-nums; @media (min-width: 48rem) { font-size: 2rem; line-height: 2.5rem; } }
 @utility text-money { font-size: 1rem; line-height: 1.5rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 
-/* Elevation (design-system.md 4.4) */
-@utility shadow-level-1 { box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.06); }
-@utility shadow-level-2 { box-shadow: 0 8px 24px -8px rgb(15 23 42 / 0.18); }
+/* No shadows anywhere (minimal-ui.md 7.4). Separation is a hairline border and a backdrop tint. */
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

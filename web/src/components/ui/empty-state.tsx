@@ -57,7 +57,7 @@ export function EmptyState({
         <Icon aria-hidden="true" className={inline ? "size-5" : "size-8"} />
       </div>
       <div className={cn(inline ? "min-w-0 flex-1" : "mt-4 flex max-w-md flex-col items-center")}>
-        <Title className={cn("text-h3", inline && "text-body-strong")}>{title}</Title>
+        <Title className={cn(inline ? "text-card-title" : "text-section-title")}>{title}</Title>
         <p className={cn("mt-2 text-body text-muted-foreground", inline && "text-small")}>
           {description}
         </p>

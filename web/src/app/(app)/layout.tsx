@@ -6,7 +6,9 @@ import { ApiUnavailable } from "@/components/layout/api-unavailable";
 import type { SpaceSummary } from "@/components/layout/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormatProvider } from "@/components/format-provider";
+import { userName, type ShellUser } from "@/lib/account";
 import { fetchMe } from "@/lib/api-server";
+import { parseSidebarPref, SIDEBAR_COOKIE } from "@/lib/sidebar";
 import { resolveSpaceId, SPACE_COOKIE } from "@/lib/space";
 
 async function ShellWithSpace({ children }: { children: React.ReactNode }) {
@@ -22,9 +24,18 @@ async function ShellWithSpace({ children }: { children: React.ReactNode }) {
   const initialSpaceId = resolveSpaceId(saved, spaces);
   // A saved space the user can no longer open: the shell shows the personal space and says so.
   const staleSpaceId = saved && !spaces.some((s) => s.id === saved) ? saved : undefined;
+  const user: ShellUser = { name: userName(me.display_name, me.email), email: me.email };
+  const sidebarPref = parseSidebarPref(jar.get(SIDEBAR_COOKIE)?.value);
   return (
     <FormatProvider>
-      <AppShellClient userId={me.id} spaces={spaces} initialSpaceId={initialSpaceId} staleSpaceId={staleSpaceId}>
+      <AppShellClient
+        userId={me.id}
+        spaces={spaces}
+        initialSpaceId={initialSpaceId}
+        staleSpaceId={staleSpaceId}
+        user={user}
+        sidebarPref={sidebarPref}
+      >
         {children}
       </AppShellClient>
     </FormatProvider>
@@ -33,11 +44,12 @@ async function ShellWithSpace({ children }: { children: React.ReactNode }) {
 
 function ShellFallback() {
   return (
-    <div className="min-h-dvh" aria-busy="true">
-      <div className="h-14 border-b-2 border-border md:h-16" />
-      <div className="space-y-4 px-4 pt-6 md:px-6 md:pl-24 xl:px-8 xl:pl-72">
+    <div className="min-h-dvh md:flex" aria-busy="true">
+      <div className="h-14 border-b-2 border-border md:hidden" />
+      <div className="hidden w-16 shrink-0 border-r border-border md:block xl:w-60" />
+      <div className="flex-1 space-y-4 px-5 pt-8 md:px-8 md:pt-12 xl:px-10">
         <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-32 w-full max-w-[672px]" />
       </div>
     </div>
   );

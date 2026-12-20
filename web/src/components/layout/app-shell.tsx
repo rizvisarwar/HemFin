@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import type { ShellUser } from "@/lib/account";
+import type { SidebarPref } from "@/lib/sidebar";
 import { BottomNav } from "./bottom-nav";
-import { BOTTOM_NAV_ITEMS, MORE_NAV_ITEMS } from "./nav-items";
 import { SideNav } from "./side-nav";
 import { TopBar } from "./top-bar";
 import type { NavItem, SpaceSummary } from "./types";
@@ -12,14 +13,17 @@ export interface AppShellProps {
   spaces: SpaceSummary[];
   activeSpaceId: string;
   onSpaceChange: (spaceId: string) => void;
-  navItems: NavItem[]; // all items, display order
+  navItems: NavItem[]; // the four destinations, display order
   currentPath: string; // from usePathname() in the caller
-  notificationCount?: number;
+  user: ShellUser;
+  sidebarPref: SidebarPref;
   createHouseholdHref?: string; // default "/household/new"
 }
 
-const ROLE_TEXT = { owner: "owner", admin: "admin", member: "member" } as const;
-
+/**
+ * The signed-in shell (docs/design/minimal-ui.md section 8). Phone: top bar and bottom bar. 768 px
+ * and up: a sidebar (rail or expanded) and no top bar. One centred main column, 672 px at most.
+ */
 export function AppShell({
   children,
   spaces,
@@ -27,24 +31,17 @@ export function AppShell({
   onSpaceChange,
   navItems,
   currentPath,
-  notificationCount = 0,
+  user,
+  sidebarPref,
   createHouseholdHref = "/household/new",
 }: AppShellProps) {
   const active = spaces.find((s) => s.id === activeSpaceId) ?? spaces[0];
-  const items = navItems.map((i) =>
-    i.key === "notifications" ? { ...i, badgeCount: notificationCount } : i,
-  );
-  const bottomItems = BOTTOM_NAV_ITEMS.map((b) => items.find((i) => i.key === b.key) ?? b);
-  const moreItems = MORE_NAV_ITEMS.map((b) => items.find((i) => i.key === b.key) ?? b);
-  const spaceNote = active.role
-    ? `${active.type === "household" ? "Household" : "Personal"} ${ROLE_TEXT[active.role]}`
-    : active.name;
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="min-h-dvh md:flex">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-3 focus:text-primary-foreground"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-primary-foreground"
       >
         Skip to content
       </a>
@@ -52,26 +49,27 @@ export function AppShell({
         spaces={spaces}
         activeSpaceId={activeSpaceId}
         onSpaceChange={onSpaceChange}
-        notificationCount={notificationCount}
-        notificationsHref="/notifications"
+        user={user}
         createHouseholdHref={createHouseholdHref}
       />
-      <div className="flex flex-1">
-        <SideNav items={items} currentPath={currentPath} spaceNote={spaceNote} />
-        <main
-          id="main"
-          data-space={active.type}
-          className="min-w-0 flex-1 px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4 md:px-6 md:pb-8 md:pt-6 xl:px-8"
-        >
-          <div className="mx-auto w-full max-w-[1120px]">{children}</div>
-        </main>
-      </div>
-      <BottomNav
-        items={bottomItems}
-        moreItems={moreItems}
+      <SideNav
+        items={navItems}
         currentPath={currentPath}
-        notificationCount={notificationCount}
+        user={user}
+        spaces={spaces}
+        activeSpaceId={activeSpaceId}
+        onSpaceChange={onSpaceChange}
+        createHouseholdHref={createHouseholdHref}
+        initialPref={sidebarPref}
       />
+      <main
+        id="main"
+        data-space={active.type}
+        className="min-w-0 flex-1 px-5 pb-[calc(4rem+env(safe-area-inset-bottom)+2rem)] pt-8 md:px-8 md:pb-12 md:pt-12 xl:px-10"
+      >
+        <div className="mx-auto w-full max-w-[672px] xl:max-w-[960px]">{children}</div>
+      </main>
+      <BottomNav items={navItems} currentPath={currentPath} />
     </div>
   );
 }

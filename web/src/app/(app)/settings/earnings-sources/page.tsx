@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { SourcesView } from "@/components/income/sources-view";
 
-export const metadata: Metadata = { title: "Income sources" };
+export const metadata: Metadata = { title: "Earnings sources" };
 
-export default function IncomeSourcesPage() {
+export default function EarningsSourcesPage() {
   return <SourcesView />;
 }

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { sanitizeNext } from "@/lib/auth/next-path";
-import { isAppPath, isAuthPage } from "@/lib/routes";
+import { isAppPath, isAuthPage, isHiddenPath } from "@/lib/routes";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 /**
@@ -53,6 +53,13 @@ export async function proxy(request: NextRequest) {
     url.search = "";
     url.searchParams.set("next", sanitizeNext(pathname + search));
     return redirectTo(url);
+  }
+  // A screen whose feature flag is off does not exist: a real 404 (the app's not-found page), but only
+  // after the sign-in check above, so a signed-out visitor is not told which routes are hidden.
+  if (guarded && isHiddenPath(pathname)) {
+    const hidden = NextResponse.rewrite(new URL("/not-found-hidden", request.url), { status: 404 });
+    for (const cookie of response.cookies.getAll()) hidden.cookies.set(cookie); // keep refreshed session cookies
+    return hidden;
   }
   if (authPage && signedIn) {
     const url = request.nextUrl.clone();

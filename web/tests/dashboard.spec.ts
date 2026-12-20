@@ -80,7 +80,7 @@ test.describe("dashboard", () => {
     await seedDashboard(me, { dashboard: populated() });
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add an expense" })).toBeVisible();
     await expect(page.getByText("812,40 kr")).toBeVisible();
     await expect(page.getByText("1 043,00 kr")).toBeVisible();

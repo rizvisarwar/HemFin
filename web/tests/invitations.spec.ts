@@ -13,6 +13,7 @@ import {
   uniqueUser,
   type SeedHousehold,
 } from "./support/auth";
+import { signOut } from "./support/ui";
 
 // HEM-016: invitations (admin side) and the /invite accept page, against the mock backend
 // (tests/support/mock-backend.mjs). Each test signs in as its own user and seeds its own household,
@@ -791,7 +792,7 @@ test.describe("accept page", () => {
     // A stray token as well (a second, unused invitation opened in this tab).
     await page.evaluate((t) => sessionStorage.setItem("hemfin-invite-token", t), token);
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expect(page).toHaveURL(/\/sign-in/);
     expect(Object.keys(await storage(page)).filter((k) => k.startsWith("hemfin-"))).toEqual([]);
   });

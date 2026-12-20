@@ -24,7 +24,6 @@ import { usePagedList } from "@/lib/hooks/use-paged-list";
 import { listEntries } from "@/lib/income/client";
 import { DEFAULT_ENTRY_FILTERS, entryFilterButtonLabel, isDefaultEntryFilters, SOURCE_TYPE_LABEL, type SourceType } from "@/lib/income/income";
 import { EntryFormDialog } from "./entry-form-dialog";
-import { IncomeNav } from "./income-nav";
 
 /**
  * The income entries of the active space (finance.md 6.1). Keyed by the space id, so switching space
@@ -61,7 +60,7 @@ function SpaceIncome({ spaceId, household }: { spaceId: string; household: boole
 
   function closeForm() {
     setForm((f) => ({ ...f, open: false }));
-    if (search.get("new") === "1") router.replace("/income");
+    if (search.get("new") === "1") router.replace("/transactions?type=earnings");
   }
 
   const items = list.status === "ready" ? list.items : [];
@@ -89,7 +88,6 @@ function SpaceIncome({ spaceId, household }: { spaceId: string; household: boole
         description="Money you receive, and where it comes from."
         primaryAction={emptyPage ? undefined : addButton}
       />
-      <IncomeNav current="entries" />
       <h2 ref={heading} tabIndex={-1} className="sr-only outline-none">
         Your income
       </h2>
@@ -140,7 +138,7 @@ function SpaceIncome({ spaceId, household }: { spaceId: string; household: boole
           title="No income recorded"
           description="Record a payment when it arrives, or add a regular source such as a salary."
           primaryAction={{ label: "Add income", onClick: () => openForm(null) }}
-          secondaryAction={{ label: "Set up a regular source", href: "/income/sources" }}
+          secondaryAction={{ label: "Set up a regular source", href: "/settings/earnings-sources" }}
         />
       ) : items.length === 0 ? (
         <HemCard data-testid="no-match">

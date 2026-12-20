@@ -121,14 +121,14 @@ export function DashboardView({ data, today }: { data: DashboardResponse; today:
   if (isFirstRun(data)) {
     return (
       <>
-        <AppPageHeader title="Dashboard" />
+        <AppPageHeader title="Overview" />
         <div data-testid="dashboard-first-run">
           <EmptyState
             icon={Wallet}
             title="Start with your bills"
             description="Add a contract or record an expense. Totals and upcoming payments appear here once you have a few records."
             primaryAction={{ label: "Add a contract", href: "/contracts" }}
-            secondaryAction={{ label: "Record an expense instead", href: "/expenses" }}
+            secondaryAction={{ label: "Record an expense instead", href: "/transactions?type=spending" }}
             space="active"
           />
           <HouseholdPrivacy />
@@ -142,9 +142,9 @@ export function DashboardView({ data, today }: { data: DashboardResponse; today:
   return (
     <>
       <AppPageHeader
-        title="Dashboard"
+        title="Overview"
         primaryAction={
-          <Button nativeButton={false} render={<Link href="/expenses" />}>
+          <Button nativeButton={false} render={<Link href="/transactions?type=spending" />}>
             Add an expense
           </Button>
         }
@@ -186,7 +186,7 @@ export function DashboardView({ data, today }: { data: DashboardResponse; today:
 export function DashboardError() {
   return (
     <>
-      <AppPageHeader title="Dashboard" />
+      <AppPageHeader title="Overview" />
       <div data-testid="dashboard-error">
         <FormMessage kind="error">We could not load your summary just now.</FormMessage>
       </div>

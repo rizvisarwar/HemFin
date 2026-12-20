@@ -9,7 +9,7 @@ export function NativeSelect({ className, children, ...props }: React.ComponentP
       <select
         data-slot="native-select"
         className={cn(
-          "h-11 w-full min-w-0 appearance-none rounded-md border border-input bg-background px-3 pr-10 text-base transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
+          "h-11 w-full min-w-0 appearance-none rounded-lg border border-input bg-card px-3 pr-10 text-base transition-colors hover:border-foreground/60 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
           className,
         )}
         {...props}

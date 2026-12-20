@@ -527,7 +527,7 @@ test.describe("contract detail", () => {
     await expect(details).toContainText("No end date");
     await expect(details).toContainText("Policy ends at renewal.");
     await expect(details.getByText("Applies to")).toHaveCount(0); // personal space
-    await expect(page.getByRole("link", { name: "Expenses for this contract" })).toHaveAttribute("href", `/expenses?contract_id=${ids[0]}`);
+    await expect(page.getByRole("link", { name: "Expenses for this contract" })).toHaveAttribute("href", `/transactions?type=spending&contract=${ids[0]}`);
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(page.locator("main"));
     await snap(page, info, "detail");

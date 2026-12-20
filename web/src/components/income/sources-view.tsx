@@ -22,7 +22,6 @@ import { useListHeading } from "@/lib/hooks/use-list-heading";
 import { usePagedList } from "@/lib/hooks/use-paged-list";
 import { listSources } from "@/lib/income/client";
 import { SOURCE_TYPE_LABEL, type SourceType } from "@/lib/income/income";
-import { IncomeNav } from "./income-nav";
 import { SourceFormDialog } from "./source-form-dialog";
 
 /** The income sources of the active space (finance.md 6.3). Keyed by the space id, so a switch starts again. */
@@ -94,8 +93,12 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
 
   return (
     <>
-      <AppPageHeader title="Income" description="Money you receive, and where it comes from." primaryAction={empty ? undefined : addButton} />
-      <IncomeNav current="sources" />
+      <AppPageHeader
+        title="Earnings sources"
+        description="Recurring pay you track, such as a salary."
+        backLink={{ label: "Settings", href: "/settings" }}
+        primaryAction={empty ? undefined : addButton}
+      />
       <h2 ref={heading} tabIndex={-1} className="sr-only outline-none">
         Your income sources
       </h2>
@@ -120,7 +123,7 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
           title="No income sources yet"
           description="Add a salary or a business so you can link the payments you receive."
           primaryAction={{ label: "Add a source", onClick: () => openForm(null) }}
-          secondaryAction={{ label: "Record a one-off payment instead", href: "/income?new=1" }}
+          secondaryAction={{ label: "Record a one-off payment instead", href: "/transactions?type=earnings&new=1" }}
         />
       ) : (
         <div data-testid="sources-list">
