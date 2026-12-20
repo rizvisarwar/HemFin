@@ -10,7 +10,7 @@ category and income source names come from joins, so there is no N+1.
 import base64
 import heapq
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from itertools import islice
 from typing import Any
 from uuid import UUID
@@ -138,7 +138,15 @@ def _income_out(r: Any) -> TransactionOut:
     )
 
 
-MAX_RANGE_DAYS = 3 * 366
+MAX_RANGE_YEARS = 3
+
+
+def _add_years(day: date, years: int) -> date:
+    """The same calendar day `years` later (29 February becomes 28 February)."""
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:
+        return day.replace(year=day.year + years, day=28)
 
 
 def _period(
@@ -150,7 +158,7 @@ def _period(
             raise CodedHTTPException(422, "invalid_period", "Use month, or from and to, not both.")
         return month_bounds(month)
     check_range(from_, to)
-    if from_ is not None and to is not None and to - from_ > timedelta(days=MAX_RANGE_DAYS):
+    if from_ is not None and to is not None and to > _add_years(from_, MAX_RANGE_YEARS):
         raise CodedHTTPException(422, "range_too_long", "The range can span at most 3 years.")
     return from_, to
 
@@ -173,7 +181,7 @@ async def list_transactions_page(
     contract_id: UUID | None = None,
     source: TransactionSource | None = None,
 ) -> tuple[list[TransactionOut], str | None]:
-    after = decode_cursor(cursor) if cursor is not None else None
+    after = decode_cursor(cursor) if cursor else None
     lo, hi = _period(month, from_, to)
 
     # Income entries have no category and no contract, so those filters leave only expenses.

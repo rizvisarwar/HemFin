@@ -138,6 +138,17 @@ test.describe("transactions list", () => {
     await page.goto("/transactions?period=week");
     await expect(period.locator("option:checked")).toHaveText("This month");
   });
+  test("with no ?period= the period is This month, and the type from the address leaves it alone", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    await seedExpenses(spaceId, [{ ...GROCERIES, spent_on: isoIn(0) }, { ...TRAIN, spent_on: "2000-01-01" }]);
+    for (const path of ["/transactions", "/transactions?type=spending"]) {
+      await page.goto(path);
+      await expect(page.getByTestId("period")).toHaveValue("month");
+      await expect(page.getByTestId("period").locator("option:checked")).toHaveText("This month");
+      await expect(rows(page)).toHaveCount(1);
+    }
+  });
+
   test("a household list says who a transaction is for, never an email", async ({ page, context }, info) => {
     const { spaceId, jordanId } = await setup(context, info, { household: true });
     await seedExpenses(spaceId, [{ ...TRAIN, member_user_id: jordanId }, GROCERIES]);
@@ -251,6 +262,7 @@ test.describe("transactions list", () => {
     await page.goto("/transactions");
     await expect(page.getByTestId("transactions-loading")).toBeVisible();
     await expect(page.getByTestId("transactions-loading")).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByRole("status").filter({ hasText: "Loading transactions" })).toHaveCount(1);
     await snap(page, info, "list-loading", { view: true });
     await failLists(me, { delay_ms: 0 });
     await expect(page.getByTestId("transactions-list")).toBeVisible({ timeout: 15_000 });
@@ -856,6 +868,19 @@ test.describe("edit and delete", () => {
     const alert = page.getByRole("alertdialog", { name: "Delete this transaction?" });
     await expect(alert).toContainText("It is removed from your totals. You cannot undo this.");
     await expect(alert.getByRole("button", { name: "Keep transaction" })).toBeFocused();
+    // A scrim covers the form behind: a point inside the form's sheet lands on the scrim or the alert, never on the form.
+    const sheet = (await dlg.boundingBox())!;
+    const behind = await page.evaluate(([x, y]) => {
+      const el = document.elementFromPoint(x, y);
+      return { inForm: el?.closest('[data-testid="expense-form"]') !== null, inEdit: el?.closest('[role="dialog"]') !== null };
+    }, [sheet.x + 24, sheet.y + 24]);
+    expect(behind.inForm).toBe(false);
+    expect(behind.inEdit).toBe(false);
+    const scrim = await page.evaluate(() => {
+      const backdrops = [...document.querySelectorAll('[class*="bg-foreground/20"]')];
+      return backdrops.filter((b) => getComputedStyle(b).display !== "none").length;
+    });
+    expect(scrim).toBeGreaterThanOrEqual(2); // the form's and the alert's own
     await snap(page, info, "confirm-delete", { view: true });
     await alert.getByRole("button", { name: "Delete transaction" }).click();
     await expect(alert).toHaveCount(0);

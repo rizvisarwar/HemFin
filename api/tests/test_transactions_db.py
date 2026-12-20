@@ -339,7 +339,6 @@ async def test_bad_input_is_422(aclient: httpx.AsyncClient, key: TestKey) -> Non
         # a forged year 1 or 9999 with an offset overflows the UTC conversion
         {"cursor": raw(["0001-01-01", "0001-01-01T00:00:00+01:00", uid])},
         {"cursor": raw(["9999-12-31", "9999-12-31T23:59:59-23:59", uid])},
-        {"cursor": ""},
         {"cursor": "A" * 60_000},
         {"cursor": raw([1, 2, 3])},
         {"cursor": raw(["2040-01-01", "2040-01-01T00:00:00+00:00"])},
@@ -401,6 +400,29 @@ async def test_from_and_to_bounds_are_inclusive_and_each_works_alone(
     assert [i["id"] for i in only["items"]] == [str(inc.id)]
     walked = await _walk(aclient, h, space, 2, **{"from": "2040-06-01", "to": "2040-06-30"})
     assert len(walked) == 4 and len({i["id"] for i in walked}) == 4
+
+
+async def test_range_cap_is_three_calendar_years_and_empty_cursor_is_ignored(
+    aclient: httpx.AsyncClient, key: TestKey
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    url = f"{API}/{space}/transactions"
+    for start, end, ok in (
+        ("2037-06-30", "2040-06-30", True),  # exactly three years
+        ("2037-06-30", "2040-07-01", False),  # one day more
+        ("2036-02-29", "2039-02-28", True),  # a leap day: three years is 28 February
+        ("2036-02-29", "2039-03-01", False),
+        ("2036-01-01", "2038-12-31", True),
+        ("2020-01-01", "2024-01-01", False),
+    ):
+        r = await aclient.get(url, params={"from": start, "to": end}, headers=h)
+        assert r.status_code == (200 if ok else 422), (start, end)
+        if not ok:
+            assert r.json()["code"] == "range_too_long"
+    # an empty cursor is ignored, like everywhere else in the API
+    r = await aclient.get(url, params={"cursor": ""}, headers=h)
+    assert r.status_code == 200 and r.json() == {"items": [], "next_cursor": None}
 
 
 async def test_from_and_to_never_reach_another_space(

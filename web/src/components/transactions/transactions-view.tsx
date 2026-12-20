@@ -244,7 +244,7 @@ function SpaceTransactions({
             <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
             <div className="min-w-0">
               <h2 className="text-body-strong text-destructive">Transactions did not load</h2>
-              <p className="mt-1 text-body">We could not load your transactions just now. Check your connection and try again.</p>
+              <p className="mt-1 text-balance text-body">We could not load your transactions just now. Check your connection and try again.</p>
               <Button type="button" variant="outline" className="mt-4" onClick={refresh}>
                 Retry
               </Button>

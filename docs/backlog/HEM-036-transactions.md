@@ -51,6 +51,15 @@ Expenses and income appear in one "Transactions" list (spec section 10.2, Q8, Q1
 - `api/`: `alembic upgrade head`, `uv run ruff check .`, `ruff format --check .`, `mypy src` all pass; `pytest` 349 passed. `npm run gen:api` then no drift.
 - `web/`: `npm run lint` pass; `npm test` 143 of 143; `npm run build` pass; full `npx playwright test` 820 passed, 17 skipped (project-conditional), 0 failed; dev config 1 passed.
 - Screenshots, `web/test-results/screenshots/hem036/{phone,tablet,desktop}/`, each light and dark: `list-populated`, `list-empty` (tablet empty and dark included), `list-loading`, `list-error`, `confirm-delete`, plus the round 1 set (`list-filters-open`, `list-add-menu`, `list-no-match`, forms).
+### 2026-12-20, Engineer (Sonnet 5.5): round 3 (designer blocking item and small items)
+
+- Delete confirm scrim: Base UI does not render the backdrop of a nested dialog unless `forceRender` is set, so the confirm opened over a bright form. `ResponsiveDialog` now sets `forceRender` on its backdrop; the form is dimmed behind the confirm (new `phone/confirm-delete-*.png`). Button order, the Keep focus ring and focus management are unchanged. Playwright asserts, on all three projects, that a point inside the form's sheet lands on neither the form nor the sheet, and that two scrims exist. This touches every confirm dialog, so I also ran the contracts, profile and households specs (317 passed).
+- Loading: the skeleton already had `role="status"` "Loading transactions"; the test now asserts it.
+- Range cap is calendar: `to` may be at most `from` plus 3 calendar years (29 February counts as 28 February). Boundary test: exactly 3 years 200, one day more 422 `range_too_long`, plus the leap-day case.
+- Empty `cursor=` is ignored (200) again, as in the rest of the API; the core `decode_cursor` is unchanged on that. The test asserts it.
+- Default period: the build defaults to This month; the "All time" capture came from the tests' `allTime()` helper, which selects it on purpose for fixed-date seeds. A new test asserts the default with `/transactions` and `/transactions?type=spending`.
+- Error copy uses `text-balance`.
+- Results: API ruff, format check, mypy pass, pytest all passed (Postgres 16, `alembic upgrade head`); API unchanged in shape, `gen:api` leaves no diff; `npm run lint`, `npm test` (143), `npm run build` pass; transactions and smoke specs 213 passed on phone, tablet, desktop; dev config 1 passed.
 ## Review
 
 ### 2026-12-20, Reviewer (Haiku 5.5): Round 1

@@ -63,7 +63,7 @@ export function ResponsiveDialog({
       }}
     >
       <Portal>
-        <Backdrop className="fixed inset-0 z-50 bg-foreground/20 transition-opacity dark:bg-black/60 duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Backdrop forceRender className="fixed inset-0 z-50 bg-foreground/20 transition-opacity dark:bg-black/60 duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Popup
           data-slot="responsive-dialog"
           initialFocus={initialFocus}
