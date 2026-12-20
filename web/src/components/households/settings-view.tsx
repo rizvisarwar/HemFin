@@ -234,7 +234,7 @@ function LeaveCard({ spaceId, name, viewerId, viewerRole }: { spaceId: string; n
               Leave household
             </Button>
             <Link
-              href={`/household/${spaceId}/members`}
+              href={`/household/${spaceId}`}
               className="mt-1 flex min-h-11 items-center text-body font-medium text-primary underline-offset-4 hover:underline"
             >
               Go to members to transfer ownership

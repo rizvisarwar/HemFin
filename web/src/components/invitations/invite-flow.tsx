@@ -177,7 +177,7 @@ export function InviteFlow() {
             ? `You joined ${data.household_name}.`
             : `You joined ${data.household_name}. Choose it in the space switcher to make it your selected space.`,
         );
-        router.replace(`/household/${data.space_id}/members`);
+        router.replace(`/household/${data.space_id}`);
         return; // stays busy while the next page loads
       }
       if (outcome === "auth") await sessionEnded(router.replace);
@@ -383,7 +383,7 @@ export function InviteFlow() {
           <Link href="/dashboard" onClick={done} className={linkButton()}>
             Go to dashboard
           </Link>
-          <Link href={`/household/${marker.spaceId}/members`} onClick={done} className={linkButton("outline")}>
+          <Link href={`/household/${marker.spaceId}`} onClick={done} className={linkButton("outline")}>
             View members
           </Link>
         </div>

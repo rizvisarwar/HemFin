@@ -1,19 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { Mail } from "lucide-react";
 import { useCooldown } from "@/components/auth/cooldown";
 import { Field } from "@/components/ui/field";
 import { useFocusFirstInvalid } from "@/components/auth/form-parts";
 import { useFormat } from "@/components/format-provider";
-import { ROLE_COPY } from "@/components/households/member-dialogs";
 import { Button } from "@/components/ui/button";
-import { DataTable } from "@/components/ui/data-table";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Disclosure } from "@/components/ui/disclosure";
 import { FormMessage } from "@/components/ui/form-message";
-import { HemCard } from "@/components/ui/hem-card";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
-import { ResponsiveList } from "@/components/ui/responsive-list";
+import { Row, RowList } from "@/components/ui/row-list";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
 import { createBrowserApi, type InvitationResponse } from "@/lib/api";
@@ -73,19 +71,28 @@ function refusal(status: number, error: unknown): Notice {
   return { kind: "error", text: COPY.actionFailed };
 }
 
+export interface InvitationParts {
+  /** Opens the invite dialog (for an empty state's own button). */
+  openInvite: () => void;
+  /** The "Invite someone" button. */
+  button: React.ReactNode;
+  /** The notice that follows a send (a live region, empty until then). */
+  notice: React.ReactNode;
+  /** The "Pending invitations (n)" disclosure. */
+  pending: React.ReactNode;
+}
+
 /**
- * Invitations for one household (docs/design/households.md 6.4, 6.6): the invite form, the list
- * with resend and revoke, and "Show more". The list is a `DataTable` from md up and a
- * `ResponsiveList` on phones. Only owners and admins reach this page (the page redirects others),
- * and the API stays the authority: a refusal shows its message.
+ * Invitations for one household, merged into the household page (minimal-ui.md 10.4, households.md 6.4 and
+ * 6.6). The state lives here: an "Invite someone" button that opens a dialog (email, role, send), and a
+ * "Pending invitations (n)" disclosure with Resend and Revoke on each row. Accepted, declined and revoked
+ * invitations are history and are not listed. The page decides where each part goes (`children`). Only owners
+ * and admins render this (the page checks), and the API stays the authority: a refusal shows its message.
  */
-export function InvitationsView({ spaceId }: { spaceId: string }) {
+export function InvitationsView({ spaceId, children }: { spaceId: string; children: (parts: InvitationParts) => React.ReactNode }) {
   const hydrated = useHydrated(); // buttons stay disabled until their click handlers exist
   const { date } = useFormat();
-  const form = React.useRef<HTMLFormElement>(null);
-  const emailInput = React.useRef<HTMLInputElement>(null);
-  const heading = React.useRef<HTMLHeadingElement>(null);
-  const pressing = React.useRef(false);
+  const heading = React.useRef<HTMLButtonElement>(null);
   const alive = React.useRef(true);
 
   const [items, setItems] = React.useState<InvitationResponse[]>([]);
@@ -96,11 +103,10 @@ export function InvitationsView({ spaceId }: { spaceId: string }) {
   // The clock at the last load, so expiry is judged without reading the time while rendering.
   const [loadedAt, setLoadedAt] = React.useState(0);
 
-  const [emailError, setEmailError] = React.useState<string>();
+  const [inviteOpen, setInviteOpen] = React.useState(false);
+  const [inviteKey, setInviteKey] = React.useState(0);
+  const [pendingOpen, setPendingOpen] = React.useState(false);
   const [notice, setNotice] = React.useState<Notice | null>(null);
-  const [sending, setSending] = React.useState(false);
-  const [attempt, setAttempt] = React.useState(0);
-  useFocusFirstInvalid(form, attempt);
 
   const [rows, setRows] = React.useState<Record<string, RowState>>({});
   const [listNotice, setListNotice] = React.useState<string | null>(null);
@@ -114,6 +120,18 @@ export function InvitationsView({ spaceId }: { spaceId: string }) {
     return () => {
       alive.current = false;
     };
+  }, []);
+
+  // `#pending` (the old /invitations address redirects here) opens the disclosure and scrolls to it.
+  React.useEffect(() => {
+    function fromHash() {
+      if (window.location.hash !== "#pending") return;
+      setPendingOpen(true);
+      requestAnimationFrame(() => document.getElementById("pending")?.scrollIntoView({ block: "start" }));
+    }
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
   }, []);
 
   const setRow = React.useCallback((id: string, patch: RowState | null) => {
@@ -148,7 +166,7 @@ export function InvitationsView({ spaceId }: { spaceId: string }) {
   }, [spaceId]);
 
   React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first read happens in the browser after the form is on screen
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first read happens in the browser after the page is on screen
     void reload();
   }, [reload]);
 
@@ -173,60 +191,6 @@ export function InvitationsView({ spaceId }: { spaceId: string }) {
     setLoadingMore(false);
   }
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (sending) return;
-    const data = new FormData(e.currentTarget);
-    const email = String(data.get("invite-email") ?? "").trim();
-    const role = data.get("role") === "admin" ? "admin" : "member";
-    const invalid = validateInviteEmail(email);
-    setNotice(null);
-    if (invalid) {
-      setEmailError(invalid);
-      setAttempt((n) => n + 1);
-      return;
-    }
-    setEmailError(undefined);
-    setSending(true);
-    try {
-      const api = await createBrowserApi();
-      const {
-        data: created,
-        error,
-        response,
-      } = await api.POST("/api/v1/spaces/{space_id}/invitations", {
-        params: { path: { space_id: spaceId } },
-        body: { email, role },
-      });
-      if (response.ok && created) {
-        form.current?.reset();
-        setItems((all) => mergeInvitations([created], all));
-        setLoadedAt(nowMs());
-        setNotice({ kind: "success", text: `Invitation sent to ${created.email}. The link works for 7 days.` });
-      } else if (response.status === 409 && problemCode(error) === "already_member") {
-        setEmailError(COPY.alreadyMember);
-        setAttempt((n) => n + 1);
-      } else if (response.status === 409 && problemCode(error) === "already_invited") {
-        setEmailError(COPY.alreadyInvited);
-        setAttempt((n) => n + 1);
-      } else if (response.status === 422) {
-        setEmailError(validateInviteEmail(email) ?? "Enter an email address like name@example.com.");
-        setAttempt((n) => n + 1);
-      } else {
-        const message = refusal(response.status, error);
-        setNotice(message);
-        if (problemCode(error) === "email_not_sent") {
-          // The invitation was saved even though the email was not: show its row, with Resend.
-          form.current?.reset();
-          void reload();
-        }
-      }
-    } catch {
-      setNotice({ kind: "error", text: NETWORK_MESSAGE });
-    }
-    if (alive.current) setSending(false);
-  }
-
   async function resend(inv: InvitationResponse) {
     if (rows[inv.id]?.busy) return;
     setRow(inv.id, { busy: "resend" });
@@ -249,8 +213,8 @@ export function InvitationsView({ spaceId }: { spaceId: string }) {
           announce: wait.kind === "text" ? wait.text : `You can resend in ${waitLabel(wait.seconds)}.`,
         });
       } else {
-        const notice = refusal(response.status, error);
-        setRow(inv.id, { message: notice, announce: notice.text });
+        const refused = refusal(response.status, error);
+        setRow(inv.id, { message: refused, announce: refused.text });
         // Gone or not found: the list is out of date. email_not_sent: the row's dates changed.
         if (response.status === 409 || response.status === 404 || problemCode(error) === "email_not_sent") void reload();
       }
@@ -278,245 +242,153 @@ export function InvitationsView({ spaceId }: { spaceId: string }) {
     closeRevoke();
   }
 
-  // Focus: after a revoke the row's buttons are gone, so go to the list heading (6.4).
+  // Focus: after a revoke the row's buttons are gone, so go to the disclosure's button.
   const revokeFinalFocus = () =>
     revoked.current ? heading.current : revokeOpener.current?.isConnected ? revokeOpener.current : heading.current;
 
   const statusOf = (inv: InvitationResponse) => displayStatus(inv, loadedAt);
+  const pendingItems = items.filter((inv) => isActionable(statusOf(inv)));
+  const count = `${pendingItems.length}${cursor ? "+" : ""}`;
+  const label = load === "ready" ? `Pending invitations (${count})` : "Pending invitations";
 
-  // The card list and the table are both in the DOM (CSS shows one), so ids carry the layout.
-  const messageId = (inv: InvitationResponse, layout: "list" | "table") => `row-message-${layout}-${inv.id}`;
-
-  function actions(inv: InvitationResponse, layout: "list" | "table") {
-    const status = statusOf(inv);
-    if (!isActionable(status)) return null;
-    return (
-      <RowActions
-        inv={inv}
-        state={rows[inv.id]}
-        enabled={hydrated}
-        messageId={messageId(inv, layout)}
-        onResend={() => resend(inv)}
-        onRevoke={() => openRevoke(inv)}
-        onLimitEnd={() => setRow(inv.id, { announce: "You can resend now." })}
-      />
-    );
+  function openInvite() {
+    setNotice(null);
+    setInviteKey((n) => n + 1);
+    setInviteOpen(true);
   }
 
-  const message = (inv: InvitationResponse, layout: "list" | "table") => {
-    const state = rows[inv.id];
-    return state?.message || state?.limit ? <RowMessage state={state} id={messageId(inv, layout)} /> : null;
-  };
+  const button = (
+    <Button type="button" className="w-full md:w-auto" disabled={!hydrated} onClick={openInvite} data-testid="invite-someone">
+      Invite someone
+    </Button>
+  );
+  const sentNotice = (
+    <div className={notice ? "mt-3" : undefined}>
+      <FormMessage kind={notice?.kind ?? "info"} id="invite-notice">
+        {notice?.text}
+      </FormMessage>
+    </div>
+  );
+
+  const pending = (
+    <div id="pending" className="scroll-mt-6" data-testid="invitations">
+      <Disclosure id="pending-invitations" label={label} open={pendingOpen} onOpenChange={setPendingOpen} testId="pending-disclosure" keepMounted triggerRef={heading}>
+        <section aria-label="Pending invitations" aria-busy={load === "loading" || undefined}>
+          <div className={listNotice ? "mb-3" : undefined}>
+            <FormMessage kind="success" id="invitations-list-notice">
+              {listNotice}
+            </FormMessage>
+          </div>
+
+          {load === "loading" ? (
+            <div data-testid="invitations-loading">
+              <p className="sr-only" role="status">
+                Loading invitations
+              </p>
+              <div className="space-y-2">
+                {[0, 1].map((i) => (
+                  <Skeleton key={i} className="h-14 w-full" />
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {load === "error" ? (
+            <div className="space-y-3" data-testid="invitations-error">
+              <FormMessage kind="error">{COPY.listFailed}</FormMessage>
+              <Button type="button" variant="outline" onClick={() => void reload()} disabled={!hydrated}>
+                Retry
+              </Button>
+            </div>
+          ) : null}
+
+          {load === "ready" && pendingItems.length === 0 ? (
+            <p className="text-body text-muted-foreground" data-testid="invitations-empty">
+              No pending invitations.
+            </p>
+          ) : null}
+
+          {load === "ready" && pendingItems.length > 0 ? (
+            <RowList label="Pending invitations">
+              {pendingItems.map((inv) => {
+                const status = statusOf(inv);
+                const state = rows[inv.id];
+                return (
+                  <Row
+                    key={inv.id}
+                    testId="invitation-row"
+                    title={<span data-testid="invitation-email">{inv.email}</span>}
+                    meta={`${ROLE_LABEL[inv.role]} · ${dateLabel(inv, status, date)}`}
+                    extra={status === "expired" ? <StatusChip status={status} /> : undefined}
+                    footer={
+                      <div className="space-y-2">
+                        <RowLive text={state?.announce} />
+                        {state?.message || state?.limit ? <RowMessage state={state} id={`row-message-${inv.id}`} /> : null}
+                        <div className="-ml-4 flex gap-1">
+                          <RowActions
+                            inv={inv}
+                            state={state}
+                            enabled={hydrated}
+                            messageId={`row-message-${inv.id}`}
+                            onResend={() => resend(inv)}
+                            onRevoke={() => openRevoke(inv)}
+                            onLimitEnd={() => setRow(inv.id, { announce: "You can resend now." })}
+                          />
+                        </div>
+                      </div>
+                    }
+                  />
+                );
+              })}
+            </RowList>
+          ) : null}
+
+          {load === "ready" && cursor ? (
+            <div className="mt-3 space-y-3">
+              {moreError ? <FormMessage kind="error">{COPY.moreFailed}</FormMessage> : null}
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                onClick={showMore}
+                disabled={!hydrated}
+                aria-disabled={loadingMore || undefined}
+                aria-busy={loadingMore || undefined}
+                data-testid="show-more"
+              >
+                {loadingMore ? "Loading…" : "Show more invitations"}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      </Disclosure>
+    </div>
+  );
 
   return (
-    <div className="md:max-w-[640px] xl:grid xl:max-w-none xl:grid-cols-[22rem_minmax(0,1fr)] xl:items-start xl:gap-6" data-testid="invitations">
-      <HemCard className="xl:sticky xl:top-24">
-        <h2 className="text-h2">Invite someone</h2>
-        <p className="mt-1 text-body text-muted-foreground">
-          They get an email with a link. It works only for the address you enter and expires after 7 days.
-        </p>
-        {/* method="post": if the form is ever submitted without JavaScript, nothing goes into the URL. */}
-        <form ref={form} method="post" noValidate onSubmit={onSubmit} aria-busy={sending || undefined} className="mt-4 space-y-4" data-testid="invite-form">
-          <FormMessage kind={notice?.kind ?? "info"} id="invite-notice">
-            {notice?.text}
-          </FormMessage>
-          {/* The error line keeps its height whether or not a message shows, so a blur message never moves
-              the Send button out from under a tap (Safari blurs on tap). */}
-          <div className="[&_#invite-email-error]:min-h-5">
-            <Field
-              id="invite-email"
-              label="Email address"
-              type="email"
-              inputMode="email"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              enterKeyHint="send"
-              placeholder="name@example.com"
-              hint="They need to use this address to accept."
-              error={emailError}
-              ref={emailInput}
-              // A press on Send blurs the field first, and Safari gives no relatedTarget: the press is recorded on pointerdown.
-              onFocus={() => (pressing.current = false)}
-              onBlur={(e) => {
-                if (pressing.current) return;
-                setEmailError(validateInviteEmail(e.currentTarget.value) ?? undefined);
-              }}
-              onInput={(e) => emailError && setEmailError(validateInviteEmail(e.currentTarget.value) ?? undefined)}
-            />
-          </div>
-          <fieldset className="space-y-1">
-            <legend className="mb-1 text-body font-medium">Role</legend>
-            {(["member", "admin"] as const).map((value) => (
-              <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md py-2">
-                <input
-                  type="radio"
-                  name="role"
-                  value={value}
-                  defaultChecked={value === "member"}
-                  aria-describedby={`invite-role-help-${value}`}
-                  className="mt-0.5 size-5 shrink-0 accent-primary"
-                />
-                <span className="min-w-0">
-                  <span className="block text-body-strong">{ROLE_COPY[value].label}</span>
-                  <span id={`invite-role-help-${value}`} className="block text-small text-muted-foreground">
-                    {ROLE_COPY[value].help}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={!hydrated}
-            aria-disabled={sending || undefined}
-            aria-busy={sending || undefined}
-            onPointerDown={() => (pressing.current = true)}
-            onClick={() => (pressing.current = false)}
-            data-testid="send-invitation"
-          >
-            {sending ? "Sending…" : "Send invitation"}
-          </Button>
-        </form>
-      </HemCard>
+    <>
+      {children({ openInvite, button, notice: sentNotice, pending })}
 
-      <section aria-labelledby="invitations-heading" className="mt-6 xl:mt-0" aria-busy={load === "loading" || undefined}>
-        <h2 id="invitations-heading" ref={heading} tabIndex={-1} className="text-h2 outline-none">
-          Invitations
-        </h2>
-        <div className={listNotice ? "mt-3" : undefined}>
-          <FormMessage kind="success" id="invitations-list-notice">
-            {listNotice}
-          </FormMessage>
-        </div>
-
-        {load === "loading" ? (
-          <div className="mt-4" data-testid="invitations-loading">
-            <p className="sr-only" role="status">
-              Loading invitations
-            </p>
-            <div className="space-y-3 md:hidden">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-32 w-full" />
-              ))}
-            </div>
-            <div className="hidden space-y-2 md:block">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-16 w-full" />
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {load === "error" ? (
-          <div className="mt-4 space-y-3" data-testid="invitations-error">
-            <FormMessage kind="error">{COPY.listFailed}</FormMessage>
-            <Button type="button" variant="outline" onClick={() => void reload()} disabled={!hydrated}>
-              Retry
-            </Button>
-          </div>
-        ) : null}
-
-        {load === "ready" && items.length === 0 ? (
-          <HemCard className="mt-4" data-testid="invitations-empty">
-            <EmptyState
-              variant="inline"
-              icon={Mail}
-              titleAs="h3"
-              title="No invitations yet"
-              description="Invite a partner or family member by email. They see only what you share."
-              primaryAction={{ label: "Invite someone", onClick: () => emailInput.current?.focus() }}
-            />
-          </HemCard>
-        ) : null}
-
-        {load === "ready" && items.length > 0 ? (
-          <>
-            <ResponsiveList
-              className="mt-4"
-              label="Invitations"
-              rows={items}
-              getRowKey={(inv) => inv.id}
-              cardTestId="invitation-card"
-              renderCard={(inv) => {
-                const status = statusOf(inv);
-                const acts = actions(inv, "list");
-                const note = message(inv, "list");
-                return (
-                  <>
-                    <RowLive text={rows[inv.id]?.announce} />
-                    <p className="text-body-strong [overflow-wrap:anywhere]" data-testid="invitation-email-list">
-                      {inv.email}
-                    </p>
-                    <p className="mt-0.5 text-small text-muted-foreground">
-                      {ROLE_LABEL[inv.role]} · {dateLabel(inv, status, date)}
-                    </p>
-                    <div className="mt-2">
-                      <StatusChip status={status} />
-                    </div>
-                    {note ? <div className="mt-3">{note}</div> : null}
-                    {acts ? <div className="mt-3 flex gap-2 [&>*]:flex-1">{acts}</div> : null}
-                  </>
-                );
-              }}
-            />
-            <DataTable
-              className="mt-4"
-              label="Invitations"
-              rows={items}
-              getRowKey={(inv) => inv.id}
-              rowTestId="invitation-row"
-              rowFooter={(inv) => message(inv, "table")}
-              columns={[
-                {
-                  id: "email",
-                  header: "Email",
-                  cell: (inv) => (
-                    <div className="min-w-0">
-                      <RowLive text={rows[inv.id]?.announce} />
-                      <p className="text-body-strong [overflow-wrap:anywhere]" data-testid="invitation-email-table">
-                        {inv.email}
-                      </p>
-                      {/* Role and date sit under the address at every width: beside the form at 1280 px the
-                          table has about 600 px, too little for separate Role and Date columns. */}
-                      <p className="text-small text-muted-foreground">
-                        {ROLE_LABEL[inv.role]} · {dateLabel(inv, statusOf(inv), date)}
-                      </p>
-                    </div>
-                  ),
-                  className: "min-w-44",
-                },
-                { id: "status", header: "Status", cell: (inv) => <StatusChip status={statusOf(inv)} /> },
-                {
-                  id: "actions",
-                  header: "Actions",
-                  srOnlyHeader: true,
-                  align: "right",
-                  cell: (inv) => <div className="flex justify-end gap-2">{actions(inv, "table")}</div>,
-                },
-              ]}
-            />
-            {cursor ? (
-              <div className="mt-4 space-y-3">
-                {moreError ? <FormMessage kind="error">{COPY.moreFailed}</FormMessage> : null}
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  onClick={showMore}
-                  disabled={!hydrated}
-                  aria-disabled={loadingMore || undefined}
-                  aria-busy={loadingMore || undefined}
-                  data-testid="show-more"
-                >
-                  {loadingMore ? "Loading…" : "Show more invitations"}
-                </Button>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-      </section>
+      <InviteDialog
+        key={inviteKey}
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        spaceId={spaceId}
+        onSent={(created) => {
+          setItems((all) => mergeInvitations([created], all));
+          setLoadedAt(nowMs());
+          setPendingOpen(true);
+          setNotice({ kind: "success", text: `Invitation sent to ${created.email}. The link works for 7 days.` });
+          setInviteOpen(false);
+        }}
+        onSavedNotSent={() => {
+          // The invitation was saved even though the email was not: show its row, with Resend.
+          setPendingOpen(true);
+          setNotice({ kind: "info", text: COPY.notSent });
+          setInviteOpen(false);
+          void reload();
+        }}
+      />
 
       {revoking ? (
         <RevokeDialog
@@ -533,7 +405,147 @@ export function InvitationsView({ spaceId }: { spaceId: string }) {
           finalFocus={revokeFinalFocus}
         />
       ) : null}
-    </div>
+    </>
+  );
+}
+
+/** The invite dialog: email, role (a native select, Member by default), and send. The privacy line is in it too. */
+function InviteDialog({
+  open,
+  onOpenChange,
+  spaceId,
+  onSent,
+  onSavedNotSent,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  spaceId: string;
+  onSent: (created: InvitationResponse) => void;
+  onSavedNotSent: () => void;
+}) {
+  const hydrated = useHydrated();
+  const form = React.useRef<HTMLFormElement>(null);
+  const pressing = React.useRef(false);
+  const [emailError, setEmailError] = React.useState<string>();
+  const [notice, setNotice] = React.useState<Notice | null>(null);
+  const [sending, setSending] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
+  useFocusFirstInvalid(form, attempt);
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (sending) return;
+    const data = new FormData(e.currentTarget);
+    const email = String(data.get("invite-email") ?? "").trim();
+    const role = data.get("role") === "admin" ? "admin" : "member";
+    const invalid = validateInviteEmail(email);
+    setNotice(null);
+    if (invalid) {
+      setEmailError(invalid);
+      setAttempt((n) => n + 1);
+      return;
+    }
+    setEmailError(undefined);
+    setSending(true);
+    try {
+      const api = await createBrowserApi();
+      const {
+        data: created,
+        error,
+        response,
+      } = await api.POST("/api/v1/spaces/{space_id}/invitations", {
+        params: { path: { space_id: spaceId } },
+        body: { email, role },
+      });
+      if (response.ok && created) {
+        onSent(created);
+        return;
+      } else if (response.status === 409 && problemCode(error) === "already_member") {
+        setEmailError(COPY.alreadyMember);
+        setAttempt((n) => n + 1);
+      } else if (response.status === 409 && problemCode(error) === "already_invited") {
+        setEmailError(COPY.alreadyInvited);
+        setAttempt((n) => n + 1);
+      } else if (response.status === 422) {
+        setEmailError(validateInviteEmail(email) ?? "Enter an email address like name@example.com.");
+        setAttempt((n) => n + 1);
+      } else if (problemCode(error) === "email_not_sent") {
+        onSavedNotSent();
+        return;
+      } else {
+        setNotice(refusal(response.status, error));
+      }
+    } catch {
+      setNotice({ kind: "error", text: NETWORK_MESSAGE });
+    }
+    setSending(false);
+  }
+
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      busy={sending}
+      title="Invite someone"
+      description="They get an email with a link that works for 7 days. They see only what you share."
+      footer={
+        <Button
+          type="submit"
+          form="invite-form"
+          disabled={!hydrated}
+          aria-disabled={sending || undefined}
+          aria-busy={sending || undefined}
+          onPointerDown={() => (pressing.current = true)}
+          onClick={() => (pressing.current = false)}
+          data-testid="send-invitation"
+        >
+          {sending ? "Sending…" : "Send invitation"}
+        </Button>
+      }
+    >
+      {/* method="post": if the form is ever submitted without JavaScript, nothing goes into the URL. */}
+      <form id="invite-form" ref={form} method="post" noValidate onSubmit={onSubmit} aria-busy={sending || undefined} className="space-y-4" data-testid="invite-form">
+        <FormMessage kind={notice?.kind ?? "info"} id="invite-dialog-notice">
+          {notice?.text}
+        </FormMessage>
+        {/* The error line keeps its height whether or not a message shows, so a blur message never moves
+            the Send button out from under a tap (Safari blurs on tap). */}
+        <div className="[&_#invite-email-error]:min-h-5">
+          <Field
+            id="invite-email"
+            label="Email address"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="send"
+            placeholder="name@example.com"
+            hint="They need to use this address to accept."
+            error={emailError}
+            // A press on Send blurs the field first, and Safari gives no relatedTarget: the press is recorded on pointerdown.
+            onFocus={() => (pressing.current = false)}
+            onBlur={(e) => {
+              if (pressing.current) return;
+              setEmailError(validateInviteEmail(e.currentTarget.value) ?? undefined);
+            }}
+            onInput={(e) => emailError && setEmailError(validateInviteEmail(e.currentTarget.value) ?? undefined)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="invite-role" className="text-body">
+            Role
+          </Label>
+          <NativeSelect id="invite-role" name="role" defaultValue="member" aria-describedby="invite-role-help">
+            <option value="member">Member</option>
+            <option value="admin">Admin</option>
+          </NativeSelect>
+          <p id="invite-role-help" className="text-small text-muted-foreground">
+            Members read and write shared records. Admins can also invite people and remove members.
+          </p>
+        </div>
+      </form>
+    </ResponsiveDialog>
   );
 }
 
@@ -562,7 +574,7 @@ function RowActions({
     <>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="sm"
         disabled={!enabled || busy === "revoke"}
         // aria-disabled (not disabled) keeps focus on the button while it is busy or waiting.
@@ -580,8 +592,9 @@ function RowActions({
       </Button>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="sm"
+        className="text-destructive hover:text-destructive"
         disabled={!enabled || busy === "resend"}
         aria-label={`Revoke invitation to ${inv.email}`}
         onClick={onRevoke}
