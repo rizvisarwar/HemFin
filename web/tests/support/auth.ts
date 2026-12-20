@@ -313,6 +313,8 @@ export interface SeedExpense {
   merchant?: string | null;
   contract_id?: string | null;
   member_user_id?: string | null;
+  /** import for a record created from a bank file (default manual). */
+  source?: "manual" | "import";
 }
 
 export interface SeedSource {
@@ -332,6 +334,7 @@ export interface SeedEntry {
   source_id?: string | null;
   description?: string | null;
   member_user_id?: string | null;
+  source?: "manual" | "import";
 }
 
 type FinanceKind = "expenses" | "sources" | "entries";

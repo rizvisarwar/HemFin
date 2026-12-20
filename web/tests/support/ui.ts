@@ -1,7 +1,7 @@
 import { expect, type BrowserContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { seed, seedHouseholds, selectSpace, signInAs, uniqueUser, userIdFor } from "./auth";
 
-// Helpers shared by the finance specs (expenses, income): screenshots, layout checks and a signed-in
+// Helpers shared by the finance specs (transactions, income sources): screenshots, layout checks and a signed-in
 // user with a personal space or a household.
 
 export const LEE = "The Lee family";
@@ -70,22 +70,12 @@ export async function signOut(page: Page) {
   await page.getByRole("menuitem", { name: "Sign out" }).or(page.getByRole("button", { name: "Sign out" })).click();
 }
 
-/** Fills a date input or picks an option in a select. */
-async function put(control: Locator, value: string) {
-  const tag = await control.evaluate((el) => el.tagName);
-  if (tag === "SELECT") await control.selectOption(value);
-  else await control.fill(value);
-}
-
-/** Sets a list filter: in the row from md up, in the sheet on phone (`apply` is the sheet's primary button). */
-export async function setFilter(page: Page, apply: string, label: string, value: string) {
-  if (isPhone(page)) {
-    await page.getByTestId("filters-button").click();
-    const sheet = page.getByRole("dialog", { name: "Filters" });
-    await put(sheet.getByLabel(label, { exact: true }), value);
-    await sheet.getByRole("button", { name: apply }).click();
-    await expect(sheet).toHaveCount(0);
-  } else {
-    await put(page.getByTestId("filter-row").getByLabel(label, { exact: true }), value);
-  }
+/**
+ * Opens the Add control and picks a choice: a bottom sheet with rows on a phone, a small menu from md
+ * (minimal-ui.md M5, 10.2).
+ */
+export async function addTransaction(page: Page, choice: "Spending" | "Earnings" | "Contract") {
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  if (isPhone(page)) await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: choice }).click();
+  else await page.getByRole("menuitem", { name: choice }).click();
 }

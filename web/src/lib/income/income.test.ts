@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  DEFAULT_ENTRY_FILTERS,
-  entryFilterButtonLabel,
-  entryFiltersToQuery,
   sourceOptionLabel,
   validateEntry,
   validateSource,
@@ -12,22 +9,6 @@ import {
 } from "./income.ts";
 
 const opts = { today: "2026-11-27" };
-
-describe("entry filters", () => {
-  it("send only what is set, and not a reversed range", () => {
-    assert.deepEqual(entryFiltersToQuery(DEFAULT_ENTRY_FILTERS), { from: undefined, to: undefined, source_id: undefined });
-    assert.deepEqual(entryFiltersToQuery({ from: "2026-11-01", to: "2026-11-30", source_id: "s1" }), {
-      from: "2026-11-01",
-      to: "2026-11-30",
-      source_id: "s1",
-    });
-    assert.equal(entryFiltersToQuery({ from: "2026-12-01", to: "2026-11-30", source_id: "" }).from, undefined);
-  });
-  it("labels the filter button with a count", () => {
-    assert.equal(entryFilterButtonLabel(DEFAULT_ENTRY_FILTERS), "Filters");
-    assert.equal(entryFilterButtonLabel({ from: "2026-11-01", to: "", source_id: "s1" }), "Filters: 2 applied");
-  });
-});
 
 describe("validateEntry", () => {
   const v: EntryFormValues = { amount: "2850", received_on: "2026-11-27", source_id: "", description: " ", member_user_id: "" };

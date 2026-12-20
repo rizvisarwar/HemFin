@@ -4,10 +4,8 @@ import {
   appliesToQuery,
   categoryGroups,
   futureDateError,
-  groupByMonth,
   isUuid,
   monthTitle,
-  rangeError,
   todayIso,
   FUTURE_DATE_MESSAGE,
   type CategoryLike,
@@ -62,11 +60,6 @@ describe("dates", () => {
     assert.equal(futureDateError("2026-11-29", "2026-11-27"), FUTURE_DATE_MESSAGE);
     assert.equal(futureDateError("", "2026-11-27"), undefined);
   });
-  it("From must not be after To; either may be empty", () => {
-    assert.equal(rangeError("2026-11-02", "2026-11-01"), "The From date must be before the To date.");
-    assert.equal(rangeError("2026-11-01", "2026-11-01"), undefined);
-    assert.equal(rangeError("2026-11-01", ""), undefined);
-  });
   it("recognises a uuid", () => {
     assert.equal(isUuid("0b9f6a3e-3f43-4a7c-8f55-0d3a7b2c9e11"), true);
     assert.equal(isUuid("nope"), false);
@@ -82,25 +75,7 @@ describe("appliesToQuery", () => {
   });
 });
 
-describe("groupByMonth", () => {
-  it("groups a newest-first list by the month in the date string", () => {
-    const items = [
-      { id: 1, d: "2026-11-30" },
-      { id: 2, d: "2026-11-01" },
-      { id: 3, d: "2026-10-31" },
-    ];
-    const g = groupByMonth(items, (i) => i.d);
-    assert.deepEqual(
-      g.map((x) => [x.key, x.items.map((i) => i.id)]),
-      [
-        ["2026-11", [1, 2]],
-        ["2026-10", [3]],
-      ],
-    );
-  });
-  it("is empty for no items", () => {
-    assert.deepEqual(groupByMonth([], () => ""), []);
-  });
+describe("monthTitle", () => {
   it("titles a month in words, with no time zone shift", () => {
     assert.equal(monthTitle("2026-11"), "November 2026");
     assert.equal(monthTitle("2026-01"), "January 2026");

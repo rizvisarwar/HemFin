@@ -2,7 +2,8 @@
  * Display and form rules for income sources and entries (docs/design/finance.md section 6).
  */
 import { parseAmount } from "../finance/amount.ts";
-import { futureDateError, rangeError } from "../finance/common.ts";
+import type { components } from "@hemfin/api-client";
+import { futureDateError } from "../finance/common.ts";
 
 export type SourceType = "salary" | "business" | "other";
 export type SourceFrequency = "weekly" | "monthly" | "quarterly" | "semiannual" | "annual" | "irregular";
@@ -11,33 +12,11 @@ export const SOURCE_TYPE_LABEL: Record<SourceType, string> = { salary: "Salary",
 
 export const SOURCE_NAME_MAX = 80;
 
-// ---- Entries: filters --------------------------------------------------------------------------
-
-export interface EntryFilters {
-  from: string;
-  to: string;
-  /** A source id, or "" for all sources. */
-  source_id: string;
-}
-
-export const DEFAULT_ENTRY_FILTERS: EntryFilters = { from: "", to: "", source_id: "" };
-
-export const isDefaultEntryFilters = (f: EntryFilters) => f.from === "" && f.to === "" && f.source_id === "";
-
-/** The API query for a filter set. An invalid date range is not sent (the screen shows its message instead). */
-export function entryFiltersToQuery(f: EntryFilters) {
-  const range = rangeError(f.from, f.to);
-  return {
-    from: !range && f.from ? f.from : undefined,
-    to: !range && f.to ? f.to : undefined,
-    source_id: f.source_id || undefined,
-  };
-}
-
-export function entryFilterButtonLabel(f: EntryFilters): string {
-  const n = [f.from, f.to, f.source_id].filter((v) => v !== "").length;
-  return n === 0 ? "Filters" : `Filters: ${n} applied`;
-}
+/** What the earnings form needs of an entry it edits (the Transactions list carries these fields). */
+export type EntryDraft = Pick<
+  components["schemas"]["EntryOut"],
+  "id" | "amount" | "currency" | "received_on" | "source_id" | "description" | "member_user_id"
+>;
 
 // ---- Entries: form -----------------------------------------------------------------------------
 

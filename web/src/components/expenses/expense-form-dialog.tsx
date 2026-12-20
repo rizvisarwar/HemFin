@@ -2,9 +2,8 @@
 
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
-import { useFormat } from "@/components/format-provider";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
-import { categoryLabel, DeleteButton, memberLabel, PendingFormDialog, useToday, type ReferenceData } from "@/components/finance/finance-parts";
+import { DeleteButton, ImportedNote, memberLabel, PendingFormDialog, useToday, type ReferenceData } from "@/components/finance/finance-parts";
 import { useFormState } from "@/components/finance/use-form-state";
 import { AmountInput } from "@/components/ui/amount-input";
 import { AppliesToSelect } from "@/components/ui/applies-to-select";
@@ -25,6 +24,7 @@ import {
   readLastCategory,
   validateExpense,
   writeLastCategory,
+  type ExpenseDraft,
   type ExpenseFormField,
   type ExpenseFormValues,
 } from "@/lib/expenses/expenses";
@@ -39,7 +39,9 @@ export interface ExpenseFormDialogProps {
   onOpenChange: (open: boolean) => void;
   spaceId: string;
   /** The expense being edited, or null to add one. */
-  expense: ExpenseResponse | null;
+  expense: ExpenseDraft | null;
+  /** The record came from a bank file: a note says so (minimal-ui.md 12). */
+  imported?: boolean;
   /** The categories, members and contracts. The form waits for them. */
   reference: ReferenceData;
   /** The API accepted it. `again` is true for "Save and add another": the dialog stays open. */
@@ -50,7 +52,7 @@ export interface ExpenseFormDialogProps {
 }
 
 /**
- * Quick add and edit for an expense, in a dialog (a bottom sheet on phone), finance.md 5.2 and 5.3.
+ * Quick add and edit for spending (an expense in the API), in a dialog (a bottom sheet on phone), finance.md 5.2 and 5.3.
  * Mount it under a new `key` each time it opens, so the fields start from the expense (or the defaults).
  */
 export function ExpenseFormDialog(props: ExpenseFormDialogProps) {
@@ -60,7 +62,7 @@ export function ExpenseFormDialog(props: ExpenseFormDialogProps) {
       <PendingFormDialog
         open={props.open}
         onOpenChange={props.onOpenChange}
-        title={props.expense ? "Edit expense" : "Add an expense"}
+        title={props.expense ? "Edit spending" : "Add spending"}
         status={reference.status}
         onRetry={reference.retry}
       />
@@ -69,10 +71,9 @@ export function ExpenseFormDialog(props: ExpenseFormDialogProps) {
   return <LoadedExpenseForm {...props} />;
 }
 
-function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, onSaved, onDeleted, finalFocus }: ExpenseFormDialogProps) {
+function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, imported, reference, onSaved, onDeleted, finalFocus }: ExpenseFormDialogProps) {
   const space = useActiveSpace();
   const household = space.type === "household";
-  const { calendarDate, money } = useFormat();
   const groups = React.useMemo(() => categoryGroups(reference.categories, "id"), [reference.categories]);
 
   const f = useFormState<ExpenseFormValues>(
@@ -119,10 +120,6 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, on
   }
 
   const requestClose = () => f.requestClose(() => onOpenChange(false));
-  const confirmText = expense
-    ? `${expense.description?.trim() || categoryLabel(reference, expense.category)}, ${money(expense.amount, { currency: expense.currency })}, ${calendarDate(expense.spent_on)}. It cannot be undone.`
-    : "";
-
   return (
     <ResponsiveDialog
       open={open}
@@ -130,7 +127,7 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, on
       busy={busy}
       initialFocus={() => document.getElementById("amount")}
       finalFocus={finalFocus}
-      title={editing ? "Edit expense" : "Add an expense"}
+      title={editing ? "Edit spending" : "Add spending"}
       headerExtra={<SpaceBadge type={space.type} label={space.name} />}
       footer={
         <>
@@ -142,7 +139,7 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, on
             onClick={() => setWhich("save")}
             data-testid="save-expense"
           >
-            {busy && which === "save" ? "Saving…" : editing ? "Save changes" : "Save expense"}
+            {busy && which === "save" ? "Saving…" : editing ? "Save changes" : "Save spending"}
           </Button>
           {editing ? null : (
             <Button
@@ -159,11 +156,12 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, on
           <Button type="button" variant="ghost" onClick={requestClose} disabled={busy}>
             Cancel
           </Button>
-          {editing ? <DeleteButton label="Delete expense" disabled={busy} onClick={() => setAsk(true)} /> : null}
+          {editing ? <DeleteButton label="Delete transaction" disabled={busy} onClick={() => setAsk(true)} /> : null}
         </>
       }
     >
       <form id={FORM_ID} method="post" noValidate onSubmit={(e) => { e.preventDefault(); void save(false); }} aria-busy={busy || undefined} className="space-y-4" data-testid={FORM_ID}>
+        {imported ? <ImportedNote /> : null}
         <FormMessage kind="error">{formError}</FormMessage>
 
         <AmountInput
@@ -248,7 +246,7 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, on
               onValueChange={(v) => set("contract_id", v)}
               options={contractOptions}
               emptyLabel="No contract"
-              hint="If the contract is deleted, this expense stays and loses the link."
+              hint="If the contract is deleted, this spending stays and loses the link."
               error={errors.contract_id}
             />
           </div>
@@ -259,15 +257,15 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, on
         <ConfirmDialog
           open={ask}
           onOpenChange={setAsk}
-          title="Delete this expense?"
-          description={confirmText}
-          confirmLabel="Delete expense"
+          title="Delete this transaction?"
+          description="It is removed from your totals. You cannot undo this."
+          confirmLabel="Delete transaction"
           busyLabel="Deleting…"
-          dismissLabel="Keep expense"
+          dismissLabel="Keep transaction"
           destructive
           onConfirm={async () => {
             const res = await deleteExpense(spaceId, expense.id);
-            if (!res.ok) return res.problem.form ?? "We could not delete this expense. Try again.";
+            if (!res.ok) return res.problem.form ?? "We could not delete this transaction. Try again.";
             onDeleted();
             return undefined;
           }}
@@ -277,7 +275,7 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, on
       <DiscardDialog
         open={discard}
         onOpenChange={f.setDiscard}
-        description="Your changes to this expense are not saved."
+        description="Your changes to this transaction are not saved."
         onDiscard={() => {
           f.setDiscard(false);
           onOpenChange(false);
@@ -287,7 +285,7 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, reference, on
   );
 }
 
-function initialValues(e: ExpenseResponse | null, spaceId: string, reference: ReferenceData): ExpenseFormValues {
+function initialValues(e: ExpenseDraft | null, spaceId: string, reference: ReferenceData): ExpenseFormValues {
   if (!e) {
     const last = readLastCategory(spaceId);
     const known = reference.categories.some((c) => c.id === last && c.kind === "expense");
