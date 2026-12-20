@@ -10,7 +10,6 @@ Privacy and safety rules kept here:
 - Logs carry counts and latency only. Never file content, descriptions or amounts.
 """
 
-import asyncio
 import logging
 import time
 from collections import Counter, defaultdict
@@ -265,7 +264,7 @@ async def analyze(
     started = time.monotonic()
     sheet_warnings: list[str] = []
     if file_kind == "xlsx":
-        text, sheet_warnings = await asyncio.to_thread(xlsx.xlsx_to_csv, data)
+        text, sheet_warnings = await xlsx.xlsx_to_csv_async(data)
     else:
         text = parsing.decode_upload(data)
     lines = parsing.non_blank_lines(text)

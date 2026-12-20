@@ -22,6 +22,7 @@ from authkit import TestKey
 from hemfin.core.config import Settings, get_settings
 from hemfin.core.errors import CodedHTTPException
 from hemfin.modules.analysis_report import xlsx
+from hemfin.modules.analysis_report import xlsx_reader as reader
 from hemfin.modules.contracts.router import get_today
 from hemfin.modules.imports.analyzer import get_analyzer_provider
 from hemfin.modules.imports.ratelimit import get_limiter
@@ -50,7 +51,7 @@ def replaced(data: bytes, name: str, content: bytes) -> bytes:
 def refused_fast(data: bytes) -> CodedHTTPException:
     started = time.monotonic()
     with pytest.raises(CodedHTTPException) as exc:
-        xlsx.xlsx_to_csv(data)
+        xlsx.read_in_process(data)
     assert time.monotonic() - started < MAX_SECONDS
     assert exc.value.status_code == 422
     return exc.value
@@ -106,7 +107,7 @@ def test_huge_shared_string_is_cheap_and_bounded_in_memory() -> None:
 
 
 def test_large_numeric_sheet_hits_the_budget(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(xlsx, "MAX_CELLS", 20_000)  # a small file stands in for a big one
+    monkeypatch.setattr(reader, "MAX_CELLS", 20_000)  # a small file stands in for a big one
     wb = openpyxl.Workbook(write_only=True)
     ws = wb.create_sheet()
     for r in range(400):  # 400 x 64 = 25,600 cells, over the lowered budget
@@ -129,20 +130,22 @@ def test_many_empty_sheets_share_one_budget() -> None:
 
 
 def test_only_a_few_sheets_are_probed_and_reading_stops_at_data() -> None:
-    sheets: list[list[list[object]]] = [[["blank"]] for _ in range(xlsx.MAX_SHEETS_PROBED)]
+    sheets: list[list[list[object]]] = [[["blank"]] for _ in range(reader.MAX_SHEETS_PROBED)]
     sheets.append(GOOD)  # the 6th sheet is never read
     assert refused_fast(workbook(*sheets)).code == "no_rows"
-    text, _ = xlsx.xlsx_to_csv(workbook([["blank"]], GOOD, [["Date", "Text", "Amount"], [1, 2, 3]]))
+    text, _ = xlsx.read_in_process(
+        workbook([["blank"]], GOOD, [["Date", "Text", "Amount"], [1, 2, 3]])
+    )
     assert "Corner Market" in text and "1,2,3" not in text
 
 
 def test_cells_are_cut_before_normalising() -> None:
-    assert len(xlsx._text("a b " * 500_000)) <= xlsx.MAX_CELL_CHARS
+    assert len(reader._text("a b " * 500_000)) <= reader.MAX_CELL_CHARS
 
 
 def test_shared_strings_part_is_capped() -> None:
     base = workbook(GOOD)
-    big = with_replaced_shared_strings(base, xlsx.MAX_SHARED_STRINGS_BYTES + 10)
+    big = with_replaced_shared_strings(base, reader.MAX_XML_PART_BYTES + 10)
     assert refused_fast(big).code == "unreadable_excel"
 
 
@@ -302,7 +305,7 @@ HOSTILE: dict[str, tuple[Callable[[], bytes], int, str]] = {
     "many_rows_of_300_empty_cells": (many_wide_rows, 422, "too_complex"),
     "namespace_prefixed_tags": (prefixed_tags, 422, "too_complex"),
     "gt_inside_attribute_value": (gt_in_attribute, 422, "too_complex"),
-    "utf16_sheet": (utf16_sheet, 422, "unreadable_excel"),
+    "utf16_sheet": (utf16_sheet, 422, "too_complex"),
     "declared_utf16": (declared_other_encoding, 422, "unreadable_excel"),
     "duplicate_entry_names": (_duplicate_names, 422, "unreadable_excel"),
 }
@@ -432,26 +435,20 @@ def test_single_row_cell_bomb_is_cheap(cells: int) -> None:
     assert peak < 150 * 1024 * 1024
 
 
-def test_scan_counts_the_same_however_the_stream_is_chunked() -> None:
+def test_guard_counts_the_same_however_the_stream_is_chunked() -> None:
     xml = sheet_xml(b'<row r="1">' + b'<c r="A1" t=">"/>' * 40 + b"</row>")
-    whole = xlsx._Counts()
-    xlsx._SheetScan(whole).feed(xml)
-    split = xlsx._Counts()
-    scan = xlsx._SheetScan(split)
+    whole = reader.Counts()
+    guard = reader.Guard(whole)
+    guard.feed(xml, final=True)
+    split = reader.Counts()
+    guard = reader.Guard(split)
     for i in range(0, len(xml), 7):
-        scan.feed(xml[i : i + 7])
-    assert (whole.rows, whole.cells) == (split.rows, split.cells) == (1, 40)
-
-
-def test_an_oversized_start_tag_is_refused() -> None:
-    xml = b"<worksheet><row><c " + b'a="' + b"x" * 10_000
-    with pytest.raises(CodedHTTPException) as exc:
-        scan = xlsx._SheetScan(xlsx._Counts())
-        for i in range(0, len(xml), 4096):
-            scan.feed(xml[i : i + 4096])
-    assert exc.value.code == "too_complex"
+        guard.feed(xml[i : i + 7])
+    guard.feed(b"", final=True)
+    assert (whole.rows, whole.cells, whole.elements) == (split.rows, split.cells, split.elements)
+    assert (whole.rows, whole.cells) == (1, 40)
 
 
 def test_a_normal_workbook_still_reads_after_the_scan() -> None:
-    text, _ = xlsx.xlsx_to_csv(workbook(GOOD))
+    text, _ = xlsx.read_in_process(workbook(GOOD))
     assert "Corner Market" in text

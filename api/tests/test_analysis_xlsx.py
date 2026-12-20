@@ -11,6 +11,7 @@ import pytest
 
 from hemfin.core.errors import CodedHTTPException
 from hemfin.modules.analysis_report import xlsx
+from hemfin.modules.analysis_report import xlsx_reader as reader
 
 
 def workbook(*sheets: list[list[object]], hidden: tuple[int, ...] = ()) -> bytes:
@@ -50,7 +51,7 @@ def with_extra(data: bytes, name: str, content: bytes = b"x") -> bytes:
 
 def refused(data: bytes, code: str, status: int = 422) -> None:
     with pytest.raises(CodedHTTPException) as exc:
-        xlsx.xlsx_to_csv(data)
+        xlsx.read_in_process(data)
     assert (exc.value.status_code, exc.value.code) == (status, code)
 
 
@@ -108,7 +109,7 @@ def test_truncated_zip_is_unreadable_excel() -> None:
 
 
 def test_reads_dates_numbers_and_text_as_csv() -> None:
-    text, warnings = xlsx.xlsx_to_csv(workbook(GOOD))
+    text, warnings = xlsx.read_in_process(workbook(GOOD))
     assert warnings == []
     assert text.splitlines() == [
         "Date,Text,Amount",
@@ -119,21 +120,21 @@ def test_reads_dates_numbers_and_text_as_csv() -> None:
 
 def test_first_visible_sheet_with_data_and_a_warning_for_several() -> None:
     data = workbook([["only one row"]], GOOD, GOOD)
-    text, warnings = xlsx.xlsx_to_csv(data)
+    text, warnings = xlsx.read_in_process(data)
     assert text.startswith("Date,Text,Amount")
     assert warnings == ["sheet_chosen"]
 
 
 def test_hidden_sheets_are_skipped() -> None:
     other = [["Date", "Text", "Amount"], [date(2041, 1, 1), "Hidden Shop", -1]]
-    text, warnings = xlsx.xlsx_to_csv(workbook(other, GOOD, hidden=(0,)))
+    text, warnings = xlsx.read_in_process(workbook(other, GOOD, hidden=(0,)))
     assert "Hidden Shop" not in text
     assert warnings == []
 
 
 def test_blank_rows_keep_sheet_row_numbers() -> None:
     data = workbook([["Date", "Text", "Amount"], [], [date(2040, 1, 5), "Shop", -5]])
-    text, _ = xlsx.xlsx_to_csv(data)
+    text, _ = xlsx.read_in_process(data)
     assert text.splitlines()[2].startswith("2040-01-05")  # line 3 = sheet row 3
 
 
@@ -145,7 +146,7 @@ def test_formulas_are_never_evaluated() -> None:
             [date(2040, 1, 6), "Shop", '=HYPERLINK("http://example.test","x")'],
         ]
     )
-    text, _ = xlsx.xlsx_to_csv(data)
+    text, _ = xlsx.read_in_process(data)
     # With data_only and no cached value a formula cell is empty. Nothing is computed.
     assert "2" not in text.splitlines()[1].split(",")[2:]
     assert "HYPERLINK" not in text
@@ -166,10 +167,10 @@ def test_zip_bomb_is_refused_by_real_decompressed_size() -> None:
 
 
 def test_too_many_zip_entries() -> None:
-    files = {f"xl/x{i}.xml": b"x" for i in range(xlsx.MAX_ZIP_ENTRIES + 5)}
+    files = {f"xl/x{i}.xml": b"x" for i in range(reader.MAX_ZIP_ENTRIES + 5)}
     files["[Content_Types].xml"] = b"<Types/>"
     files["xl/workbook.xml"] = b"<workbook/>"
-    refused(zipped(files), "unreadable_excel")
+    refused(zipped(files), "too_complex")
 
 
 @pytest.mark.parametrize(
@@ -188,7 +189,11 @@ def test_external_links_macros_and_embedded_objects_are_refused(name: str) -> No
 def test_macro_enabled_content_type_is_refused() -> None:
     with zipfile.ZipFile(io.BytesIO(workbook(GOOD))) as zf:
         files = {n: zf.read(n) for n in zf.namelist()}
-    files["[Content_Types].xml"] += b"<!-- application/vnd.ms-excel.sheet.macroEnabled.main+xml -->"
+    files["[Content_Types].xml"] = files["[Content_Types].xml"].replace(
+        b"</Types>",
+        b'<Override PartName="/xl/workbook.xml" '
+        b'ContentType="application/vnd.ms-excel.sheet.macroEnabled.main+xml"/></Types>',
+    )
     refused(zipped(files), "unreadable_excel")
 
 
@@ -201,7 +206,7 @@ def test_huge_sheet_width_is_refused() -> None:
     ws = wb.active
     assert ws is not None
     ws.cell(row=1, column=1, value="Date")
-    ws.cell(row=2, column=xlsx.MAX_SHEET_COLUMNS + 20, value="far away")
+    ws.cell(row=2, column=reader.MAX_SHEET_COLUMNS + 20, value="far away")
     buf = io.BytesIO()
     wb.save(buf)
     refused(buf.getvalue(), "too_complex")
@@ -213,7 +218,7 @@ def test_sparse_sheet_claiming_many_rows_is_refused() -> None:
     assert ws is not None
     ws.cell(row=1, column=1, value="Date")
     ws.cell(row=2, column=1, value="x")
-    ws.cell(row=xlsx.MAX_SCANNED_ROWS + 500, column=1, value="far down")
+    ws.cell(row=reader.MAX_SCANNED_ROWS + 500, column=1, value="far down")
     buf = io.BytesIO()
     wb.save(buf)
     refused(buf.getvalue(), "too_many_rows")
