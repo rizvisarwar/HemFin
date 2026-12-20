@@ -41,3 +41,58 @@ PR: see the PR for branch `hem-035-minimal-shell` (number in the PM report).
 **Follow-ups**: drop the temporary transactions page (HEM-036); household redirects (HEM-037); fold the spec's profile disclosures (HEM-037).
 
 ## Review
+
+### 2026-12-20, Reviewer (Haiku 5.5): Round 1, CHANGES_REQUESTED
+
+Reviewed PR #58 (commit 8383ec1) against `docs/design/minimal-ui.md` sections 5 to 9, 10.2, 13 to 15 and 18, and the ticket acceptance criteria.
+
+**Verdict: CHANGES_REQUESTED** (blocking items 1 to 3). Items 2 and 3 can be cleared by a PM decision recorded in the ticket instead of a code change. Item 1 needs code.
+
+**Commands run** (clean clone of `hem-035-minimal-shell`, in `web/`):
+- `npm ci`: pass
+- `npm run lint`: pass (exit 0)
+- `npm test`: pass, 142 of 142
+- `npm run build`: pass (Next 16.4.6, all routes compile)
+- `npx playwright test` (phone, tablet and desktop projects, 843 tests): pass. 822 passed, 21 skipped (project-gated), 0 failed, exit 0, 6.4 min
+
+**Blocking**
+
+1. Tables are still shipped at md and up. Spec 9.5 says rows replace tables at every width, and section 18 says "No table markup on the minimal screens". The ticket's restyle item says "tables to card lists". `web/src/components/ui/data-table.tsx` is unchanged and still renders a `<table>` with `hidden md:table-cell`. It is used by `contracts/contracts-view.tsx`, `households/members-view.tsx`, `invitations/invitations-view.tsx`, `income/sources-view.tsx` and `finance/month-groups.tsx` (the Transactions list). The handoff does not list this as a deviation. Fix: use the section 9.5 row list at all widths, or have the PM move this to HEM-037 and say so in the ticket.
+
+2. The main column is 960 px from xl, not 672 px. See `web/src/components/layout/app-shell.tsx` (`xl:max-w-[960px]`). Spec 7.2 and 14 say one centred 672 px column for every page except the report and import review. The stated reason is that unsimplified screens overflow at 672. That is a reason to simplify those screens (HEM-037), not to widen every page now. Reviewer view: not acceptable as an engineer decision. Acceptable only if the PM records a dated exception in spec 7.2 and in the ticket. Otherwise restore 672 and let HEM-037 fix the overflow.
+
+3. Household tab redirects are not done (ticket AC 3: "household tabs point to their new homes"). The reason holds: `/household/[spaceId]` currently redirects to `/members`, so a redirect to it would loop. Deferring to HEM-037 is reasonable, but the PM must amend the AC. The PR body still ticks it with a caveat.
+
+**Deviations judged**
+
+- `/transactions` shows the Expenses or Income list with a Spending and Earnings switch (temporary). Acceptable. It does not loop: `/transactions` is not redirected, and `/expenses` and `/income` are 308 to it. The switch is a radio group. HEM-036 replaces the file, and should delete `components/transactions/type-switch.tsx` with it.
+- Settings follows spec 10.5, 10.6 and 8.6 rather than the ticket wording (profile and sign out). Acceptable. The PM should fix the ticket wording so it no longer contradicts the spec.
+
+**Nits**
+
+4. `web/src/proxy.ts:60` rewrites to `/not-found-hidden`, which has no route. The status 404 is correct (checked against the running build), but the page is Next's default "404: This page could not be found." inside the root layout, with no app styling. The comment's "the app's not-found page" is wrong. Fix: add `web/src/app/not-found.tsx` styled like the app and keep the rewrite, or correct the comment.
+5. `web/src/lib/features.ts:23-24` and `web/.env.example`: the flags use `NEXT_PUBLIC_`, but no browser code reads them. Only `proxy.ts`, `routes.ts` and server pages import `features`. CLAUDE.md allows only the API URL and the Supabase values to be public. The values are booleans, so this is not a secret leak. Fix: drop the prefix (`FEATURE_*`, read on the server), or write the reason in `.env.example`. If you drop it, the "read at build time" comment changes too.
+6. `web/next.config.ts` (redirects): Next keeps the incoming query. `/expenses?contract_id=X` lands on `/transactions?contract_id=X&type=spending&contract=X`. Harmless, because the list reads `contract`, but the stale `contract_id` stays in the URL. Optional: drop it. The Playwright test only checks that the wanted params exist.
+7. `web/src/components/ui/count-badge.tsx` has no importers. It was already unused on main, but it was the bell's badge, so delete it with the bell.
+8. `web/tests/smoke.spec.ts`: the removed test "every nav destination renders an empty state" asserted `[data-slot=empty-state]` on each destination at all widths. Nothing asserts an empty state now. Restore the check for Overview, Contracts and Household, or say why it was dropped.
+9. `web/src/components/layout/space-switcher.tsx:250`: `text-warm` on `hover:bg-accent`. Measured: `#9C4822` on `#ECE8DF` is 5.11:1 (light), and `#E39A6E` on `#2E2C29` is 6.04:1 (dark). Both pass AA, but the pair is not in spec 5.3. Add `warm` on `accent` to `TEXT_PAIRS` in `web/src/lib/design/contrast.test.ts`.
+10. `web/src/components/income/sources-view.tsx:123`: the spec 10.6 empty-state copy ("No earnings sources yet", "Add an earnings source") is not applied. Fine to leave for HEM-036 or HEM-037, but say so in the ticket.
+11. The spec 9.13 spinner (a 2 px `--warm` ring, static under reduced motion) does not exist in the app: there is no `animate-spin` anywhere. Nothing in this ticket depends on it. Note it for the component pass.
+
+**Checked and passing**
+
+- Tokens: every value in `globals.css` matches spec 5.2 in both themes. I recomputed these ratios from the hex values: `--warm` on background 5.68 (light), `--destructive` on background 7.16 (dark), `--muted-foreground` on accent 5.42 (dark), `--input` on background 3.33 (light) and 3.97 (dark), and `--warning` on warning-subtle 6.94 (dark). All match spec 5.3. `contrast.test.ts` covers every pair in spec 5.3.
+- No shadows: no `shadow` class anywhere in `web/src`.
+- Icon stroke: `.lucide { stroke-width: 1.75 }` in `globals.css` overrides the presentation attribute.
+- Shell: four destinations in `nav-items.ts`. Bottom bar is `md:hidden`. The rail is 64 px (`w-16`) and the sidebar 240 px (`sb-open:w-60` from xl). The top bar is `md:hidden`. No bell, no More slot. Sign out is only in the account menu.
+- Sidebar cookie: `parseSidebarPref` accepts only `open` or `closed`, and anything else is `auto`. The value only reaches a `data-` attribute as one of those enum values, so there is no injection, and it holds no identity. The write is a fixed string from `sidebarCookie`.
+- Flags: off unless the value is exactly `"true"`. The proxy checks sign-in before the hidden-route 404. Checked against the running build: `/notifications` signed out gives 307 to `/sign-in?next=%2Fnotifications`. Signed in, `/reports`, `/suggestions`, `/assistant`, `/notifications` and `/documents` return 404 (the Playwright test asserts this).
+- Redirects (308): `/expenses` gives `/transactions?type=spending`, `/expenses?new=1` keeps `new=1`, `/income` gives `/transactions?type=earnings`, and `/income/sources` gives `/settings/earnings-sources`. The `contract_id` mapping gives `contract=`, which the list reads. No loops.
+- Fonts: `next/font/google` for Inter and Source Serif 4, self-hosted. No `<script>` or external URL in `src`. The Playwright font test checks that no request leaves the site.
+- Secrets: nothing added in the diff. `.env.example` has empty values with comments.
+- Tests: the smoke rewrite covers chrome per breakpoint, tap targets, the cookie, the account menu, focus, the theme switch, 404s, redirects and the space switcher. The other spec changes are URL and label updates, plus a 480 px dialog width. The only lost check is the empty-state assertion (item 8).
+- Note for the PM: `npm audit` reports 1 critical and 4 moderate advisories in the existing lockfile. This PR does not change `package-lock.json`, so it is not a finding here.
+
+**Actions for the PM**
+
+- Decide item 1 (fix now or move to HEM-037 with the AC amended) and item 2 (exception recorded in spec 7.2 or restore 672), and amend AC 3 for the household redirects. Then the engineer fixes what remains and the reviewer re-checks.
