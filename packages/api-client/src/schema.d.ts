@@ -499,7 +499,7 @@ export interface paths {
         };
         /**
          * List expenses and income entries as one list, newest first
-         * @description Ordered by date, then creation time, then id, all descending. The cursor is opaque and stable while records are added. `category_id` and `contract_id` match expenses only, so they leave out income entries. An income entry has no category: its `category.name` is its source.
+         * @description Ordered by date, then creation time, then id, all descending. The cursor is opaque and stable while records are added. Filter the period with `month`, or with `from` and `to` (inclusive, at most 3 years apart), not both. `category_id` and `contract_id` match expenses only, so they leave out income entries. An income entry has no `category`: it carries `income_source` (id and name) instead.
          */
         get: operations["list_transactions_api_v1_spaces__space_id__transactions_get"];
         put?: never;
@@ -1419,13 +1419,23 @@ export interface components {
              */
             token: string;
         };
-        /**
-         * TransactionCategory
-         * @description An expense's category. An income entry has none: `id` is null and `name` is its source.
-         */
+        /** TransactionCategory */
         TransactionCategory: {
-            /** Id */
-            id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TransactionIncomeSource */
+        TransactionIncomeSource: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Name */
             name: string;
         };
@@ -1439,7 +1449,8 @@ export interface components {
          * @description One expense or income entry. `amount` and `currency` come from `MoneyBase`.
          *
          *     Carries every field the edit dialogs need, so the UI opens them without another request.
-         *     `merchant` and `contract_id` are expense only; `income_source_id` is income only.
+         *     Expense only: `category` (always set), `merchant`, `contract_id`. Income only:
+         *     `income_source` (null for an entry with no source). The fields of the other kind are null.
          */
         TransactionOut: {
             /**
@@ -1472,8 +1483,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Income Source Id */
-            income_source_id: string | null;
+            income_source: components["schemas"]["TransactionIncomeSource"] | null;
             kind: components["schemas"]["TransactionKind"];
             /** Member User Id */
             member_user_id: string | null;
@@ -3919,6 +3929,10 @@ export interface operations {
                 cursor?: string | null;
                 /** @description YYYY-MM. */
                 month?: string | null;
+                /** @description On or after (inclusive). */
+                from?: string | null;
+                /** @description On or before (inclusive). At most 3 years after `from`. */
+                to?: string | null;
                 kind?: components["schemas"]["TransactionKind"] | null;
                 category_id?: string | null;
                 contract_id?: string | null;

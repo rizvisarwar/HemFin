@@ -166,13 +166,15 @@ async def test_item_shape_and_decimal_exactness(aclient: httpx.AsyncClient, key:
     assert ex["kind"] == "expense" and ex["currency"] == "SEK" and ex["source"] == "manual"
     assert ex["merchant"] == "Shop" and ex["description"] == "x" and ex["date"] == "2040-06-10"
     assert ex["category"] == {"id": cat, "name": ex["category"]["name"]}
-    assert ex["income_source_id"] is None and ex["contract_id"] is None
+    assert ex["income_source"] is None and ex["contract_id"] is None
     i1 = items[inc["id"]]
     assert i1["kind"] == "income" and i1["date"] == "2040-06-12"
-    assert i1["category"] == {"id": None, "name": "Acme"} and i1["income_source_id"] == src["id"]
+    assert i1["category"] is None and i1["income_source"] == {"id": src["id"], "name": "Acme"}
     assert i1["merchant"] is None and i1["contract_id"] is None
-    # no source, so no category either
-    assert items[bare["id"]]["category"] is None and items[bare["id"]]["description"] == "Gift"
+    # no source: nothing in either field
+    bare_item = items[bare["id"]]
+    assert bare_item["category"] is None and bare_item["income_source"] is None
+    assert bare_item["description"] == "Gift"
 
 
 async def test_cursor_walks_equal_dates_without_gaps_or_repeats(
@@ -326,9 +328,33 @@ async def test_bad_input_is_422(aclient: httpx.AsyncClient, key: TestKey) -> Non
     space = await _household(aclient, h)
     url = f"{API}/{space}/transactions"
     naive = _cursor(date(2040, 1, 1), created="2040-01-01T00:00:00")
+    uid = str(uuid4())
+
+    def raw(value: object) -> str:
+        return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
     for params in (
         {"cursor": "not-a-cursor"},
         {"cursor": naive},
+        # a forged year 1 or 9999 with an offset overflows the UTC conversion
+        {"cursor": raw(["0001-01-01", "0001-01-01T00:00:00+01:00", uid])},
+        {"cursor": raw(["9999-12-31", "9999-12-31T23:59:59-23:59", uid])},
+        {"cursor": ""},
+        {"cursor": "A" * 60_000},
+        {"cursor": raw([1, 2, 3])},
+        {"cursor": raw(["2040-01-01", "2040-01-01T00:00:00+00:00"])},
+        {"cursor": raw(["2040-01-01", "2040-01-01T00:00:00+00:00", uid, "x"])},
+        {"cursor": raw({"a": 1})},
+        {"cursor": raw(None)},
+        {"cursor": raw(["2040-13-01", "2040-01-01T00:00:00+00:00", uid])},
+        {"cursor": raw(["2040-01-01", "2040-01-01T00:00:00+00:00", "not-a-uuid"])},
+        # the period: month with from or to, a reversed range, a range over three years, bad dates
+        {"month": "2040-06", "from": "2040-06-01"},
+        {"month": "2040-06", "to": "2040-06-30"},
+        {"from": "2040-06-02", "to": "2040-06-01"},
+        {"from": "2036-01-01", "to": "2040-01-02"},
+        {"from": "June"},
+        {"to": "2040-02-30"},
         {"limit": 0},
         {"limit": 101},
         {"month": "2040-13"},
@@ -340,6 +366,58 @@ async def test_bad_input_is_422(aclient: httpx.AsyncClient, key: TestKey) -> Non
         r = await aclient.get(url, params=params, headers=h)
         assert r.status_code == 422, params
         assert r.headers["content-type"].startswith("application/problem+json"), params
+
+
+async def test_from_and_to_bounds_are_inclusive_and_each_works_alone(
+    aclient: httpx.AsyncClient, key: TestKey
+) -> None:
+    sub, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    cat = await _cat(aclient, h, space, "food")
+    rows = {
+        d: _expense(space, sub, cat, date.fromisoformat(d))
+        for d in ("2040-05-31", "2040-06-01", "2040-06-15", "2040-06-30", "2040-07-01")
+    }
+    inc = _income(space, sub, date(2040, 6, 30))
+    await _insert([*rows.values(), inc])
+
+    async def days(**p: Any) -> set[str]:
+        got = (await _get(aclient, h, space, limit=100, **p))["items"]
+        return {i["date"] for i in got}
+
+    assert await days(**{"from": "2040-06-01", "to": "2040-06-30"}) == {
+        "2040-06-01",
+        "2040-06-15",
+        "2040-06-30",
+    }
+    assert await days(**{"from": "2040-06-30", "to": "2040-06-30"}) == {"2040-06-30"}
+    assert await days(**{"from": "2040-06-30"}) == {"2040-06-30", "2040-07-01"}
+    assert await days(to="2040-06-01") == {"2040-05-31", "2040-06-01"}
+    # the widest range is allowed, kind and source still combine, and the cursor walks it
+    assert len(await days(**{"from": "2037-06-30", "to": "2040-06-30"})) == 4
+    only = await _get(
+        aclient, h, space, kind="income", **{"from": "2040-06-01", "to": "2040-06-30"}
+    )
+    assert [i["id"] for i in only["items"]] == [str(inc.id)]
+    walked = await _walk(aclient, h, space, 2, **{"from": "2040-06-01", "to": "2040-06-30"})
+    assert len(walked) == 4 and len({i["id"] for i in walked}) == 4
+
+
+async def test_from_and_to_never_reach_another_space(
+    aclient: httpx.AsyncClient, key: TestKey
+) -> None:
+    sub_a, ha = await _user(aclient, key)
+    sub_b, hb = await _user(aclient, key)
+    space_a = await _household(aclient, ha)
+    space_b = await _household(aclient, hb)
+    cat = await _cat(aclient, ha, space_a, "food")
+    mine = _expense(space_a, sub_a, cat, date(2040, 6, 10))
+    await _insert([mine, _expense(space_b, sub_b, cat, date(2040, 6, 10))])
+    period = {"from": "2040-06-01", "to": "2040-06-30"}
+    got = await _get(aclient, ha, space_a, **period)
+    assert [i["id"] for i in got["items"]] == [str(mine.id)]
+    r = await aclient.get(f"{API}/{space_a}/transactions", params=period, headers=hb)
+    assert r.status_code == 404
 
 
 async def test_isolation(aclient: httpx.AsyncClient, key: TestKey) -> None:

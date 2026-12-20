@@ -10,7 +10,7 @@ category and income source names come from joins, so there is no N+1.
 import base64
 import heapq
 import json
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from itertools import islice
 from typing import Any
 from uuid import UUID
@@ -19,12 +19,15 @@ from fastapi import HTTPException
 from sqlalchemy import Select, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hemfin.core.dates import check_range
+from hemfin.core.errors import CodedHTTPException
 from hemfin.modules.categories.models import Category
 from hemfin.modules.dashboard.service import month_bounds
 from hemfin.modules.expenses.models import Expense
 from hemfin.modules.income.models import IncomeEntry, IncomeSource
 from hemfin.modules.transactions.schemas import (
     TransactionCategory,
+    TransactionIncomeSource,
     TransactionKind,
     TransactionOut,
     TransactionSource,
@@ -46,7 +49,8 @@ def decode_cursor(cursor: str) -> Key:
         created_at = datetime.fromisoformat(created)
         if created_at.tzinfo is None:
             raise ValueError("naive")
-        return date.fromisoformat(day), created_at, UUID(rid)
+        # Convert here: a forged year 1 or 9999 with an offset overflows, and that must be a 422.
+        return date.fromisoformat(day), created_at.astimezone(UTC), UUID(rid)
     except Exception:
         raise HTTPException(422, detail="Invalid cursor.") from None
 
@@ -106,7 +110,7 @@ def _expense_out(r: Any) -> TransactionOut:
         category=TransactionCategory(id=r.category_id, name=r.category_name),
         source=TransactionSource(r.source),
         contract_id=r.contract_id,
-        income_source_id=None,
+        income_source=None,
         member_user_id=r.member_user_id,
         created_at=r.created_at,
     )
@@ -121,15 +125,34 @@ def _income_out(r: Any) -> TransactionOut:
         currency=r.currency,
         description=r.description,
         merchant=None,
-        category=(
-            TransactionCategory(id=None, name=r.source_name) if r.source_name is not None else None
-        ),
+        category=None,
         source=TransactionSource(r.source),
         contract_id=None,
-        income_source_id=r.source_id,
+        income_source=(
+            TransactionIncomeSource(id=r.source_id, name=r.source_name)
+            if r.source_name is not None
+            else None
+        ),
         member_user_id=r.member_user_id,
         created_at=r.created_at,
     )
+
+
+MAX_RANGE_DAYS = 3 * 366
+
+
+def _period(
+    month: str | None, from_: date | None, to: date | None
+) -> tuple[date | None, date | None]:
+    """The inclusive date bounds: one month, or from and/or to. Both ways at once is a 422."""
+    if month is not None:
+        if from_ is not None or to is not None:
+            raise CodedHTTPException(422, "invalid_period", "Use month, or from and to, not both.")
+        return month_bounds(month)
+    check_range(from_, to)
+    if from_ is not None and to is not None and to - from_ > timedelta(days=MAX_RANGE_DAYS):
+        raise CodedHTTPException(422, "range_too_long", "The range can span at most 3 years.")
+    return from_, to
 
 
 def _key(t: TransactionOut) -> Key:
@@ -143,13 +166,15 @@ async def list_transactions_page(
     limit: int,
     cursor: str | None,
     month: str | None = None,
+    from_: date | None = None,
+    to: date | None = None,
     kind: TransactionKind | None = None,
     category_id: UUID | None = None,
     contract_id: UUID | None = None,
     source: TransactionSource | None = None,
 ) -> tuple[list[TransactionOut], str | None]:
-    after = decode_cursor(cursor) if cursor else None
-    bounds = month_bounds(month) if month else None
+    after = decode_cursor(cursor) if cursor is not None else None
+    lo, hi = _period(month, from_, to)
 
     # Income entries have no category and no contract, so those filters leave only expenses.
     want_expenses = kind in (None, TransactionKind.expense)
@@ -160,8 +185,10 @@ async def list_transactions_page(
     async def fetch(
         stmt: Select[*tuple[Any, ...]], day: Any, created_at: Any, row_id: Any, src: Any
     ) -> list[Any]:
-        if bounds is not None:
-            stmt = stmt.where(day >= bounds[0], day <= bounds[1])
+        if lo is not None:
+            stmt = stmt.where(day >= lo)
+        if hi is not None:
+            stmt = stmt.where(day <= hi)
         if source is not None:
             stmt = stmt.where(src == source.value)
         if after is not None:

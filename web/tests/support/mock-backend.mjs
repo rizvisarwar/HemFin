@@ -1205,7 +1205,7 @@ addRoute(
 
 // ---- Transactions (HEM-036 API): expenses and income entries as one list -------------------------
 // Newest first by (date, created_at, id), a keyset cursor like the API's (stable under inserts),
-// and the same filters: month, kind, category_id, contract_id, source. Page size 25 by default.
+// and the same filters: month, from and to, kind, category_id, contract_id, source. Page size 25 by default.
 const TRANSACTIONS = /^\/api\/v1\/spaces\/([^/]+)\/transactions$/;
 const asTransaction = (space) => {
   const sources = financeOf(space.id, "sources");
@@ -1221,7 +1221,7 @@ const asTransaction = (space) => {
       category: { id: e.category_id, name: SYSTEM_CATEGORIES.find((c) => c.id === e.category_id)?.name ?? "Other" },
       source: e.source ?? "manual",
       contract_id: e.contract_id ?? null,
-      income_source_id: null,
+      income_source: null,
       member_user_id: e.member_user_id ?? null,
       created_at: e.created_at,
     })),
@@ -1235,10 +1235,10 @@ const asTransaction = (space) => {
         currency: e.currency,
         description: e.description ?? null,
         merchant: null,
-        category: source ? { id: null, name: source.name } : null,
+        category: null,
+        income_source: source ? { id: source.id, name: source.name } : null,
         source: e.source ?? "manual",
         contract_id: null,
-        income_source_id: e.source_id ?? null,
         member_user_id: e.member_user_id ?? null,
         created_at: e.created_at,
       };
@@ -1257,6 +1257,9 @@ addRoute(
     if (q("kind") && !["expense", "income"].includes(q("kind"))) return problem(422, "kind must be expense or income.");
     if (q("source") && !["manual", "import"].includes(q("source"))) return problem(422, "source must be manual or import.");
     if (q("month") && !/^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(q("month"))) return problem(422, "month must be YYYY-MM.");
+    if (q("month") && (q("from") || q("to"))) return problem(422, "Use month, or from and to, not both.");
+    for (const name of ["from", "to"]) if (q(name) && !DATE_OK.test(q(name))) return problem(422, `${name} must be a date.`);
+    if (q("from") && q("to") && q("from") > q("to")) return problem(422, "from must be on or before to.");
     let after = null;
     if (q("cursor")) {
       try {
@@ -1268,6 +1271,7 @@ addRoute(
     const rows = asTransaction(space)
       .filter((t) => !q("kind") || t.kind === q("kind"))
       .filter((t) => !q("month") || t.date.startsWith(q("month")))
+      .filter((t) => (!q("from") || t.date >= q("from")) && (!q("to") || t.date <= q("to")))
       .filter((t) => !q("source") || t.source === q("source"))
       .filter((t) => !q("category_id") || t.category?.id === q("category_id"))
       .filter((t) => !q("contract_id") || t.contract_id === q("contract_id"))

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, ChevronDown, X } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, CircleAlert, X } from "lucide-react";
 import { AppPageHeader } from "@/components/layout/app-page-header";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
 import { contractLabel, ListSkeleton, useReferenceData, useToday } from "@/components/finance/finance-parts";
@@ -28,11 +28,13 @@ import {
   isEarning,
   isFiltered,
   PAGE_SIZE,
-  periodOptionsFor,
+  PERIOD_OPTIONS,
   toEntryDraft,
   toExpenseDraft,
   TYPE_OPTIONS,
   type TransactionResponse,
+  type Period,
+  type TransactionFilters,
   type TypeFilter,
 } from "@/lib/transactions/transactions";
 import { cn } from "@/lib/utils";
@@ -42,6 +44,8 @@ import { TransactionList } from "./transaction-list";
 export interface TransactionsViewProps {
   /** From `?type=` (the redirects from /expenses and /income set it). */
   initialType: TypeFilter;
+  /** From `?period=`: this month when the address has none. */
+  initialPeriod: Period;
   /** From `?contract=`: the contract page's "Expenses for this contract" link. */
   initialContractId: string;
   /** From `?new=1`: open the add dialog for the type at once. */
@@ -64,6 +68,7 @@ function SpaceTransactions({
   spaceId,
   household,
   initialType,
+  initialPeriod,
   initialContractId,
   openNew,
 }: TransactionsViewProps & { spaceId: string; household: boolean }) {
@@ -72,7 +77,7 @@ function SpaceTransactions({
   const hydrated = useHydrated();
   const today = useToday();
   const ref = useReferenceData(spaceId, household, { contracts: true, sources: true });
-  const initial = React.useMemo(() => defaultFilters(today, initialType, initialContractId), [today, initialType, initialContractId]);
+  const initial = React.useMemo(() => defaultFilters(initialType, initialContractId, initialPeriod), [initialType, initialContractId, initialPeriod]);
   const { filters, list, applyFilters, refresh, loadMore, moreBusy, moreError } = usePagedList(spaceId, initial, listTransactions);
   const [spending, setSpending] = React.useState<Slot>({ open: openNew && initialType === "spending", key: 0, record: null });
   const [earnings, setEarnings] = React.useState<Slot>({ open: openNew && initialType === "earnings", key: 0, record: null });
@@ -107,11 +112,10 @@ function SpaceTransactions({
   const nothingYet = empty && anyRecords === false;
 
   const groups = React.useMemo(() => categoryGroups(ref.categories, "id"), [ref.categories]);
-  const periods = periodOptionsFor(today, filters.month);
 
   function setType(type: TypeFilter) {
     applyFilters({ ...filters, type });
-    syncUrl({ type, contract: filters.contract_id });
+    syncUrl({ ...filters, type });
   }
 
   function openForm(record: TransactionResponse | null, kind: "spending" | "earnings", fromMenu = false) {
@@ -130,7 +134,7 @@ function SpaceTransactions({
     const close = (s: Slot): Slot => ({ ...s, open: false });
     if (kind === "spending") setSpending(close);
     else setEarnings(close);
-    if (new URLSearchParams(window.location.search).has("new")) syncUrl({ type: filters.type, contract: filters.contract_id });
+    if (new URLSearchParams(window.location.search).has("new")) syncUrl(filters);
   }
 
   const addMenu = nothingYet ? undefined : <AddMenu disabled={!hydrated} onChoose={choose} />;
@@ -159,25 +163,23 @@ function SpaceTransactions({
 
       {nothingYet ? null : (
         <div className="mb-4 space-y-3">
-          <div className="md:flex md:items-center md:justify-between md:gap-4">
-            <Segmented
-              label="Transaction type"
-              options={TYPE_OPTIONS}
-              value={filters.type}
-              onValueChange={setType}
-              className="md:max-w-sm"
-            />
-            <div className="mt-3 flex items-center gap-3 md:mt-0">
+          <div>
+            <Segmented label="Transaction type" options={TYPE_OPTIONS} value={filters.type} onValueChange={setType} />
+            <div className="mt-3 flex items-center justify-between gap-3">
               <NativeSelect
                 aria-label="Period"
-                name="month"
-                value={filters.month}
-                onChange={(e) => applyFilters({ ...filters, month: e.target.value })}
-                className="min-w-0 md:w-56"
+                name="period"
+                value={filters.period}
+                onChange={(e) => {
+                  const next = { ...filters, period: e.target.value as Period };
+                  applyFilters(next);
+                  syncUrl(next);
+                }}
+                className="min-w-0"
                 data-testid="period"
               >
-                {periods.map((o) => (
-                  <option key={o.value || "all"} value={o.value}>
+                {PERIOD_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
@@ -227,7 +229,7 @@ function SpaceTransactions({
                   testId="contract-chip"
                   onRemove={() => {
                     applyFilters({ ...filters, contract_id: "" });
-                    syncUrl({ type: filters.type, contract: "" });
+                    syncUrl({ ...filters, contract_id: "" });
                   }}
                 />
               ) : null}
@@ -237,11 +239,17 @@ function SpaceTransactions({
       )}
 
       {list.status === "error" ? (
-        <div data-testid="transactions-error">
-          <FormMessage kind="error">We could not load your transactions just now.</FormMessage>
-          <Button type="button" variant="outline" className="mt-3" onClick={refresh}>
-            Retry
-          </Button>
+        <div role="alert" className="rounded-2xl border border-destructive bg-destructive-subtle p-5 md:p-6" data-testid="transactions-error">
+          <div className="flex items-start gap-3">
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
+            <div className="min-w-0">
+              <h2 className="text-body-strong text-destructive">Transactions did not load</h2>
+              <p className="mt-1 text-body">We could not load your transactions just now. Check your connection and try again.</p>
+              <Button type="button" variant="outline" className="mt-4" onClick={refresh}>
+                Retry
+              </Button>
+            </div>
+          </div>
         </div>
       ) : list.status === "loading" || (empty && anyRecords === null) ? (
         <ListSkeleton label="Loading transactions" testId="transactions-loading" cardClass="h-14" />
@@ -273,7 +281,7 @@ function SpaceTransactions({
               className="mt-2 -ml-4"
               onClick={() => {
                 applyFilters(clearedFilters());
-                syncUrl({ type: "all", contract: "" });
+                syncUrl(clearedFilters());
               }}
             >
               Clear filters
@@ -299,70 +307,70 @@ function SpaceTransactions({
       )}
 
       <ExpenseFormDialog
-          key={`spending-${spending.key}`}
-          open={spending.open}
-          onOpenChange={(open) => (open ? setSpending((s) => ({ ...s, open: true })) : closeForm("spending"))}
-          spaceId={spaceId}
-          expense={spending.record ? toExpenseDraft(spending.record) : null}
-          imported={spending.record?.source === "import"}
-          reference={ref}
-          finalFocus={finalFocus}
-          onSaved={(_saved, again) => {
-            const edited = spending.record !== null;
-            // The opener may be gone after the reload, so focus goes to the list heading.
-            if (!again) {
-              focusAfterClose.current = true;
-              closeForm("spending");
-            }
-            toast(edited ? "Spending saved." : again ? "Spending added. Add another." : "Spending added.");
-            refresh();
-          }}
-          onDeleted={() => {
+        key={`spending-${spending.key}`}
+        open={spending.open}
+        onOpenChange={(open) => (open ? setSpending((s) => ({ ...s, open: true })) : closeForm("spending"))}
+        spaceId={spaceId}
+        expense={spending.record ? toExpenseDraft(spending.record) : null}
+        imported={spending.record?.source === "import"}
+        reference={ref}
+        finalFocus={finalFocus}
+        onSaved={(_saved, again) => {
+          const edited = spending.record !== null;
+          // The opener may be gone after the reload, so focus goes to the list heading.
+          if (!again) {
             focusAfterClose.current = true;
             closeForm("spending");
-            toast("Transaction deleted.");
-            refresh();
-          }}
-        />
+          }
+          toast(edited ? "Spending saved." : again ? "Spending added. Add another." : "Spending added.");
+          refresh();
+        }}
+        onDeleted={() => {
+          focusAfterClose.current = true;
+          closeForm("spending");
+          toast("Transaction deleted.");
+          refresh();
+        }}
+      />
       <EntryFormDialog
-          key={`earnings-${earnings.key}`}
-          open={earnings.open}
-          onOpenChange={(open) => (open ? setEarnings((s) => ({ ...s, open: true })) : closeForm("earnings"))}
-          spaceId={spaceId}
-          entry={earnings.record ? toEntryDraft(earnings.record) : null}
-          imported={earnings.record?.source === "import"}
-          reference={ref}
-          finalFocus={finalFocus}
-          onSaved={() => {
-            const edited = earnings.record !== null;
-            focusAfterClose.current = true;
-            closeForm("earnings");
-            toast(edited ? "Earnings saved." : "Earnings added.");
-            refresh();
-          }}
-          onDeleted={() => {
-            focusAfterClose.current = true;
-            closeForm("earnings");
-            toast("Transaction deleted.");
-            refresh();
-          }}
-        />
+        key={`earnings-${earnings.key}`}
+        open={earnings.open}
+        onOpenChange={(open) => (open ? setEarnings((s) => ({ ...s, open: true })) : closeForm("earnings"))}
+        spaceId={spaceId}
+        entry={earnings.record ? toEntryDraft(earnings.record) : null}
+        imported={earnings.record?.source === "import"}
+        reference={ref}
+        finalFocus={finalFocus}
+        onSaved={() => {
+          const edited = earnings.record !== null;
+          focusAfterClose.current = true;
+          closeForm("earnings");
+          toast(edited ? "Earnings saved." : "Earnings added.");
+          refresh();
+        }}
+        onDeleted={() => {
+          focusAfterClose.current = true;
+          closeForm("earnings");
+          toast("Transaction deleted.");
+          refresh();
+        }}
+      />
     </>
   );
 }
 
 /**
- * Keeps the address in step with the switch (`?type=spending`), so a reload or a shared link shows the
+ * Keeps the address in step with the switch and the period (`?type=spending&period=year`), so a reload or a shared link shows the
  * same list. `history.replaceState` does not ask the server for the page again.
  */
-function syncUrl({ type, contract }: { type: TypeFilter; contract: string }) {
+function syncUrl({ type, period, contract_id }: Pick<TransactionFilters, "type" | "period" | "contract_id">) {
   const params = new URLSearchParams();
   if (type !== "all") params.set("type", type);
-  if (contract) params.set("contract", contract);
+  if (period !== "month") params.set("period", period);
+  if (contract_id) params.set("contract", contract_id);
   const query = params.toString();
   window.history.replaceState(window.history.state, "", query ? `/transactions?${query}` : "/transactions");
 }
-
 /** An active filter: its label plus a remove button with its own 44 px hit area (minimal-ui.md 10.2). */
 function Chip({ label, onRemove, testId }: { label: string; onRemove: () => void; testId?: string }) {
   return (

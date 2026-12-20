@@ -35,7 +35,7 @@ def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
         at = datetime.fromisoformat(ts)
         if at.tzinfo is None:
             raise ValueError("naive")
-        return at, UUID(rid)
+        return at.astimezone(UTC), UUID(rid)
     except Exception:
         raise HTTPException(422, detail="Invalid cursor.") from None
 

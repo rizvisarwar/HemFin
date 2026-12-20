@@ -18,9 +18,12 @@ class TransactionSource(enum.StrEnum):
 
 
 class TransactionCategory(BaseModel):
-    """An expense's category. An income entry has none: `id` is null and `name` is its source."""
+    id: UUID
+    name: str
 
-    id: UUID | None
+
+class TransactionIncomeSource(BaseModel):
+    id: UUID
     name: str
 
 
@@ -28,7 +31,8 @@ class TransactionOut(MoneyBase):
     """One expense or income entry. `amount` and `currency` come from `MoneyBase`.
 
     Carries every field the edit dialogs need, so the UI opens them without another request.
-    `merchant` and `contract_id` are expense only; `income_source_id` is income only.
+    Expense only: `category` (always set), `merchant`, `contract_id`. Income only:
+    `income_source` (null for an entry with no source). The fields of the other kind are null.
     """
 
     id: UUID
@@ -39,6 +43,6 @@ class TransactionOut(MoneyBase):
     category: TransactionCategory | None
     source: TransactionSource
     contract_id: UUID | None
-    income_source_id: UUID | None
+    income_source: TransactionIncomeSource | None
     member_user_id: UUID | None
     created_at: datetime

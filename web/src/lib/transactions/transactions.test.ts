@@ -9,8 +9,9 @@ import {
   groupByDate,
   isFiltered,
   parseType,
-  periodOptions,
-  periodOptionsFor,
+  parsePeriod,
+  PERIOD_OPTIONS,
+  periodQuery,
   toEntryDraft,
   toExpenseDraft,
   transactionMeta,
@@ -29,7 +30,7 @@ const base: TransactionResponse = {
   category: { id: "c-food", name: "Food" },
   source: "manual",
   contract_id: null,
-  income_source_id: null,
+  income_source: null,
   member_user_id: null,
   created_at: "2026-11-12T10:00:00Z",
 };
@@ -40,30 +41,32 @@ const earning: TransactionResponse = {
   amount: "28500.00",
   merchant: null,
   description: "Salary, Northwind Ltd",
-  category: { id: null, name: "Northwind" },
-  income_source_id: "s1",
+  category: null,
+  income_source: { id: "s1", name: "Northwind" },
 };
 
 describe("filters", () => {
-  it("start on all types in the current month, with nothing else", () => {
-    assert.deepEqual(defaultFilters("2026-11-27"), { type: "all", month: "2026-11", category_id: "", imported: false, contract_id: "" });
-    assert.equal(defaultFilters("2026-11-27", "spending", "k1").contract_id, "k1");
+  const today = "2026-11-27";
+  it("start on all types in this month, with nothing else", () => {
+    assert.deepEqual(defaultFilters(), { type: "all", period: "month", category_id: "", imported: false, contract_id: "" });
+    assert.equal(defaultFilters("spending", "k1").contract_id, "k1");
+    assert.equal(defaultFilters("all", "", "year").period, "year");
   });
   it("send only what is set, with the API's words (spending is `expense`, earnings is `income`)", () => {
-    assert.deepEqual(filtersToQuery(defaultFilters("2026-11-27")), {
+    assert.deepEqual(filtersToQuery(defaultFilters(), today), {
       kind: undefined,
       month: "2026-11",
       category_id: undefined,
       contract_id: undefined,
       source: undefined,
     });
-    const f = { ...defaultFilters("2026-11-27", "earnings"), category_id: "c1", imported: true, contract_id: "k1" };
-    assert.deepEqual(filtersToQuery(f), { kind: "income", month: "2026-11", category_id: "c1", contract_id: "k1", source: "import" });
-    assert.equal(filtersToQuery({ ...f, type: "spending", month: "" }).kind, "expense");
-    assert.equal(filtersToQuery({ ...f, month: "" }).month, undefined);
+    const f = { ...defaultFilters("earnings"), category_id: "c1", imported: true, contract_id: "k1" };
+    assert.deepEqual(filtersToQuery(f, today), { kind: "income", month: "2026-11", category_id: "c1", contract_id: "k1", source: "import" });
+    assert.equal(filtersToQuery({ ...f, type: "spending", period: "all" }, today).kind, "expense");
+    assert.deepEqual(filtersToQuery({ ...f, period: "all" }, today).month, undefined);
   });
   it("counts what sits behind the Filter disclosure, not the type or the period", () => {
-    const d = defaultFilters("2026-11-27", "spending");
+    const d = defaultFilters("spending");
     assert.equal(activeFilterCount(d), 0);
     assert.equal(filterButtonLabel(d), "Filter");
     assert.equal(activeFilterCount({ ...d, category_id: "c1", imported: true }), 2);
@@ -71,47 +74,40 @@ describe("filters", () => {
   });
   it("tells a narrowed list from the whole one", () => {
     assert.equal(isFiltered(clearedFilters()), false);
-    assert.equal(isFiltered(defaultFilters("2026-11-27")), true);
+    assert.equal(isFiltered(defaultFilters()), true);
     assert.equal(isFiltered({ ...clearedFilters(), type: "earnings" }), true);
     assert.equal(isFiltered({ ...clearedFilters(), imported: true }), true);
   });
-  it("reads the type from the URL, falling back to all", () => {
-    assert.deepEqual(["spending", "earnings", "all", "income", "", undefined, null].map(parseType), [
-      "spending",
-      "earnings",
-      "all",
-      "all",
-      "all",
-      "all",
-      "all",
-    ]);
+  it("reads the type and the period from the URL, falling back to all and this month", () => {
+    assert.deepEqual(["spending", "earnings", "all", "income", "", undefined, null].map(parseType), ["spending", "earnings", "all", "all", "all", "all", "all"]);
+    assert.deepEqual(["3months", "year", "all", "month", "week", "", undefined, null].map(parsePeriod), ["3months", "year", "all", "month", "month", "month", "month", "month"]);
   });
 });
 
-describe("period options", () => {
-  it("lists this month, eleven earlier months across a year end, then all time", () => {
-    const options = periodOptions("2026-02-10");
-    assert.equal(options.length, 13);
-    assert.deepEqual(options[0], { value: "2026-02", label: "This month" });
-    assert.deepEqual(options[1], { value: "2026-01", label: "January 2026" });
-    assert.deepEqual(options[2], { value: "2025-12", label: "December 2025" });
-    assert.deepEqual(options[11], { value: "2025-03", label: "March 2025" });
-    assert.deepEqual(options[12], { value: "", label: "All time" });
+describe("period", () => {
+  it("this month is one month; all time sends nothing", () => {
+    assert.deepEqual(periodQuery("month", "2026-02-10"), { month: "2026-02" });
+    assert.deepEqual(periodQuery("all", "2026-02-10"), {});
   });
-  it("adds a month outside the twelve so the select can show it", () => {
-    assert.equal(periodOptionsFor("2026-11-27", "2024-05")[0].value, "2024-05");
-    assert.equal(periodOptionsFor("2026-11-27", "2026-10").length, 13);
-    assert.equal(periodOptionsFor("2026-11-27", "").length, 13);
+  it("this year starts on 1 January", () => {
+    assert.deepEqual(periodQuery("year", "2026-12-31"), { from: "2026-01-01" });
+  });
+  it("the last 3 months start two months back, across a year end", () => {
+    assert.deepEqual(periodQuery("3months", "2026-11-27"), { from: "2026-09-01" });
+    assert.deepEqual(periodQuery("3months", "2026-02-10"), { from: "2025-12-01" });
+    assert.deepEqual(periodQuery("3months", "2026-01-31"), { from: "2025-11-01" });
+  });
+  it("offers exactly the four spec options, this month first", () => {
+    assert.deepEqual(PERIOD_OPTIONS.map((o) => o.label), ["This month", "Last 3 months", "This year", "All time"]);
   });
 });
-
 describe("rows", () => {
   it("titles a row by description, then merchant, then category", () => {
     assert.equal(transactionTitle(base), "Corner Market");
     assert.equal(transactionTitle({ ...base, description: "  Groceries " }), "Groceries");
     assert.equal(transactionTitle({ ...base, merchant: null }), "Food");
     assert.equal(transactionTitle({ ...base, merchant: null, category: null }), "Spending");
-    assert.equal(transactionTitle({ ...earning, description: null, category: null }), "Earnings");
+    assert.equal(transactionTitle({ ...earning, description: null, income_source: null }), "Earnings");
   });
   it("puts the category and the merchant in the meta line, without repeating the title", () => {
     assert.equal(transactionMeta(base, transactionTitle(base)), "Food");
@@ -120,9 +116,9 @@ describe("rows", () => {
   });
   it("says Earnings in the meta line, with the source name", () => {
     assert.equal(transactionMeta(earning, transactionTitle(earning)), "Earnings · Northwind");
-    const bare = { ...earning, description: null, category: { id: null, name: "Northwind" } };
+    const bare = { ...earning, description: null };
     assert.equal(transactionMeta(bare, transactionTitle(bare)), "Earnings");
-    assert.equal(transactionMeta({ ...earning, category: null }, "x"), "Earnings");
+    assert.equal(transactionMeta({ ...earning, income_source: null }, "x"), "Earnings");
   });
   it("groups a newest-first list by calendar date, keeping a day that continues in one group", () => {
     const groups = groupByDate(["2026-11-12", "2026-11-12", "2026-11-09", "2026-10-30"], (d) => d);

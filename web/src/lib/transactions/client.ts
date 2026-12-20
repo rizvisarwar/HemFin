@@ -1,4 +1,5 @@
 import { call } from "@/lib/finance/client";
+import { todayIso } from "@/lib/finance/common";
 import { filtersToQuery, PAGE_SIZE, type TransactionFilters, type TransactionResponse } from "./transactions";
 
 export interface TransactionPage {
@@ -10,7 +11,7 @@ export interface TransactionPage {
 export function listTransactions(spaceId: string, cursor: string | undefined, filters: TransactionFilters) {
   return call<TransactionPage>((api) =>
     api.GET("/api/v1/spaces/{space_id}/transactions", {
-      params: { path: { space_id: spaceId }, query: { ...filtersToQuery(filters), limit: PAGE_SIZE, cursor } },
+      params: { path: { space_id: spaceId }, query: { ...filtersToQuery(filters, todayIso()), limit: PAGE_SIZE, cursor } },
     }),
   );
 }

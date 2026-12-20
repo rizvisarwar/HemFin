@@ -2470,19 +2470,11 @@
         "type": "object"
       },
       "TransactionCategory": {
-        "description": "An expense's category. An income entry has none: `id` is null and `name` is its source.",
         "properties": {
           "id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
           },
           "name": {
             "title": "Name",
@@ -2496,6 +2488,25 @@
         "title": "TransactionCategory",
         "type": "object"
       },
+      "TransactionIncomeSource": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TransactionIncomeSource",
+        "type": "object"
+      },
       "TransactionKind": {
         "enum": [
           "expense",
@@ -2505,7 +2516,7 @@
         "type": "string"
       },
       "TransactionOut": {
-        "description": "One expense or income entry. `amount` and `currency` come from `MoneyBase`.\n\nCarries every field the edit dialogs need, so the UI opens them without another request.\n`merchant` and `contract_id` are expense only; `income_source_id` is income only.",
+        "description": "One expense or income entry. `amount` and `currency` come from `MoneyBase`.\n\nCarries every field the edit dialogs need, so the UI opens them without another request.\nExpense only: `category` (always set), `merchant`, `contract_id`. Income only:\n`income_source` (null for an entry with no source). The fields of the other kind are null.",
         "properties": {
           "amount": {
             "examples": [
@@ -2568,17 +2579,15 @@
             "title": "Id",
             "type": "string"
           },
-          "income_source_id": {
+          "income_source": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/TransactionIncomeSource"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Income Source Id"
+            ]
           },
           "kind": {
             "$ref": "#/components/schemas/TransactionKind"
@@ -2620,7 +2629,7 @@
           "category",
           "source",
           "contract_id",
-          "income_source_id",
+          "income_source",
           "member_user_id",
           "created_at"
         ],
@@ -6129,7 +6138,7 @@
     },
     "/api/v1/spaces/{space_id}/transactions": {
       "get": {
-        "description": "Ordered by date, then creation time, then id, all descending. The cursor is opaque and stable while records are added. `category_id` and `contract_id` match expenses only, so they leave out income entries. An income entry has no category: its `category.name` is its source.",
+        "description": "Ordered by date, then creation time, then id, all descending. The cursor is opaque and stable while records are added. Filter the period with `month`, or with `from` and `to` (inclusive, at most 3 years apart), not both. `category_id` and `contract_id` match expenses only, so they leave out income entries. An income entry has no `category`: it carries `income_source` (id and name) instead.",
         "operationId": "list_transactions_api_v1_spaces__space_id__transactions_get",
         "parameters": [
           {
@@ -6191,6 +6200,44 @@
               ],
               "description": "YYYY-MM.",
               "title": "Month"
+            }
+          },
+          {
+            "description": "On or after (inclusive).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On or after (inclusive).",
+              "title": "From"
+            }
+          },
+          {
+            "description": "On or before (inclusive). At most 3 years after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "On or before (inclusive). At most 3 years after `from`.",
+              "title": "To"
             }
           },
           {

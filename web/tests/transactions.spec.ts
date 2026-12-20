@@ -34,7 +34,7 @@ const rows = (page: Page) => page.getByTestId("transaction-row");
 /** Reads every month. Waits for hydration first (the Add button is disabled until then): a select changed before it is reset. */
 async function allTime(page: Page) {
   await expect(page.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
-  await page.getByTestId("period").selectOption("");
+  await page.getByTestId("period").selectOption("all");
 }
 const filtersToggle = (page: Page) => page.getByTestId("filter-toggle");
 
@@ -98,28 +98,46 @@ test.describe("transactions list", () => {
     await snap(page, info, "list-populated");
   });
 
-  test("the period starts on this month; All time and another month change the list", async ({ page, context }, info) => {
+  test("the period: This month by default, then Last 3 months, This year and All time, in the address too", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
-    const earlier = monthsAgo(2);
     await seedExpenses(spaceId, [
       { ...GROCERIES, description: "Today lunch", spent_on: isoIn(0) },
-      { ...GROCERIES, description: "Old lunch", spent_on: earlier.first },
+      { ...GROCERIES, description: "Two months ago", spent_on: monthsAgo(2).first },
+      { ...GROCERIES, description: "Three months ago", spent_on: monthsAgo(3).first },
+      { ...GROCERIES, description: "Long ago", spent_on: "2000-01-01" },
     ]);
-    await seedEntries(spaceId, [{ ...PAY, description: "Old pay", received_on: earlier.first }]);
+    await seedEntries(spaceId, [{ ...PAY, description: "Pay today", received_on: isoIn(0) }]);
     await page.goto("/transactions");
     const period = page.getByTestId("period");
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page)).toContainText("Today lunch");
-    await expect(rows(page).locator("xpath=ancestor::section//h2")).toHaveText("Today");
+    await expect(period.locator("option")).toHaveText(["This month", "Last 3 months", "This year", "All time"]);
     await expect(period.locator("option:checked")).toHaveText("This month");
-    await expect(period.locator("option")).toHaveCount(13); // this month, eleven earlier ones, All time
-    await period.selectOption(earlier.month);
     await expect(rows(page)).toHaveCount(2);
-    await expect(rows(page).filter({ hasText: "Today lunch" })).toHaveCount(0);
-    await allTime(page);
-    await expect(rows(page)).toHaveCount(3);
-  });
+    await expect(rows(page).first().locator("xpath=ancestor::section//h2")).toHaveText("Today");
+    await expect(page).toHaveURL(/\/transactions$/); // the default is not in the address
 
+    await period.selectOption("3months");
+    await expect(rows(page)).toHaveCount(3);
+    await expect(page.getByText("Two months ago")).toBeVisible();
+    await expect(page.getByText("Three months ago")).toHaveCount(0);
+    await expect(page).toHaveURL(/period=3months/);
+    await period.selectOption("year");
+    await expect(page.getByText("Today lunch")).toBeVisible();
+    await expect(page.getByText("Long ago")).toHaveCount(0);
+    await expect(page).toHaveURL(/period=year/);
+    await period.selectOption("all");
+    await expect(rows(page)).toHaveCount(5);
+    await expect(page).toHaveURL(/period=all/);
+    await period.selectOption("month");
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page).toHaveURL(/\/transactions$/);
+
+    // A shared link opens on its period; an unknown one falls back to this month.
+    await page.goto("/transactions?period=all");
+    await expect(period.locator("option:checked")).toHaveText("All time");
+    await expect(rows(page)).toHaveCount(5);
+    await page.goto("/transactions?period=week");
+    await expect(period.locator("option:checked")).toHaveText("This month");
+  });
   test("a household list says who a transaction is for, never an email", async ({ page, context }, info) => {
     const { spaceId, jordanId } = await setup(context, info, { household: true });
     await seedExpenses(spaceId, [{ ...TRAIN, member_user_id: jordanId }, GROCERIES]);
@@ -239,7 +257,11 @@ test.describe("transactions list", () => {
 
     await failFinance(me, { list: true });
     await page.reload();
+    const error = page.getByRole("alert").filter({ has: page.getByTestId("transactions-error") }).or(page.getByTestId("transactions-error"));
+    await expect(error.first()).toHaveAttribute("role", "alert");
+    await expect(page.getByTestId("transactions-error").getByRole("heading", { name: "Transactions did not load" })).toBeVisible();
     await expect(page.getByTestId("transactions-error")).toContainText("We could not load your transactions just now.");
+    await expect(page.getByTestId("transactions-error").locator("svg")).toBeVisible(); // the alert icon
     await snap(page, info, "list-error");
     await failFinance(me, { list: false });
     await page.getByRole("button", { name: "Retry" }).click();
@@ -277,21 +299,32 @@ test.describe("filters", () => {
     const box = (await group.boundingBox())!;
     expect(box.y).toBeGreaterThan(title.y + title.height - 1);
     expect(box.height).toBeGreaterThanOrEqual(44);
+    // The track spans the column and its three items are equal, with their full labels (no ellipsis).
+    const column = (await page.locator("main > div").first().boundingBox())!;
+    expect(box.width).toBeGreaterThan(column.width - 2);
+    const items = await group.getByRole("radio").evaluateAll((els) =>
+      els.map((el) => {
+        const label = el.querySelector("span")!;
+        return { width: el.getBoundingClientRect().width, scrollWidth: label.scrollWidth, clientWidth: label.clientWidth };
+      }),
+    );
+    for (const i of items) expect(i.scrollWidth, "label truncated").toBeLessThanOrEqual(i.clientWidth);
+    expect(Math.max(...items.map((i) => i.width)) - Math.min(...items.map((i) => i.width))).toBeLessThan(2);
     await expect(rows(page)).toHaveCount(3);
 
     await group.getByRole("radio", { name: "Spending" }).click();
     await expect(rows(page)).toHaveCount(2);
     await expect(rows(page).filter({ hasText: "November pay" })).toHaveCount(0);
-    await expect(page).toHaveURL(/\/transactions\?type=spending$/);
+    await expect(page).toHaveURL(/\/transactions\?type=spending&period=all$/);
     await group.getByRole("radio", { name: "Earnings" }).click();
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("November pay");
-    await expect(page).toHaveURL(/\/transactions\?type=earnings$/);
+    await expect(page).toHaveURL(/\/transactions\?type=earnings&period=all$/);
     await group.getByRole("radio", { name: "Earnings" }).press("ArrowLeft");
     await expect(group.getByRole("radio", { name: "Spending" })).toBeChecked();
     await group.getByRole("radio", { name: "All" }).click();
     await expect(rows(page)).toHaveCount(3);
-    await expect(page).toHaveURL(/\/transactions$/);
+    await expect(page).toHaveURL(/\/transactions\?period=all$/);
   });
 
   test("Filter opens a disclosure with Category and Imported only; chips show what is on and remove it", async ({ page, context }, info) => {
@@ -381,7 +414,7 @@ test.describe("filters", () => {
     await remove.click();
     await expect(rows(page)).toHaveCount(3); // still Spending
     await expect(chip).toHaveCount(0);
-    await expect(page).toHaveURL(/\/transactions\?type=spending$/);
+    await expect(page).toHaveURL(/\/transactions\?type=spending&period=all$/);
   });
 });
 
@@ -748,6 +781,27 @@ test.describe("edit and delete", () => {
     expect((await storedFinance<Record<string, unknown>>(spaceId, "expenses")).find((e) => e.description === "Weekly groceries")).toMatchObject({ amount: "70.05", currency: "SEK", merchant: "Corner Market", spent_on: "2026-11-12" });
   });
 
+  test("editing a spending row keeps its contract and its member", async ({ page, context }, info) => {
+    const { spaceId, jordanId } = await setup(context, info, { household: true });
+    const { ids } = await seedContracts(spaceId, [{ name: "Electricity", category: "utility.electricity" }]);
+    await seedExpenses(spaceId, [{ ...GROCERIES, contract_id: ids[0], member_user_id: jordanId }]);
+    await page.goto("/transactions");
+    await allTime(page);
+    await page.getByRole("button", { name: "Groceries, 64,20 kr, 12 nov. 2026" }).click();
+    const dlg = dialogOf(page, "Edit spending");
+    await expect(dlg.getByLabel("Linked contract (optional)")).toHaveValue(ids[0]);
+    await expect(dlg.getByLabel("Applies to (optional)")).toHaveValue(jordanId);
+    const patch = page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/expenses/"));
+    await dlg.getByLabel("Merchant (optional)").fill("Corner Shop");
+    await dlg.getByRole("button", { name: "Save changes" }).click();
+    expect((await patch).postDataJSON()).toMatchObject({ contract_id: ids[0], member_user_id: jordanId, merchant: "Corner Shop" });
+    await expect(dlg).toHaveCount(0);
+    const saved = (await storedFinance<Record<string, unknown>>(spaceId, "expenses"))[0];
+    expect(saved).toMatchObject({ contract_id: ids[0], member_user_id: jordanId, merchant: "Corner Shop", description: "Groceries" });
+    // The refetched row still says who it is for.
+    await expect(rows(page).first()).toContainText("For Jordan Kim");
+  });
+
   test("an earnings row opens the earnings form; a record in another currency keeps its currency", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     const { ids } = await seedSources(spaceId, [{ name: "Northwind Ltd" }]);
@@ -800,7 +854,7 @@ test.describe("edit and delete", () => {
     const dlg = dialogOf(page, "Edit spending");
     await dlg.getByRole("button", { name: "Delete transaction" }).click();
     const alert = page.getByRole("alertdialog", { name: "Delete this transaction?" });
-    await expect(alert).toContainText("Groceries, 64,20 kr, 12 nov. 2026. It cannot be undone.");
+    await expect(alert).toContainText("It is removed from your totals. You cannot undo this.");
     await expect(alert.getByRole("button", { name: "Keep transaction" })).toBeFocused();
     await snap(page, info, "confirm-delete", { view: true });
     await alert.getByRole("button", { name: "Delete transaction" }).click();
@@ -814,7 +868,7 @@ test.describe("edit and delete", () => {
     await page.getByRole("button", { name: "November pay, earnings, +2 850,00 kr, 28 nov. 2026" }).click();
     await dialogOf(page, "Edit earnings").getByRole("button", { name: "Delete transaction" }).click();
     const again = page.getByRole("alertdialog", { name: "Delete this transaction?" });
-    await expect(again).toContainText("2 850,00 kr from 28 nov. 2026. It cannot be undone.");
+    await expect(again).toContainText("It is removed from your totals. You cannot undo this.");
     await again.getByRole("button", { name: "Delete transaction" }).click();
     await expect(rows(page)).toHaveCount(1);
     expect(await storedFinance(spaceId, "entries")).toHaveLength(0);

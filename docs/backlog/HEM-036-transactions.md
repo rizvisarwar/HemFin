@@ -35,6 +35,22 @@ Expenses and income appear in one "Transactions" list (spec section 10.2, Q8, Q1
 - The family of "Delete this transaction?" copy uses the existing "It cannot be undone." body, not the spec's "removed from your totals" sentence.
 - The Contracts view still uses `DataTable` (HEM-037).
 
+### 2026-12-20, Engineer (Sonnet 5.5): round 2 (review round 1 findings)
+
+- 1 (forged cursor 500): `decode_cursor` converts with `astimezone(UTC)` inside the try, so year 1 and year 9999 with an offset are 422. The core `pagination.decode_cursor` had the same pattern and got the same one-line fix. An empty `cursor=` is now a 422 too (it was treated as no cursor). `test_bad_input_is_422` adds both reviewer cases plus empty, 60,000 characters, wrong types, wrong arity (2 and 4 items), an object, null, a bad date and a bad uuid. Codec reuse (nit 6): kept my own, because the core one is a two-part `(timestamp, id)` key and this list needs three parts (date, created_at, id); bending core to three parts would change every other list's cursor format.
+- 2 (period, PM decision): API takes `from` and `to` (inclusive dates; either alone is fine; `from` after `to` is `invalid_dates`; more than 3 years apart is `range_too_long`) next to `month`; `month` with `from` or `to` is `invalid_period`, all 422. UI offers exactly This month (default, also with no `?period=`), Last 3 months (the current month and the two before it), This year, All time, in a native select; the address carries `?period=3months|year|all` (absent for the default), and an unknown value falls back to this month. Tests: inclusive bounds, each bound alone, the 3-year limit, kind and cursor with a range, isolation (another space's rows never appear, a stranger gets 404), the 422 cases; unit tests for `periodQuery` across year ends; a Playwright test for the four options, the address and a shared link.
+- 3 (delete copy): both dialogs now read "It is removed from your totals. You cannot undo this." Tests updated.
+- 4 (edit keeps links): new test "editing a spending row keeps its contract and its member" asserts the form shows both, the PATCH payload carries `contract_id` and `member_user_id`, the stored record keeps them, and the refetched row still says "For Jordan Kim".
+- 5 (designer, 768 px): the type switch now sits on its own row and spans the column at every width, three equal items. Playwright asserts the track spans the column, the three items are within 2 px of one another and no label has scrollWidth above clientWidth (phone, tablet, desktop).
+- 6 (designer, error state): spec 9.10 panel with the CircleAlert icon, the title "Transactions did not load", two sentences, Retry, `role="alert"`; the test asserts each.
+- Nit 5 (leaky category): the item is clean now. Expenses carry `category {id, name}` and null `income_source`; income carries `income_source {id, name}` (null with no source) and a null `category`. `income_source_id` is gone (it is `income_source.id`). Documented on the schema and the route; client regenerated; web, mock and tests follow.
+- Nit 12 (indentation): fixed. Dropped copy (nit 10): the spec's delete sentence is restored (finding 3); the contract name in the expense row and "Category unavailable" are not spec copy and stay out.
+- Nits 7 to 11 and 13 are in HEM-037's carry-over list. The designer's follow-ups 3 to 11 were not in the ticket or the PR thread, so I could not copy them: the PM needs to add them to HEM-037 (a placeholder line is there).
+
+**Results**
+- `api/`: `alembic upgrade head`, `uv run ruff check .`, `ruff format --check .`, `mypy src` all pass; `pytest` 349 passed. `npm run gen:api` then no drift.
+- `web/`: `npm run lint` pass; `npm test` 143 of 143; `npm run build` pass; full `npx playwright test` 820 passed, 17 skipped (project-conditional), 0 failed; dev config 1 passed.
+- Screenshots, `web/test-results/screenshots/hem036/{phone,tablet,desktop}/`, each light and dark: `list-populated`, `list-empty` (tablet empty and dark included), `list-loading`, `list-error`, `confirm-delete`, plus the round 1 set (`list-filters-open`, `list-add-menu`, `list-no-match`, forms).
 ## Review
 
 ### 2026-12-20, Reviewer (Haiku 5.5): Round 1

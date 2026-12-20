@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
-import { useFormat } from "@/components/format-provider";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
 import { DeleteButton, ImportedNote, memberLabel, PendingFormDialog, useToday, type ReferenceData } from "@/components/finance/finance-parts";
 import { useFormState } from "@/components/finance/use-form-state";
@@ -75,7 +74,6 @@ export function ExpenseFormDialog(props: ExpenseFormDialogProps) {
 function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, imported, reference, onSaved, onDeleted, finalFocus }: ExpenseFormDialogProps) {
   const space = useActiveSpace();
   const household = space.type === "household";
-  const { calendarDate, money } = useFormat();
   const groups = React.useMemo(() => categoryGroups(reference.categories, "id"), [reference.categories]);
 
   const f = useFormState<ExpenseFormValues>(
@@ -122,10 +120,6 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, imported, ref
   }
 
   const requestClose = () => f.requestClose(() => onOpenChange(false));
-  const confirmText = expense
-    ? `${expense.description?.trim() || reference.categories.find((c) => c.id === expense.category_id)?.name || "Spending"}, ${money(expense.amount, { currency: expense.currency })}, ${calendarDate(expense.spent_on)}. It cannot be undone.`
-    : "";
-
   return (
     <ResponsiveDialog
       open={open}
@@ -264,7 +258,7 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, imported, ref
           open={ask}
           onOpenChange={setAsk}
           title="Delete this transaction?"
-          description={confirmText}
+          description="It is removed from your totals. You cannot undo this."
           confirmLabel="Delete transaction"
           busyLabel="Deleting…"
           dismissLabel="Keep transaction"

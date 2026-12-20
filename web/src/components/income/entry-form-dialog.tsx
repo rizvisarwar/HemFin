@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useFormat } from "@/components/format-provider";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
 import { DeleteButton, ImportedNote, memberLabel, PendingFormDialog, useToday, type ReferenceData } from "@/components/finance/finance-parts";
 import { useFormState } from "@/components/finance/use-form-state";
@@ -60,7 +59,6 @@ export function EntryFormDialog(props: EntryFormDialogProps) {
 function LoadedEntryForm({ open, onOpenChange, spaceId, entry, imported, reference, onSaved, onDeleted, finalFocus }: EntryFormDialogProps) {
   const space = useActiveSpace();
   const household = space.type === "household";
-  const { calendarDate, money } = useFormat();
   const today = useToday();
 
   const f = useFormState<EntryFormValues>(() => initialValues(entry), FIELDS, FORM_ID);
@@ -168,7 +166,7 @@ function LoadedEntryForm({ open, onOpenChange, spaceId, entry, imported, referen
           open={ask}
           onOpenChange={setAsk}
           title="Delete this transaction?"
-          description={`${money(entry.amount, { currency: entry.currency })} from ${calendarDate(entry.received_on)}. It cannot be undone.`}
+          description="It is removed from your totals. You cannot undo this."
           confirmLabel="Delete transaction"
           busyLabel="Deleting…"
           dismissLabel="Keep transaction"

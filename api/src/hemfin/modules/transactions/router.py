@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -32,9 +33,10 @@ _422: dict[int | str, dict[str, Any]] = {422: {"description": "Validation error"
     summary="List expenses and income entries as one list, newest first",
     description=(
         "Ordered by date, then creation time, then id, all descending. The cursor is opaque and "
-        "stable while records are added. `category_id` and `contract_id` match expenses only, so "
-        "they leave out income entries. An income entry has no category: its `category.name` is "
-        "its source."
+        "stable while records are added. Filter the period with `month`, or with `from` and `to` "
+        "(inclusive, at most 3 years apart), not both. `category_id` and `contract_id` match "
+        "expenses only, so they leave out income entries. An income entry has no `category`: "
+        "it carries `income_source` (id and name) instead."
     ),
     responses={**_404, **_422},
 )
@@ -47,6 +49,12 @@ async def list_transactions(
         str | None,
         Query(pattern=r"^(19|20)\d\d-(0[1-9]|1[0-2])$", description="YYYY-MM."),
     ] = None,
+    from_: Annotated[
+        date | None, Query(alias="from", description="On or after (inclusive).")
+    ] = None,
+    to: Annotated[
+        date | None, Query(description="On or before (inclusive). At most 3 years after `from`.")
+    ] = None,
     kind: TransactionKind | None = None,
     category_id: UUID | None = None,
     contract_id: UUID | None = None,
@@ -58,6 +66,8 @@ async def list_transactions(
         limit=limit,
         cursor=cursor,
         month=month,
+        from_=from_,
+        to=to,
         kind=kind,
         category_id=category_id,
         contract_id=contract_id,
