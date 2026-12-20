@@ -1,8 +1,10 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { CalendarClock, CreditCard, RefreshCw, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { ImportFlow, type FlowPhase } from "@/components/analysis/import-flow";
 import { useFormat } from "@/components/format-provider";
 import { AppPageHeader } from "@/components/layout/app-page-header";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
@@ -114,8 +116,49 @@ function HouseholdPrivacy() {
   );
 }
 
-export function DashboardView({ data, today }: { data: DashboardResponse; today: string }) {
-  if (isFirstRun(data)) {
+/**
+ * Overview. In the Personal space with no expenses and no earnings yet, the centred upload prompt
+ * (minimal-ui.md 11.3) comes first: it replaces the first-run empty state, and contracts do not hide it.
+ * The flow keeps the page while a report or the saved note is on screen, even after the page's data
+ * reloads and the space is no longer empty.
+ */
+export function DashboardView({ data, today, noTransactions = false }: { data: DashboardResponse; today: string; noTransactions?: boolean }) {
+  const space = useActiveSpace();
+  return <DashboardBody key={space.id} data={data} today={today} noTransactions={noTransactions && space.type === "personal"} />;
+}
+
+function DashboardBody({ data, today, noTransactions }: { data: DashboardResponse; today: string; noTransactions: boolean }) {
+  const [started, setStarted] = React.useState(false);
+  const [dismissed, setDismissed] = React.useState(false);
+  const [phase, setPhase] = React.useState<FlowPhase>("upload");
+  const onPhaseChange = React.useCallback((next: FlowPhase) => {
+    setPhase(next);
+    if (next !== "upload") setStarted(true);
+  }, []);
+  const showFlow = !dismissed && (noTransactions || started);
+  const firstRun = isFirstRun(data);
+
+  if (showFlow) {
+    // The action header only while the prompt is showing: with a report or the saved note there is one primary at a time.
+    // While the report is up, the title and the report share one 960 px block from xl (one left edge).
+    return (
+      <>
+        <div className={phase === "report" ? "xl:-mx-36" : undefined} data-testid="overview-block">
+          {firstRun || phase !== "upload" ? <AppPageHeader title="Overview" /> : <OverviewHeader />}
+          <div data-testid="dashboard-import">
+            <ImportFlow variant="overview" onPhaseChange={onPhaseChange} onFinished={() => setDismissed(true)} />
+          </div>
+        </div>
+        {phase === "upload" && !firstRun ? (
+          <div className="mt-10">
+            <Figures data={data} today={today} />
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
+  if (firstRun) {
     return (
       <>
         <AppPageHeader title="Overview" />
@@ -134,18 +177,33 @@ export function DashboardView({ data, today }: { data: DashboardResponse; today:
     );
   }
 
+  return (
+    <>
+      <OverviewHeader />
+      <Figures data={data} today={today} />
+    </>
+  );
+}
+
+function OverviewHeader() {
+  // One Add button only (spec 10.1, M5). The Import entry lives on Transactions and in the empty-state prompt.
+  return (
+    <AppPageHeader
+      title="Overview"
+      primaryAction={
+        <Button nativeButton={false} render={<Link href="/transactions?type=spending" />}>
+          Add an expense
+        </Button>
+      }
+    />
+  );
+}
+
+function Figures({ data, today }: { data: DashboardResponse; today: string }) {
   const month = monthLabel(data.month);
   const { spent_this_month: spent, recurring_monthly: recurring, income_this_month: income } = data;
   return (
     <>
-      <AppPageHeader
-        title="Overview"
-        primaryAction={
-          <Button nativeButton={false} render={<Link href="/transactions?type=spending" />}>
-            Add an expense
-          </Button>
-        }
-      />
       <div data-testid="dashboard">
         <div className="grid gap-4 md:grid-cols-2 md:gap-6">
           <StatCard

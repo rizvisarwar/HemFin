@@ -103,14 +103,13 @@ test.describe("dashboard", () => {
     await snap(page, info, "populated");
   });
 
-  test("first run", async ({ page, context }, info) => {
+  test("first run in the Personal space shows the upload prompt (HEM-034), not the empty panel", async ({ page, context }, info) => {
     await open(page, context, info);
     await page.goto("/dashboard");
-    await expect(page.getByTestId("dashboard-first-run")).toBeVisible();
+    await expect(page.getByTestId("dashboard-import")).toBeVisible();
+    await expect(page.getByTestId("dashboard-first-run")).toHaveCount(0);
     await expect(page.getByTestId("first-run-privacy")).toHaveCount(0); // personal space
-    await expect(page.getByRole("heading", { name: "Start with your bills" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add a contract" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Record an expense instead" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Start with your transactions" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add an expense" })).toHaveCount(0); // no header action (F17)
     await expect(page.getByText("0,00 kr")).toHaveCount(0); // no zero totals
     await checkLayout(page);
