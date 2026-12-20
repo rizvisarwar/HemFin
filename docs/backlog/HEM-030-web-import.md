@@ -1,6 +1,6 @@
 # HEM-030: Web, bank CSV import and dashboard entry points
 
-**Phase:** 5b (Quick start import) · **Status:** Todo · **Owner:** Engineer · **Depends on:** HEM-028 (spec, merged #43), HEM-029 (API)
+**Phase:** 5b (Quick start import) · **Status:** Superseded by HEM-034 (2026-12-20) · **Owner:** Engineer · **Depends on:** HEM-028 (spec, merged #43), HEM-029 (API)
 
 ## Goal
 Users find the import on the dashboard, upload a CSV, review the analysis, and approve or reject it.
