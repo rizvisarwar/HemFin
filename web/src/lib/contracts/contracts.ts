@@ -3,7 +3,7 @@
  * computed by the API; nothing here works out a payment or renewal date.
  */
 import { parseAmount } from "../finance/amount.ts";
-import { appliesToQuery, daysBetween } from "../finance/common.ts";
+import { daysBetween } from "../finance/common.ts";
 
 /** A payment or renewal this close shows a warning chip, a notice deadline within `NOTICE_SOON_DAYS` (finance.md F6). */
 export const PAYMENT_SOON_DAYS = 7;
@@ -53,41 +53,26 @@ export function noticePassed(deadline: string | null, today: string): boolean {
 
 // ---- List filters ------------------------------------------------------------------------------
 
-export type StatusFilter = "active" | "cancelled" | "all";
-
-/** `applies` is `all` (no filter), `household` (the whole household) or a member's user id. */
+/**
+ * The Contracts page has no filters (minimal-ui.md 10.3, M8). It reads two lists: the active contracts,
+ * and the ended ones that sit behind the "Ended (n)" disclosure.
+ */
 export interface ContractFilters {
-  status: StatusFilter;
-  /** A category key (`insurance.home`), a group key (`insurance`), or "" for all. */
-  category: string;
-  applies: string;
+  status: "active" | "cancelled";
 }
 
-export const DEFAULT_FILTERS: ContractFilters = { status: "active", category: "", applies: "all" };
+export const ACTIVE: ContractFilters = { status: "active" };
+export const ENDED: ContractFilters = { status: "cancelled" };
 
-export const STATUS_LABEL: Record<StatusFilter, string> = { active: "Active", cancelled: "Cancelled", all: "All" };
-
-/** The API query for a filter set: `member_user_id=none` is the whole household. */
+/** The API query for a list. */
 export function filtersToQuery(f: ContractFilters) {
-  return {
-    status: f.status === "all" ? undefined : f.status,
-    category: f.category || undefined,
-    member_user_id: appliesToQuery(f.applies),
-  };
+  return { status: f.status };
 }
 
-/** Filters set beyond the status (the "1 more" in "Filters: Active, 1 more"). */
-export function extraFilterCount(f: ContractFilters): number {
-  return (f.category ? 1 : 0) + (f.applies !== "all" ? 1 : 0);
+/** "Ended (3)", or "Ended (25+)" when the first page was full and more are waiting. */
+export function endedLabel(count: number, more: boolean): string {
+  return `Ended (${count}${more ? "+" : ""})`;
 }
-
-export function filterButtonLabel(f: ContractFilters): string {
-  const extra = extraFilterCount(f);
-  return `Filters: ${STATUS_LABEL[f.status]}${extra ? `, ${extra} more` : ""}`;
-}
-
-export const isDefaultFilters = (f: ContractFilters) =>
-  f.status === DEFAULT_FILTERS.status && f.category === "" && f.applies === "all";
 
 // ---- Form --------------------------------------------------------------------------------------
 
