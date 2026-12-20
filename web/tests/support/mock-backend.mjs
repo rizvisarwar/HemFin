@@ -1203,6 +1203,83 @@ addRoute(
   }),
 );
 
+// ---- Transactions (HEM-036 API): expenses and income entries as one list -------------------------
+// Newest first by (date, created_at, id), a keyset cursor like the API's (stable under inserts),
+// and the same filters: month, kind, category_id, contract_id, source. Page size 25 by default.
+const TRANSACTIONS = /^\/api\/v1\/spaces\/([^/]+)\/transactions$/;
+const asTransaction = (space) => {
+  const sources = financeOf(space.id, "sources");
+  return [
+    ...financeOf(space.id, "expenses").map((e) => ({
+      id: e.id,
+      kind: "expense",
+      date: e.spent_on,
+      amount: e.amount,
+      currency: e.currency,
+      description: e.description ?? null,
+      merchant: e.merchant ?? null,
+      category: { id: e.category_id, name: SYSTEM_CATEGORIES.find((c) => c.id === e.category_id)?.name ?? "Other" },
+      source: e.source ?? "manual",
+      contract_id: e.contract_id ?? null,
+      income_source_id: null,
+      member_user_id: e.member_user_id ?? null,
+      created_at: e.created_at,
+    })),
+    ...financeOf(space.id, "entries").map((e) => {
+      const source = sources.find((s) => s.id === e.source_id);
+      return {
+        id: e.id,
+        kind: "income",
+        date: e.received_on,
+        amount: e.amount,
+        currency: e.currency,
+        description: e.description ?? null,
+        merchant: null,
+        category: source ? { id: null, name: source.name } : null,
+        source: e.source ?? "manual",
+        contract_id: null,
+        income_source_id: e.source_id ?? null,
+        member_user_id: e.member_user_id ?? null,
+        created_at: e.created_at,
+      };
+    }),
+  ];
+};
+const newerFirst = (a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.created_at !== b.created_at ? (a.created_at < b.created_at ? 1 : -1) : b.id.localeCompare(a.id));
+addRoute(
+  "GET",
+  TRANSACTIONS,
+  inSpace("member", async ({ space, url, me }) => {
+    if (me.fail_finance_list) return serverError();
+    const q = (name) => url.searchParams.get(name);
+    const limit = q("limit") === null ? 25 : Number(q("limit"));
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) return problem(422, "limit must be between 1 and 100.");
+    if (q("kind") && !["expense", "income"].includes(q("kind"))) return problem(422, "kind must be expense or income.");
+    if (q("source") && !["manual", "import"].includes(q("source"))) return problem(422, "source must be manual or import.");
+    if (q("month") && !/^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(q("month"))) return problem(422, "month must be YYYY-MM.");
+    let after = null;
+    if (q("cursor")) {
+      try {
+        after = JSON.parse(Buffer.from(q("cursor"), "base64url").toString());
+      } catch {
+        return problem(422, "Invalid cursor.");
+      }
+    }
+    const rows = asTransaction(space)
+      .filter((t) => !q("kind") || t.kind === q("kind"))
+      .filter((t) => !q("month") || t.date.startsWith(q("month")))
+      .filter((t) => !q("source") || t.source === q("source"))
+      .filter((t) => !q("category_id") || t.category?.id === q("category_id"))
+      .filter((t) => !q("contract_id") || t.contract_id === q("contract_id"))
+      .filter((t) => !after || newerFirst({ date: after[0], created_at: after[1], id: after[2] }, t) < 0)
+      .sort(newerFirst);
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    const next = rows.length > limit ? Buffer.from(JSON.stringify([last.date, last.created_at, last.id])).toString("base64url") : null;
+    return [200, { items, next_cursor: next }];
+  }),
+);
+
 // Test helper: seed records in a space. Body: {space_id, kind: "expenses"|"sources"|"entries", records: [...]}.
 // Expenses take `category` (a key) instead of `category_id`. Returns the ids in order.
 addRoute("POST", /^\/__test\/finance$/, async ({ body }) => {

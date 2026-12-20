@@ -2,12 +2,11 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { HOUSEHOLD_USER, seedDashboard, signInAs } from "./support/auth";
 import { expectAllTapTargets, setup, snap } from "./support/ui";
 
-// The four destinations (docs/design/minimal-ui.md 8.1). Transactions still shows the Expenses list
-// until HEM-036 builds the merged one, so its h1 is "Expenses" for now.
+// The four destinations (docs/design/minimal-ui.md 8.1).
 const APP_ROUTES = [
   { path: "/dashboard", h1: "Overview" },
-  { path: "/transactions", h1: "Expenses" },
-  { path: "/transactions?type=earnings", h1: "Income" },
+  { path: "/transactions", h1: "Transactions" },
+  { path: "/transactions?type=earnings", h1: "Transactions" },
   { path: "/contracts", h1: "Contracts" },
   { path: "/household", h1: "Households" },
   { path: "/profile", h1: "Profile" },
@@ -328,7 +327,7 @@ test.describe("app shell", () => {
     await expect(nav.getByRole("link", { name: "Contracts" })).toHaveAttribute("aria-current", "page");
     await nav.getByRole("link", { name: "Transactions" }).click();
     await expect(page).toHaveURL(/\/transactions$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Expenses" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Transactions" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Transactions" })).toHaveAttribute("aria-current", "page");
     await nav.getByRole("link", { name: "Household" }).click();
     await expect(page).toHaveURL(/\/household$/);
@@ -526,12 +525,12 @@ test.describe("redirects (minimal-ui.md 10.2)", () => {
     });
   }
 
-  test("an old expenses link lands on the list, with the contract filter", async ({ page }) => {
+  test("an old expenses or income link lands on the merged list, on the right type", async ({ page }) => {
     await page.goto("/expenses");
     await expect(page).toHaveURL(/\/transactions\?type=spending$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Expenses" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Transactions" })).toBeVisible();
     await page.goto("/income");
     await expect(page).toHaveURL(/\/transactions\?type=earnings$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Income" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Transactions" })).toBeVisible();
   });
 });

@@ -1,32 +1,48 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { ExpensesView } from "@/components/expenses/expenses-view";
-import { IncomeView } from "@/components/income/income-view";
-import { TypeSwitch } from "@/components/transactions/type-switch";
+import { TransactionsView } from "@/components/transactions/transactions-view";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isUuid } from "@/lib/finance/common";
+import { parseType } from "@/lib/transactions/transactions";
 
 export const metadata: Metadata = { title: "Transactions" };
 
-async function TransactionsContent({ searchParams }: { searchParams: Promise<{ type?: string | string[] }> }) {
+type Search = Promise<{ type?: string | string[]; contract?: string | string[]; contract_id?: string | string[]; new?: string | string[] }>;
+
+const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+
+async function TransactionsContent({ searchParams }: { searchParams: Search }) {
   await connection(); // the search params are request-time data
-  const { type } = await searchParams;
-  const earnings = type === "earnings";
+  const params = await searchParams;
+  const type = parseType(first(params.type));
+  const contract = first(params.contract);
+  const contractId = isUuid(contract) ? contract : "";
+  // The 308 from `/expenses?contract_id=X` keeps its query (Next always forwards it): drop the stale name.
+  if (first(params.contract_id) !== undefined) {
+    const next = new URLSearchParams();
+    if (type !== "all") next.set("type", type);
+    if (contractId) next.set("contract", contractId);
+    if (first(params.new) === "1") next.set("new", "1");
+    redirect(`/transactions${next.size ? `?${next}` : ""}`);
+  }
+  // Keyed by what the address says, so a link to another view of this page (from a contract, say) starts fresh.
   return (
-    <>
-      <TypeSwitch value={earnings ? "earnings" : "spending"} />
-      {earnings ? <IncomeView /> : <ExpensesView />}
-    </>
+    <TransactionsView
+      key={`${type}:${contractId}:${first(params.new) === "1"}`}
+      initialType={type}
+      initialContractId={contractId}
+      openNew={first(params.new) === "1"}
+    />
   );
 }
 
 /**
- * TEMPORARY (HEM-035). The merged Transactions list is built in HEM-036. Until then this route shows
- * the existing Expenses list (`?type=spending`, the default) or the Income list (`?type=earnings`),
- * so the Transactions nav item and the redirects from /expenses and /income land somewhere real
- * without a redirect loop. HEM-036 replaces this file.
+ * Transactions (minimal-ui.md 10.2): spending and earnings in one list. `/expenses` and `/income`
+ * redirect here (next.config.ts) with `?type=spending` or `?type=earnings`.
  */
-export default function TransactionsPage({ searchParams }: { searchParams: Promise<{ type?: string | string[] }> }) {
+export default function TransactionsPage({ searchParams }: { searchParams: Search }) {
   return (
     <Suspense fallback={<Skeleton className="h-32 w-full" aria-busy="true" />}>
       <TransactionsContent searchParams={searchParams} />
