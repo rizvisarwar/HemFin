@@ -62,3 +62,69 @@ Apply spec section 10 to Overview (dashboard), Contracts, Household, Settings/Pr
 
 ## Review
 
+
+### 2026-12-21, Reviewer (Haiku): Round 1, CHANGES_REQUESTED
+
+Reviewed commit `ef4f3f3` against the ticket, `docs/design/minimal-ui.md` section 10 (with the amendments) and CLAUDE.md. Checks run in `web/` on a clean clone of the branch.
+
+| Command | Result |
+|---|---|
+| `npm ci` | exit 0 |
+| `npm run lint` | exit 0 |
+| `npm test` | 170 pass, 0 fail |
+| `npm run build` | exit 0 (no `/household/[spaceId]/members` or `/invitations` route in the build) |
+| `npx playwright test` (phone, tablet, desktop; 1098 tests; one full run, no reruns) | 1077 passed, 21 skipped, 0 failed, exit 0 |
+| `npx playwright test -c playwright.dev.config.ts` | 1 passed, exit 0 |
+
+No API, `packages/` or dependency change (the diff is empty under `api/`, `packages/`, `web/package.json` and the root lockfile), so no API checks or client regeneration apply.
+
+**Blocking**
+
+1. **Contracts category filter removed without spec basis.** `web/src/lib/contracts/contracts.ts:60-70` (`ContractFilters` is status only; `filtersToQuery` no longer sends `category`) and the removed `FilterControls` in `web/src/components/contracts/contracts-view.tsx`. M8 (section 4) keeps Category behind "Filter" and removes only the applies-to, contract and source filters. 10.3 removes "the FilterBar with the applies-to filter and status filter". The test "Category filters by group and by one category" (`contracts.spec.ts`) has no replacement. Fix: restore Category as a "Filter" disclosure on Contracts, or have the designer amend 10.3 and M8 explicitly (not only in the "as built" block).
+
+2. **Contract detail page not simplified (10.3).** `web/src/components/contracts/contract-detail-view.tsx:179` (schedule card), `:230` (details card), and the two-column grid at `:178` and `:330`. The page still has two cards, no "Payments ... See all" section, no "Details" disclosure and no 10.3 header meta line. The Goal and the first acceptance criterion cover 10.3 per screen. The handoff defers it as "not in this ticket's list", which is not a PM decision. Fix: simplify per 10.3 in this PR, or the PM records the deferral in the ticket and the spec.
+
+3. **Focus indicator on the new row and disclosure is below 3:1.** `web/src/components/ui/row-list.tsx:41` (`HIT`) and `web/src/components/ui/disclosure.tsx:49` use `outline-none focus-visible:ring-3 focus-visible:ring-ring/50`. That removes the global 2 px `--ring` outline (`web/src/app/globals.css:109`) and leaves a 3 px ring at 50% alpha. Blending `--ring` at 50% over the surface gives about 2.2:1 in light (`#9C4822` on `#F6F4EF`) and about 2.9:1 in dark (`#E39A6E` on `#1B1A17`). WCAG 1.4.11 needs 3:1, and spec 7.5 asks for a 2 px `--ring` outline with a 2 px offset. Fix: drop `outline-none` and the `ring-ring/50` classes so the global `:focus-visible` outline applies, or use full `--ring`. This covers every Row link or button and every Disclosure trigger.
+
+4. **Email-visibility note removed from Members.** The old members view had "Email addresses are shown to members of this household only." and the header line "Owners and admins manage who has access." (both in `origin/hem-033-analysis-report:web/src/components/households/members-view.tsx`). Neither is on the new household page. `docs/design/households.md:1034` defines the first as the members email note (copy table), and `:1033` defines the second. Sections 8.2 and 10.4 do not remove them. This is a privacy disclosure about who sees the emails shown on each row. Fix: restore the email note as one small line under the Members heading. The 10.4 line "Members see only what you share." is not a substitute. Restore the second line too, or record its removal as a copy decision with the designer.
+
+5. **Carried-over items and ticket checkboxes do not match the handoff.** In `docs/backlog/HEM-037-simplify-screens.md`, the carried item (7), `ix_expenses_space_id_spent_on`, is ticked, but the handoff says it is not done (needs an API ticket) and the PR checklist says "Not done". Fix: untick it and record it as deferred with the reason and the API ticket. The carried item (10), the dropped contract name in the expense row and the "Category unavailable" state, is ticked, but the handoff says "PM to confirm". Fix: record it as an open PM decision, not as done. The carried item (13), editing a spending row linked to a cancelled contract, is covered by a new passing test (`web/tests/transactions.spec.ts:1035`), but the handoff does not say so. Fix: report it with the test name.
+
+**Nits and PM decisions (not blocking)**
+
+6. The Overview empty state "Add one by hand" goes straight to the spending sheet (`web/src/components/dashboard/dashboard-view.tsx:135`, `/transactions?type=spending&new=1`). 10.1 says it "opens the Add menu on Transactions". Route it to the menu, or have the designer amend 10.1. The engineer flagged this and did not amend it.
+
+7. Removals that section 10 supports, for the PM to confirm:
+   - Invitation history. Accepted, declined and revoked invitations are no longer listed (`web/src/lib/invitations/invitations.ts:30`, `isActionable`). 10.4 says "Pending invitations (n)" with Resend and Revoke, so this is supported. Keeping expired rows (they can be resent) is a judgement. `households.md:515` still says history rows are shown with no actions, and the basis for keeping expired rows is an amendment written in this PR (finding 8).
+   - Earnings sources "Record a one-off earning instead" link. 10.6's empty state has one primary, and the capability stays in Transactions (Add, then Earnings).
+   - Contracts "Next payment" list column. The date stays on the detail page (`contract-detail-view.tsx:184`), and 10.3's row shows the renewal only.
+   - Household header "Create a household" button, Personal card, section tabs, inline member buttons, role radios (now a select) and the invite form (now a dialog): supported by 10.4, 8.2 and 8.7.
+   - Profile: danger zone hidden, phone and addresses in disclosures, "Display name" to "Name", "Locale" to "Language": supported by 10.5.
+   - Overview hint copy ("No expenses this month yet...", "Received in ...") and the Recurring cost card: the card is supported by 10.1, and the hint copy is not in the spec either way.
+
+8. **Spec changes were written in this PR.** The "Amendments (HEM-037, as built)" block and the edits to 10.4, 11.7 and 16.1 in `docs/design/minimal-ui.md` were authored by the engineer, and the removals in finding 7 cite them. Treat them as proposals until the designer or PM ratifies them. The 11.7 change (no "Saved." sentence; the Done state replaces it) also changes the HEM-037 criterion "Saved note state" and the HEM-034 approval criterion. The PM should confirm that wording.
+
+9. Invitations list (`web/src/components/invitations/invitations-view.tsx:307`): when the first page holds only history but a cursor exists, "No pending invitations." shows above "Show more invitations". Show only the button, or word it "None on this page yet".
+
+10. The invite dialog's admin help (`invitations-view.tsx:544`) leaves out "rename the household" from `ROLE_COPY` in `web/src/components/households/member-dialogs.tsx:14`. Reuse `ROLE_COPY`.
+
+11. `web/src/components/households/personal-row.tsx:24` navigates even when `setActiveSpace` fails (`.catch(() => false)`), so a failed switch silently opens the old space's Overview. Check the result and stay with an error.
+
+12. Long invitation emails are truncated (`web/src/components/ui/row-list.tsx`, title `truncate`), so the address cannot be read in full, and the test "layout: one 672 px column, no table, long addresses wrap" (`invitations.spec.ts:364`) only checks for no horizontal scroll. Wrap the email, or rename the test. The truncated profile address line is allowed by 9.5 (Edit shows the full address), so that one is fine.
+
+13. The household redirects are not covered with query strings. I checked by hand against a built server: `/members?x=1` gives 308 to `?x=1`, and `/invitations?x=1&y=2` gives 308 to `?x=1&y=2#pending`. Add one case to `web/tests/smoke.spec.ts:522`.
+
+14. The household settings page still uses cards (`web/src/components/households/settings-view.tsx`). 10.4 says "restyled". It is not in the ticket list, so this is a nit.
+
+**Item-by-item notes**
+
+- (1) Overview, Contracts, Household, Profile, Settings and earnings sources are as above. The 960 px exception, `WIDE_COLUMN_PREFIXES`, `data-table.tsx`, `responsive-list.tsx`, `filter-bar.tsx`, `filter-fields.tsx`, `month-groups.tsx` and `section-nav.tsx` are gone. No `<table>` is left in `web/src`, and the report keeps its scoped 960 px block. Carried items: see findings 5 and 6.
+- (2) Removals are in findings 1, 2, 4 and 7.
+- (3) Redirects are 308s in `web/next.config.ts`. Checked on a built server: `/household/X/members` goes to `/household/X`, `/household/X/invitations` goes to `/household/X#pending`, and `/household/X` is not a redirect, so there is no loop. The pages are deleted, and no internal link points to the old addresses (grep of `web/src`).
+- (4) Invitation tokens are not in URLs, logs or new storage (added lines checked; `#pending` carries no token). The row menu still uses `memberActions`. Members get no invite button and no pending list (`households.spec.ts` role tests, `invitations.spec.ts:355`). The upload prompt is gated by `noTransactions && space.type === "personal"` (`dashboard-view.tsx:88`). No new third-party request: the added URLs are localhost in tests only.
+- (5) Tap targets are at least 44 px in the new parts: rows 56 px, disclosure 44 px, row actions 44 px, member menu 44 px, "See all" 44 px. Disclosures use a native button with `aria-expanded` and `aria-controls`. Focus order follows the DOM. Focus visibility fails (finding 3). "See all" uses `--primary` (near black), which passes in both themes. The Playwright suite asserts no horizontal scroll at 375, 768 and 1280 px (`screens-hem037.spec.ts`). I did not inspect the screenshots by eye.
+- (6) Coverage. Lost without reason: the Category filter test (finding 1). Moved and confirmed: revoke (`invitations.spec.ts:263`), row-menu role and remove (`households.spec.ts:296-460`), redirects and `#pending` (`households.spec.ts:133-160`, `smoke.spec.ts:512-535`), the Personal row (`households.spec.ts:92`, `:113`), and the page-before-change guard (`usePagedList`, covered by the transactions filter tests). Changed with a reason: the "forced submit puts nothing in the URL" test (`invitations.spec.ts:414`) now asserts that no form exists before JS. The form lives in the dialog, so that is a stronger guarantee.
+- (7) The docs match the build. 900 KB matches `api/src/hemfin/modules/imports/parsing.py:20` (`MAX_BYTES = 900_000`). The strip reads "2026-01 to 2026-10 (10 months)" (`periodText`) and "N of M included" (`includedText`). The Done state matches `web/src/components/analysis/import-flow.tsx:278-300`.
+- (8) No secrets, no new dependencies, and no API or client change.
+
+**Round 2 needs:** findings 1 to 5 fixed, or formally deferred by the PM with the reason recorded, and the verdict re-run on the full suite (`npx playwright test`, all three projects, one run).
