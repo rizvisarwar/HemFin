@@ -59,9 +59,7 @@ function Event({ event, today }: { event: DashboardEventResponse; today: string 
         <div className="whitespace-nowrap">
           <MoneyText amount={event.amount.amount} currency={event.amount.currency} />
         </div>
-      ) : (
-        <div aria-hidden="true" className="hidden" />
-      )}
+      ) : null}
       {chip ? (
         <div className="mt-2">
           <DueChip tone={chip.tone}>{chip.text}</DueChip>

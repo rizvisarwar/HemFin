@@ -85,7 +85,7 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
   const empty = list.status === "ready" && items.length === 0;
   const addButton = (
     <Button type="button" disabled={!hydrated} onClick={() => openForm(null)} data-testid="add-source">
-      Add a source
+      Add an earnings source
     </Button>
   );
   const summary = (s: SourceResponse) =>

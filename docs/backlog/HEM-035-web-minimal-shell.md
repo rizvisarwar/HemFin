@@ -74,6 +74,14 @@ PM decisions recorded (also in `docs/design/minimal-ui.md`, "Amendments", and th
 
 Results (in `web/`): `npm run lint` pass; `npm test` 138 of 138; `npm run build` pass; full `npx playwright test` 837 passed, 21 skipped, 0 failed (6.3 min); dev config 1 passed.
 
+### 2026-12-20, Engineer (Sonnet 5.5): round 4 (review round 3 findings)
+
+- B1: the populated Overview test now asserts, on every project, that the three upcoming-event items share one x (within 1 px) and each y is at or below the previous item's bottom.
+- N1: the populated button on Earnings sources now says "Add an earnings source", same as the empty state (the tests already select that wording).
+- N2: removed the no-op `aria-hidden` div in the dashboard event row.
+- HEM-037 ticket: added the designer follow-ups (orphan card, "See all" affordance, full email on phone, orphan word in "Record a one-off earning instead").
+- Results in `web/`: lint pass; `npm test` 138 of 138; build pass; smoke, income and dashboard specs on all three projects 183 passed, 3 skipped, 0 failed; dev config 1 passed. I did not re-run the full suite (no shared component changed).
+
 ## Review
 
 ### 2026-12-20, Reviewer (Haiku 5.5): Round 1, CHANGES_REQUESTED

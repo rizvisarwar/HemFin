@@ -287,7 +287,14 @@ test.describe("app shell", () => {
     await page.goto("/dashboard");
     const cards = page.getByTestId("dashboard").locator("section").filter({ has: page.getByRole("heading", { level: 2 }) });
     await expect(page.getByText("Earnings this month")).toBeVisible();
-    await expect(page.getByTestId("upcoming-event")).toHaveCount(3);
+    const events = page.getByTestId("upcoming-event");
+    await expect(events).toHaveCount(3);
+    // The Upcoming list stacks at every width: one shared left edge, each item below the last.
+    const rows = (await Promise.all((await events.all()).map((e) => e.boundingBox()))) as NonNullable<Awaited<ReturnType<ReturnType<Page["locator"]>["boundingBox"]>>>[];
+    for (const [i, row] of rows.entries()) {
+      expect(Math.abs(row.x - rows[0].x), `event ${i} x`).toBeLessThanOrEqual(1);
+      if (i > 0) expect(row.y, `event ${i} y`).toBeGreaterThanOrEqual(rows[i - 1].y + rows[i - 1].height - 1);
+    }
     const boxes = await Promise.all((await cards.all()).slice(0, 3).map((c) => c.boundingBox()));
     const [a, b, c] = boxes as NonNullable<(typeof boxes)[number]>[];
     if (info.project.name === "phone") {
