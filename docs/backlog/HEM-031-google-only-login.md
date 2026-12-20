@@ -60,4 +60,43 @@ HEM-010 (auth flows), HEM-016 (invitation accept page), HEM-008 (JWT verificatio
 - Wrong-Google-account case on `/invite` relies on the existing generic state (HEM-016); no new copy.
 
 ## Review
-<!-- The reviewer writes APPROVED or CHANGES_REQUESTED with numbered findings here. -->
+### 2026-12-20 Reviewer: Round 1, CHANGES_REQUESTED
+
+Checked: acceptance items, grep for removed flows, invitation round trip, callback and `next` handling, error states, secrets, API tests, deploy.md, responsive screenshots at 375/768/1280.
+
+Commands (clone of `hem-031-google-only-login` at 4602739):
+- `api`: `ruff check .` pass; `ruff format --check .` pass (86 files); `mypy src` pass (62 files); `pytest` 200 passed, 137 skipped (need `DATABASE_URL`).
+- `web`: `npm ci` pass; `npm run lint` pass; `npm test` 125 pass, 0 fail; `npm run build` pass.
+- `web`: `npx playwright test tests/auth.spec.ts tests/invitations.spec.ts tests/smoke.spec.ts tests/profile.spec.ts` (phone, tablet, desktop): 267 passed, 6 skipped, 0 failed.
+
+Findings
+
+1. **blocking** `docs/deploy.md:57-62` and `api/src/hemfin/core/security.py:35-41` (docstring): the invitation-safety reasoning is stated as fact but is not verified. Two claims need either a source or an UNVERIFIED label plus a live check:
+   - "With the Email provider off ... the user cannot change `email`." Confirm on a live project that `updateUser({ email })` is refused (or does not change the access token's `email` claim) with the Email provider off and Secure email change setting gone.
+   - "Google returns only addresses it has verified." Google's `email_verified` can be false for some accounts. Confirm whether Supabase issues a session in that case. If it does, the API's "absent means verified" rule is not safe and this must become a finding for the API, not just a docs change.
+   Expected fix: mark both claims UNVERIFIED in deploy.md and the docstring, and add a checklist step for the live test (change email on a test Google account; try a Google account with an unverified address if one is available). Do not claim "sound" until that is done.
+
+2. nit `docs/deploy.md` section 2, step 4 (earlier accounts): add a check before turning Email off. Look in Supabase Auth Users for rows with no `email_confirmed_at` at the target address. A Google sign-in with that address may link to such a row, so decide what to do with it first.
+
+3. nit `docs/design/app-shell.md:351-443`, `docs/design/households.md:792-793`, `docs/design/import.md:140`: still describe an email and password sign-in form, "Create an account", and "after sign-up". Add a one-line "Superseded by HEM-031 (2026-12-20): Google only" note at each place rather than rewriting. The ticket's Docs item covers auth-flows.md, which is correct.
+
+4. nit `supabase/config.jsonc:231`, `:238`, `:267-268`, `:325`: comments and stock OTP templates for SMS and MFA phone remain. They are disabled, so harmless. Trim the email-related comments (`email_sent` rate limit, `token_verifications` OTP wording) when next touched.
+
+5. nit `web/tests/auth.spec.ts` "the button is at least 44 px tall and as wide as the card": the assertion is width >= 200, not card width. Rename the test or assert the card width.
+
+6. nit `api/tests/test_email_verified.py` `test_google_sign_in_token_is_verified`: mostly duplicates the table row `email_verified None, is_anonymous False -> True`. It is still a valid "Google-style claims" test, as the ticket asks. Keep it.
+
+7. nit `web/src/app/page.tsx:49`: "Create account" still links to /sign-in. The handoff already lists this as a follow-up. Fine to leave for a copy ticket.
+
+What passes
+- AC: `/sign-in` is one Continue with Google button (no inputs, no form); `/sign-up` redirects via next.config.ts with the query kept; the forgot, reset and check-email pages return 404; their components, password.ts and tests are removed. `cooldown.tsx` and `useFocusFirstInvalid` are kept and still imported (invitation resend, household, profile forms). `pending.test.ts` keeps the cooldown test.
+- `next`: `sanitizeNext` rejects `//`, backslash, control characters and anything that does not start with `/`, then checks the origin and blocked prefixes. It runs in GoogleButton and again in the callback, and the tests cover `https://evil.example` and the `/sign-up` case. No open redirect found.
+- Callback: `access_denied` without a code goes to `error=cancelled`; every other failure goes to `error=failed`. Provider detail is never shown (tested). Unknown flags show nothing (tested).
+- Invitation round trip: the token stays in sessionStorage and is never in `next` or the Google redirect (tested: `authorize.toString()` does not contain the token). The `/invite` signed-out link goes to `/sign-in?next=/invite`. The callback returns to `/invite`, which reads sessionStorage.
+- Secrets: no Google secret, Supabase key or token in the diff. `google.enabled` stays false. Env values are `env(...)` references.
+- Tests for `_email_is_verified`: the table covers user_metadata being ignored and fail-closed values, and the Google-claims tests cover the anonymous case. They are meaningful.
+- Responsive: screenshots at 375, 768 and 1280 show the single-column and split layouts with no overflow. The button is 44 px or taller (tested). The focus ring test passes.
+- Playwright was run locally for the auth, invitation, smoke and profile specs on all three projects. Other specs were not run; CI covers them.
+
+Verdict: CHANGES_REQUESTED, because of finding 1 only. The code is ready once the deploy and docstring claims are labelled and the live check is written down.
+
