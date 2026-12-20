@@ -101,9 +101,36 @@ export function storedSpace(spaceId: string) {
   return post<StoredSpace>("/__test/space", { space_id: spaceId });
 }
 
-/** The `code` of a confirmation link for this email, as the mock's PKCE exchange understands it. */
+/** The `code` Google's redirect carries for this email, as the mock's PKCE exchange understands it. */
 export function mockAuthCode(who: { email: string }): string {
   return `mock-code-${Buffer.from(who.email).toString("base64url")}`;
+}
+
+/**
+ * Stands in for Supabase's /auth/v1/authorize and Google's consent screen (no real Google account is
+ * ever needed). When the app sends the browser there, the request is captured and answered with a
+ * blank page. `authorize` resolves with the authorize URL, so a test can check provider, redirect_to and PKCE.
+ */
+export async function stubGoogleRedirect(page: Page): Promise<{ authorize: Promise<URL> }> {
+  let seen!: (url: URL) => void;
+  const authorize = new Promise<URL>((resolve) => (seen = resolve));
+  await page.route("**/auth/v1/authorize**", (route) => {
+    seen(new URL(route.request().url()));
+    return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Google</title><p>Google</p>" });
+  });
+  return { authorize };
+}
+
+/**
+ * Plays Google's answer: the browser comes back to /auth/callback with a one-time code for `who`.
+ * The redirect is read, not followed: `next start -H 127.0.0.1` builds its Location with the host name
+ * "localhost", which would be another origin (and another cookie jar) here. In production the Location
+ * is the site itself. Returns the Location, then the test opens that path.
+ */
+export async function completeGoogleSignIn(page: Page, who: { email: string }, next: string): Promise<URL> {
+  const res = await page.request.get(`/auth/callback?code=${mockAuthCode(who)}&next=${encodeURIComponent(next)}`, { maxRedirects: 0 });
+  if (res.status() !== 307) throw new Error(`callback answered ${res.status()}`);
+  return new URL(res.headers()["location"]);
 }
 
 export interface SeedInvitation {

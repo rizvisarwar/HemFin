@@ -158,7 +158,7 @@ export function ProfileForm({ email, displayName, profile }: { email: string; di
             {/* Read-only and without a name, so it is never part of a form post. */}
             <Input id="email" type="email" value={email} readOnly aria-describedby="email-hint" className="bg-muted text-muted-foreground" />
             <p id="email-hint" className="text-small text-muted-foreground">
-              This is the address you sign in with. Changing it is not available yet, so keep using this one for now.
+              This is the email of the Google account you sign in with. It cannot be changed here.
             </p>
           </div>
 

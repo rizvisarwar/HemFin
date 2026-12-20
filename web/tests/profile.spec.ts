@@ -64,7 +64,7 @@ test.describe("profile form", () => {
     await expect(email).toHaveValue(user.email);
     await expect(email).toHaveAttribute("readonly", "");
     await expect(email).not.toHaveAttribute("name", /.+/); // never part of a form post
-    await expect(page.getByText("Changing it is not available yet")).toBeVisible();
+    await expect(page.getByText("It cannot be changed here")).toBeVisible();
     await expect(page.getByLabel("Phone country")).toHaveValue("Netherlands (+31)");
     await expect(phoneInput(page)).toHaveValue("612345678");
     await expect(page.getByLabel("Locale")).toHaveValue("en");

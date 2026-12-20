@@ -147,7 +147,7 @@ addRoute("POST", /^\/__test\/reset$/, async () => {
   return [204, null];
 });
 addRoute("POST", /^\/auth\/v1\/token$/, async ({ body }) => {
-  // PKCE exchange (the /auth/callback route after an email confirmation or Google sign-in). Mock rule: the
+  // PKCE exchange (the /auth/callback route after Google sign-in). Mock rule: the
   // code is "mock-code-" plus the base64url email (see mockAuthCode in tests/support/auth.ts); the code
   // verifier is accepted as long as the browser sent one.
   const code = typeof body.auth_code === "string" ? /^mock-code-(.+)$/.exec(body.auth_code) : null;
@@ -173,11 +173,6 @@ addRoute("POST", /^\/auth\/v1\/token$/, async ({ body }) => {
     },
   ];
 });
-addRoute("POST", /^\/auth\/v1\/signup$/, async ({ body }) => [
-  200,
-  { id: uuidFor(`user:${body.email}`), aud: "authenticated", email: body.email, app_metadata: {}, user_metadata: {}, created_at: "2026-11-25T10:00:00Z" },
-]);
-addRoute("POST", /^\/auth\/v1\/(recover|resend)$/, async () => [200, {}]);
 addRoute("POST", /^\/auth\/v1\/logout$/, async () => [204, null]);
 addRoute("GET", /^\/api\/v1\/me$/, async ({ claims }) =>
   !claims ? problem(401, "Not authenticated.") : userState(claims).fail_me ? [500, { type: "about:blank", title: "Internal Server Error", status: 500 }, "application/problem+json"] : [200, meFor(claims)],
