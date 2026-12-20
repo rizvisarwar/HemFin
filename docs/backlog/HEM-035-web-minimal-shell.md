@@ -116,3 +116,60 @@ Reviewed PR #58 (commit 8383ec1) against `docs/design/minimal-ui.md` sections 5 
 **Actions for the PM**
 
 - Decide item 1 (fix now or move to HEM-037 with the AC amended) and item 2 (exception recorded in spec 7.2 or restore 672), and amend AC 3 for the household redirects. Then the engineer fixes what remains and the reviewer re-checks.
+
+### 2026-12-20, Reviewer (Haiku 5.5): Round 2, CHANGES_REQUESTED
+
+Reviewed PR #58 at head bf4c1e9 against round 1 and the PM decisions (tables to HEM-037, 960 px exception, household redirects to HEM-037, Settings per spec).
+
+**Verdict: CHANGES_REQUESTED** (one blocking finding, B1). Everything else from round 1 is fixed or properly deferred.
+
+**Commands run** (clean clone of `hem-035-minimal-shell` at bf4c1e9, in `web/`):
+- `npm ci`: pass
+- `npm run lint`: pass (exit 0)
+- `npm test`: pass, 137 of 137
+- `npm run build`: pass (exit 0)
+- `npx playwright test` (phone, tablet, desktop): pass. 831 passed, 21 skipped (project-gated), 0 failed, exit 0
+- `npx playwright test -c playwright.dev.config.ts` (the CI "next dev regression" step, ci.yml:137): **FAIL**, exit 1. `tests-dev/dev-errors.spec.ts:72`: element not found for `[data-testid="api-status"][data-status="offline"]`
+- `npx playwright test tests/households.spec.ts --project=phone`, three runs: pass each time (47 passed, 1 skipped, 0 failed). See the note on the flake below.
+
+**Blocking**
+
+B1. `web/tests-dev/dev-errors.spec.ts:70-72` still waits for the landing API badge, which this PR deletes. The dev config fails deterministically, and CI runs it on every PR (`.github/workflows/ci.yml:137`), so CI goes red. Fix: delete the block at lines 70-72 and its comment. If you want a landing check, assert the new landing heading ("See where your money goes.") is visible and that `[data-testid="api-status"]` has count 0. Then re-run `npx playwright test -c playwright.dev.config.ts` and report the result.
+
+**Nits**
+
+N1. Round 1 item 6 (`next.config.ts`, the stale `contract_id` query kept on the `/expenses` redirect) was skipped "as agreed", but the decision is not written down. Either drop the `contract_id` from the destination, or add a line to HEM-037's carry-over list.
+N2. `docs/deploy.md:231` checks "the landing page API badge shows online". That badge is gone. Replace it with a check that Overview loads after Google sign-in.
+N3. Stale comments about the landing API badge: `web/playwright.config.ts:45-46` and `web/playwright.dev.config.ts:39`. Reword them to say the mock backend answers the auth and API calls.
+N4. `web/tests/smoke.spec.ts:228`: the title says "(where it has one)", but the body asserts an empty state on every route except `/settings`. Make the title match the body, for example "every list destination renders an empty state".
+
+**Round 1 status**
+
+1. Tables (blocking, PM decision): deferred. Recorded in spec 9.5 (Amendments) and in HEM-037's AC. Cleared.
+2. 960 px column (blocking, PM decision): exception recorded in spec 7.2 (Amendments). `WIDE_COLUMN_PREFIXES` in `app-shell.tsx`. HEM-037 removes it. Cleared.
+3. Household tab redirects (blocking, PM decision): AC 3 amended in this ticket, deferred to HEM-037. Cleared.
+4. 404 page (nit): fixed. `app/not-found.tsx` is styled. The proxy rewrite keeps status 404, and the smoke test checks the status and the heading. Cleared.
+5. Flag prefix (nit): fixed. Flags are `FEATURE_*`, read only by server code (`proxy.ts`, `routes.ts`, the `(app)` pages). None is imported by a client component, so the values never reach the browser. `.env.example`, tests and docs use the new names. Grep finds `NEXT_PUBLIC_FEATURE` only in the historical round 1 handoff text. Cleared.
+6. `contract_id` query (nit): not changed, not recorded. See N1.
+7. `count-badge.tsx` (nit): deleted, no importers. Cleared.
+8. Empty-state assertions (nit): restored and passing. See N4 for the title. Cleared.
+9. `warm` on `accent` (nit): added to `TEXT_PAIRS`. Unit test passes. Cleared.
+10. Spec 10.6 empty-state copy (nit): deferred. In HEM-037's carry-over AC. Cleared.
+11. Spec 9.13 spinner (nit): deferred. In HEM-037's carry-over AC. Cleared.
+
+**Designer items checked**
+
+- Landing (`app/page.tsx`): the wordmark, one sentence and one Google button. No API call, no other links or buttons. The sign-in default `next` is `/dashboard`. A signed-in visitor to `/` is redirected to `/dashboard` by the proxy (smoke test passes). Cleared.
+- Redirect and 404 behaviour, FEATURE_* grep (`web/`, `docs/`, `.env.example`, tests, playwright configs, `.github`): no `NEXT_PUBLIC_FEATURE` left. Hidden routes return 404 for signed-in users. Signed-out users are sent to sign-in first (smoke test). Cleared.
+- `cn()` (`lib/utils.ts`): checked with tailwind-merge 3.7.1. `text-card-title text-foreground` keeps both; `text-body text-muted-foreground` keeps both (the fix); `text-body text-lg` resolves to `text-lg` (consumer override works); `text-page-title text-balance` keeps both. Other class merges are unchanged. Cleared.
+- Horizontal scroll, 44 px targets, focus and contrast: covered by the passing Playwright suite at 375, 768 and 1280 px. I did not find new issues in the round 2 changes. Cleared.
+
+**Households flake (reported by the engineer)**
+
+- Not reproduced. Three phone runs of `households.spec.ts` passed, and the full run passed too.
+- The failing step is the account-error screen's direct "Sign out" click (`households.spec.ts:856`). That screen (`components/layout/api-unavailable.tsx`) is not changed by this PR. The shared `Button` was restyled, but `transition-all` was already there on main, so this PR does not add a new animation in the click path.
+- Conclusion: I found no evidence that this PR makes the flake more likely, and I cannot confirm it is flaky from three runs. To classify it, the engineer should attach the trace and the exact failing assertion from the original run. If it recurs, check the click-stability timing of the restyled `Button`.
+
+**Next**
+
+- Fix B1 (and optionally N1 to N4), push, and re-run the dev config and the smoke spec. The PM can then re-review.
