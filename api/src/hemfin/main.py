@@ -26,6 +26,7 @@ from hemfin.modules.invitations import router as invitations_router
 from hemfin.modules.jobs import router as jobs_router
 from hemfin.modules.profile import router as profile_router
 from hemfin.modules.spaces import router as spaces_router
+from hemfin.modules.transactions import router as transactions_router
 from hemfin.modules.users import router as users_router
 
 log = logging.getLogger("hemfin.health")
@@ -102,6 +103,7 @@ def create_app() -> FastAPI:
     api_v1.include_router(expenses_router.router)
     api_v1.include_router(income_router.sources_router)
     api_v1.include_router(income_router.entries_router)
+    api_v1.include_router(transactions_router.router)
     app.include_router(api_v1)
     app.include_router(jobs_router.router)
     setup_telemetry(app)  # no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set

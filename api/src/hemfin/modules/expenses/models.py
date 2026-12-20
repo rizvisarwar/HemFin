@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,7 +25,15 @@ class Expense(Base):
     __tablename__ = "expenses"
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_expenses_amount_positive"),
+        CheckConstraint("source IN ('manual', 'import')", name="ck_expenses_source"),
         Index("ix_expenses_space_id_spent_on", "space_id", "spent_on", "id"),
+        Index(
+            "ix_expenses_space_id_spent_on_created_at",
+            "space_id",
+            text("spent_on DESC"),
+            text("created_at DESC"),
+            text("id DESC"),
+        ),
         Index("ix_expenses_category_id", "category_id"),
     )
 
@@ -44,6 +53,7 @@ class Expense(Base):
     member_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey(f"{APP_SCHEMA}.users.id", ondelete="SET NULL")
     )
+    source: Mapped[str] = mapped_column(Text, server_default="manual", default="manual")
     created_by: Mapped[UUID] = mapped_column(ForeignKey(f"{APP_SCHEMA}.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
