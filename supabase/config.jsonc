@@ -215,13 +215,6 @@
     "enable_anonymous_sign_ins": false,
     // Allow/disallow testing manual linking of accounts
     "enable_manual_linking": false,
-    // Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-    "minimum_password_length": 8,
-    // Passwords that do not meet the following requirements will be rejected as weak. Supported values
-    // are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
-    // Keep in sync with web/src/lib/auth/password.ts (8+ characters, lower, upper, digit).
-    "password_requirements": "lower_upper_letters_digits",
-
     // Configure passkey sign-ins.
     // "passkey": {
     //   "enabled": false
@@ -235,7 +228,7 @@
     // },
 
     "rate_limit": {
-      // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
+      // Emails per hour. Unused: the Email provider is off and Supabase sends no mail (HEM-031).
       "email_sent": 2,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
@@ -245,7 +238,7 @@
       "token_refresh": 150,
       // Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).
       "sign_in_sign_ups": 30,
-      // Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address.
+      // Token verifications (code exchanges) per 5 minutes per IP address. Email OTP is off.
       "token_verifications": 30,
       // Number of Web3 logins that can be made in a 5 minute interval per IP address.
       "web3": 30
@@ -258,70 +251,11 @@
     //   "secret": ""
     // },
 
+    // HemFin signs in with Google only (HEM-031): the Email provider is OFF. There is no password,
+    // OTP, magic link, confirmation, recovery or email-change email, and no unconfirmed-email session.
+    // Invitation emails are sent by the API through Resend, not by Supabase, so no templates live here.
     "email": {
-      // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
-      // To block new signups only, set enable_signup = false under [auth] instead.
-      "enabled": true,
-      // If enabled, a user will be required to confirm any email change on both the old, and new email
-      // addresses. If disabled, only the new email is required to confirm.
-      "double_confirm_changes": true,
-      // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": true,
-      // If enabled, users will need to reauthenticate or have logged in recently to change their password.
-      "secure_password_change": false,
-      // If enabled, users will need to provide their current password to change their password, unless
-      // they signed in with a one-time password, magic link, or recovery link.
-      // "require_current_password": true,
-      // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-      "max_frequency": "1s",
-      // Number of characters used in the email OTP.
-      "otp_length": 6,
-      // Number of seconds before the email OTP expires (defaults to 1 hour).
-      "otp_expiry": 3600,
-
-      // Use a production-ready SMTP server
-      // "smtp": {
-      //   "enabled": true,
-      //   "host": "smtp.sendgrid.net",
-      //   "port": 587,
-      //   "user": "apikey",
-      //   "pass": "env(SENDGRID_API_KEY)",
-      //   "admin_email": "admin@email.com",
-      //   "sender_name": "Admin"
-      // },
-
-      // Branded templates. Only the HTML files are read by the CLI and sent. The plain-text twins
-      // (.txt) beside them are NOT referenced here: this config has no plain-text field. They are
-      // kept as the text alternative to paste where a plain-text body is supported (see docs/deploy.md).
-      // Paths are relative to the repo root.
-      "template": {
-        "confirmation": {
-          "subject": "Confirm your HemFin account",
-          "content_path": "./supabase/templates/confirmation.html"
-        },
-        "recovery": {
-          "subject": "Reset your HemFin password",
-          "content_path": "./supabase/templates/recovery.html"
-        },
-        "email_change": {
-          "subject": "Confirm your new HemFin email address",
-          "content_path": "./supabase/templates/email_change.html"
-        },
-        // Reserved for Phase 2 household invitations (not sent yet).
-        "invite": {
-          "subject": "You have been invited to a HemFin household",
-          "content_path": "./supabase/templates/invite.html"
-        }
-      },
-
-      // Uncomment to customize notification email template
-      // "notification": {
-      //   "password_changed": {
-      //     "enabled": true,
-      //     "subject": "Your password has been changed",
-      //     "content_path": "./supabase/templates/password_changed_notification.html"
-      //   }
-      // },
+      "enabled": false
     },
 
     "sms": {
@@ -330,8 +264,7 @@
       "enabled": false,
       // If enabled, users need to confirm their phone number before signing in.
       "enable_confirmations": false,
-      // Template for sending OTP to users
-      "template": "Your code is {{ .Code }}",
+      // The phone provider is off; no SMS is sent.
       // Controls the minimum amount of time that must pass before sending another sms otp.
       "max_frequency": "5s",
 
@@ -388,7 +321,6 @@
         "enroll_enabled": false,
         "verify_enabled": false,
         "otp_length": 6,
-        "template": "Your code is {{ .Code }}",
         "max_frequency": "5s"
       },
 
@@ -403,8 +335,10 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
-      // Google sign-in stub: disabled by default. To enable locally, set the two env vars below
-      // (e.g. in supabase/.env, gitignored) and flip "enabled" to true. Never commit real values.
+      // Google is HemFin's only sign-in method (HEM-031). It stays "enabled": false in this file so a
+      // fresh checkout never needs credentials. To sign in locally, set the two env vars below (for
+      // example in supabase/.env, gitignored) and flip "enabled" to true. Never commit real values.
+      // The hosted project is configured in the Supabase dashboard instead (docs/deploy.md section 2).
       "google": {
         "enabled": false,
         "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",

@@ -58,11 +58,15 @@ def _email_is_verified(payload: dict[str, Any]) -> bool:
     """Whether the token's email can be trusted as confirmed, from server-controlled claims.
 
     `user_metadata` is writable by the user (`auth.updateUser({data})`), so it is never used.
-    Instead this relies on two REQUIRED Supabase Auth settings (docs/deploy.md section 2):
-    "Confirm email" (no session exists for an unconfirmed email user) and "Secure email
-    change" (the `email` claim only changes after the new address is confirmed). Given
-    those, a verified token with a non-empty `email`, not anonymous, and no top-level
-    `email_verified: false`, carries a confirmed address.
+    Instead this rests on the Supabase Auth provider settings in docs/deploy.md section 2:
+    Google is the only sign-in method (HEM-031), the Email provider is OFF and anonymous
+    sign-ins are OFF. That reasoning contains two ASSUMPTIONS that are UNVERIFIED until the
+    "live checks" in docs/deploy.md section 2 have been done:
+      (a) with the Email provider off, a user cannot change the `email` claim of their token;
+      (b) a Google sign-in only yields a session for an address Google has verified. Supabase
+          puts no top-level `email_verified` in the access token (it is in `user_metadata`,
+          which this function ignores by design), so an absent claim counts as verified here.
+    If either assumption is false, invitation acceptance needs a different check (see deploy.md).
     """
     email = payload.get("email")
     if not isinstance(email, str) or not email.strip():

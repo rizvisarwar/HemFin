@@ -8,7 +8,7 @@ const BASE = "http://hemfin.invalid";
 // Control characters (URL parsing strips tabs and newlines, which could turn "/\t/x" into "//x").
 const CONTROL = /[\u0000-\u001f\u007f]/;
 // Paths that must never be a redirect target (loops, or flows that need their own entry).
-const BLOCKED_PREFIXES = ["/sign-in", "/sign-up", "/forgot-password", "/check-email", "/auth/"];
+const BLOCKED_PREFIXES = ["/sign-in", "/sign-up", "/auth/"];
 
 export function sanitizeNext(raw: unknown, fallback: string = DEFAULT_NEXT): string {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > 2048) return fallback;

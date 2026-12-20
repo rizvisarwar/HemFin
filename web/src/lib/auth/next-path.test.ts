@@ -42,7 +42,7 @@ describe("sanitizeNext", () => {
   });
 
   it("does not bounce back to auth pages or the callback", () => {
-    for (const v of ["/sign-in", "/sign-in?next=/x", "/sign-up", "/forgot-password", "/auth/callback?code=1", "/check-email"]) {
+    for (const v of ["/sign-in", "/sign-in?next=/x", "/sign-up", "/auth/callback?code=1"]) {
       assert.equal(sanitizeNext(v), DEFAULT_NEXT, v);
     }
   });
