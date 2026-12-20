@@ -147,7 +147,7 @@ addRoute("POST", /^\/__test\/reset$/, async () => {
   return [204, null];
 });
 addRoute("POST", /^\/auth\/v1\/token$/, async ({ body }) => {
-  // PKCE exchange (the /auth/callback route after an email confirmation or Google sign-in). Mock rule: the
+  // PKCE exchange (the /auth/callback route after Google sign-in). Mock rule: the
   // code is "mock-code-" plus the base64url email (see mockAuthCode in tests/support/auth.ts); the code
   // verifier is accepted as long as the browser sent one.
   const code = typeof body.auth_code === "string" ? /^mock-code-(.+)$/.exec(body.auth_code) : null;
@@ -173,11 +173,6 @@ addRoute("POST", /^\/auth\/v1\/token$/, async ({ body }) => {
     },
   ];
 });
-addRoute("POST", /^\/auth\/v1\/signup$/, async ({ body }) => [
-  200,
-  { id: uuidFor(`user:${body.email}`), aud: "authenticated", email: body.email, app_metadata: {}, user_metadata: {}, created_at: "2026-11-25T10:00:00Z" },
-]);
-addRoute("POST", /^\/auth\/v1\/(recover|resend)$/, async () => [200, {}]);
 addRoute("POST", /^\/auth\/v1\/logout$/, async () => [204, null]);
 addRoute("GET", /^\/api\/v1\/me$/, async ({ claims }) =>
   !claims ? problem(401, "Not authenticated.") : userState(claims).fail_me ? [500, { type: "about:blank", title: "Internal Server Error", status: 500 }, "application/problem+json"] : [200, meFor(claims)],
@@ -1205,6 +1200,87 @@ addRoute(
     if (i === -1) return problem(404, "Income entry not found.");
     list.splice(i, 1);
     return [204, null];
+  }),
+);
+
+// ---- Transactions (HEM-036 API): expenses and income entries as one list -------------------------
+// Newest first by (date, created_at, id), a keyset cursor like the API's (stable under inserts),
+// and the same filters: month, from and to, kind, category_id, contract_id, source. Page size 25 by default.
+const TRANSACTIONS = /^\/api\/v1\/spaces\/([^/]+)\/transactions$/;
+const asTransaction = (space) => {
+  const sources = financeOf(space.id, "sources");
+  return [
+    ...financeOf(space.id, "expenses").map((e) => ({
+      id: e.id,
+      kind: "expense",
+      date: e.spent_on,
+      amount: e.amount,
+      currency: e.currency,
+      description: e.description ?? null,
+      merchant: e.merchant ?? null,
+      category: { id: e.category_id, name: SYSTEM_CATEGORIES.find((c) => c.id === e.category_id)?.name ?? "Other" },
+      source: e.source ?? "manual",
+      contract_id: e.contract_id ?? null,
+      income_source: null,
+      member_user_id: e.member_user_id ?? null,
+      created_at: e.created_at,
+    })),
+    ...financeOf(space.id, "entries").map((e) => {
+      const source = sources.find((s) => s.id === e.source_id);
+      return {
+        id: e.id,
+        kind: "income",
+        date: e.received_on,
+        amount: e.amount,
+        currency: e.currency,
+        description: e.description ?? null,
+        merchant: null,
+        category: null,
+        income_source: source ? { id: source.id, name: source.name } : null,
+        source: e.source ?? "manual",
+        contract_id: null,
+        member_user_id: e.member_user_id ?? null,
+        created_at: e.created_at,
+      };
+    }),
+  ];
+};
+const newerFirst = (a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.created_at !== b.created_at ? (a.created_at < b.created_at ? 1 : -1) : b.id.localeCompare(a.id));
+addRoute(
+  "GET",
+  TRANSACTIONS,
+  inSpace("member", async ({ space, url, me }) => {
+    if (me.fail_finance_list) return serverError();
+    const q = (name) => url.searchParams.get(name);
+    const limit = q("limit") === null ? 25 : Number(q("limit"));
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) return problem(422, "limit must be between 1 and 100.");
+    if (q("kind") && !["expense", "income"].includes(q("kind"))) return problem(422, "kind must be expense or income.");
+    if (q("source") && !["manual", "import"].includes(q("source"))) return problem(422, "source must be manual or import.");
+    if (q("month") && !/^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(q("month"))) return problem(422, "month must be YYYY-MM.");
+    if (q("month") && (q("from") || q("to"))) return problem(422, "Use month, or from and to, not both.");
+    for (const name of ["from", "to"]) if (q(name) && !DATE_OK.test(q(name))) return problem(422, `${name} must be a date.`);
+    if (q("from") && q("to") && q("from") > q("to")) return problem(422, "from must be on or before to.");
+    let after = null;
+    if (q("cursor")) {
+      try {
+        after = JSON.parse(Buffer.from(q("cursor"), "base64url").toString());
+      } catch {
+        return problem(422, "Invalid cursor.");
+      }
+    }
+    const rows = asTransaction(space)
+      .filter((t) => !q("kind") || t.kind === q("kind"))
+      .filter((t) => !q("month") || t.date.startsWith(q("month")))
+      .filter((t) => (!q("from") || t.date >= q("from")) && (!q("to") || t.date <= q("to")))
+      .filter((t) => !q("source") || t.source === q("source"))
+      .filter((t) => !q("category_id") || t.category?.id === q("category_id"))
+      .filter((t) => !q("contract_id") || t.contract_id === q("contract_id"))
+      .filter((t) => !after || newerFirst({ date: after[0], created_at: after[1], id: after[2] }, t) < 0)
+      .sort(newerFirst);
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    const next = rows.length > limit ? Buffer.from(JSON.stringify([last.date, last.created_at, last.id])).toString("base64url") : null;
+    return [200, { items, next_cursor: next }];
   }),
 );
 

@@ -89,6 +89,10 @@ Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 433 passed; 
 9. Fixed: test that the per-call timeout and `max_retries=1` reach `anthropic.AsyncAnthropic`.
 Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 431 passed; `npm run check:api-drift` clean.
 
+### 2026-12-21, Engineer (Sonnet): merged `origin/main` (HEM-035, HEM-036) into this branch
+- Both this branch and HEM-036 had an Alembic revision `0010`. HEM-036's (`20261220_0010_transactions_source_indexes.py`, already on `main`) keeps `0010` and adds `source` to `expenses` and `income_entries` plus the Transactions indexes. This branch's migration is renumbered to `0011` (`20261221_0011_bank_import.py`, `down_revision = "0010"`) and made additive: `source` (same type, default `manual`, NOT NULL, `ck_<table>_source` CHECK) on `contracts` and `income_sources` only, and the `import_batches` table. No HEM-029 behaviour or duplicate-detection logic changed.
+- `alembic/env.py` now imports `hemfin.modules.imports.models`, so `import_batches` is in the metadata and `alembic check` reports no drift (it listed the table as removed before).
+- Checked on Postgres 16: one head (`0011`); `upgrade head`, `downgrade -1`, `upgrade head`, and a full `downgrade 0009` then `upgrade head` all work; `alembic check`: "No new upgrade operations detected."; full API suite, web unit tests, and `check:api-drift` pass. Chain: `0006 -> 0008 -> 0009 -> 0010 -> 0011`.
 ## Review
 
 ### 2026-12-09, Reviewer (Haiku): Round 1, PR #45 at a53c959

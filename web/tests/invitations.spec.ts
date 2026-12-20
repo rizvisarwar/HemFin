@@ -1,8 +1,9 @@
 import { expect, test, type BrowserContext, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
 import {
+  completeGoogleSignIn,
   invitationMode,
   failLists,
-  mockAuthCode,
+  stubGoogleRedirect,
   seed,
   seedHouseholds,
   seedInvitation,
@@ -12,6 +13,7 @@ import {
   uniqueUser,
   type SeedHousehold,
 } from "./support/auth";
+import { signOut } from "./support/ui";
 
 // HEM-016: invitations (admin side) and the /invite accept page, against the mock backend
 // (tests/support/mock-backend.mjs). Each test signs in as its own user and seeds its own household,
@@ -452,10 +454,18 @@ function recordRequests(page: Page) {
 
 const storage = (page: Page) => page.evaluate(() => Object.fromEntries(Object.entries(window.sessionStorage)));
 
-async function signInThroughTheForm(page: Page, email: string) {
-  await page.locator("#email").fill(email);
-  await page.locator("#password").fill("Goodpass1");
-  await page.locator("main form").getByRole("button", { name: "Sign in", exact: true }).click();
+/**
+ * On /sign-in: Continue with Google, then Google's answer for `email` (stubbed, no real account), then
+ * the page the callback sends the browser to. Returns the authorize URL the app built.
+ */
+async function signInWithGoogle(page: Page, email: string): Promise<URL> {
+  const { authorize } = await stubGoogleRedirect(page);
+  await page.getByTestId("google-button").click();
+  const url = await authorize;
+  const next = new URL(url.searchParams.get("redirect_to")!).searchParams.get("next")!;
+  const back = await completeGoogleSignIn(page, { email }, next);
+  await page.goto(back.pathname);
+  return url;
 }
 
 test.describe("accept page", () => {
@@ -548,11 +558,11 @@ test.describe("accept page", () => {
     // The preview is not called until sign-in.
     expect((await requests.done()).filter((r) => r.url.includes("/api/v1/invitations/"))).toEqual([]);
 
-    await page.getByRole("link", { name: "Sign in", exact: true }).click();
+    await page.getByRole("link", { name: "Sign in with Google", exact: true }).click();
     await expect(page).toHaveURL(/\/sign-in\?next=%2Finvite$/);
     expect(page.url()).not.toContain(token);
     expect((await storage(page))[TOKEN_KEY]).toBe(token);
-    await signInThroughTheForm(page, invitee.email);
+    await signInWithGoogle(page, invitee.email);
 
     await expect(page).toHaveURL(/\/invite$/);
     await expect(page.getByRole("heading", { level: 1, name: `Join ${LEE}` })).toBeVisible();
@@ -567,7 +577,7 @@ test.describe("accept page", () => {
     expect(await tokenLeaks(token)).toEqual([]);
   });
 
-  test("new user end to end: sign up, check email (resend keeps next), confirmation link, accept, joined", async ({ page, context }, info) => {
+  test("new user end to end: Continue with Google, the token survives the round trip, accept, joined", async ({ page, context }, info) => {
     const { invitee } = cast(info);
     const { spaceId } = await setupAdmin(context, info);
     const { token } = await seedInvitation({ space_id: spaceId, email: invitee.email });
@@ -575,44 +585,18 @@ test.describe("accept page", () => {
     const requests = recordRequests(page);
 
     await page.goto(`/invite#token=${token}`);
-    await page.getByRole("link", { name: "Create an account" }).click();
-    await expect(page).toHaveURL(/\/sign-up\?next=%2Finvite$/);
-    await expect(page.locator("#email")).toHaveValue("");
-    await page.locator("#email").fill(invitee.email);
-    await page.locator("#password").fill("Goodpass1");
-    const signUp = page.waitForRequest((r) => r.url().includes("/auth/v1/signup"));
-    await page.locator("main form").getByRole("button", { name: "Create account" }).click();
-    // The confirmation email's link is told to come back through /auth/callback with next=/invite (no token in it).
-    const redirect = new URL((await signUp).url()).searchParams.get("redirect_to")!;
-    expect(new URL(redirect).pathname).toBe("/auth/callback");
-    expect(new URL(redirect).searchParams.get("next")).toBe("/invite");
-    expect(redirect).not.toContain(token);
-
-    // Check your email: the destination is kept, and a resent email goes back to the invitation too.
-    await expect(page).toHaveURL(/\/check-email\?next=%2Finvite$/);
-    // Skip the 60 second wait between emails: the page reads the send time from sessionStorage.
-    await page.evaluate(() => sessionStorage.setItem("hemfin-pending-sent-at", String(Date.now() - 61_000)));
-    await page.reload();
-    await expect(page.getByTestId("resend")).toBeEnabled();
-    const resend = page.waitForRequest((r) => r.url().includes("/auth/v1/resend"));
-    await page.getByTestId("resend").click();
-    const resent = new URL(new URL((await resend).url()).searchParams.get("redirect_to")!);
-    expect(resent.pathname).toBe("/auth/callback");
-    expect(resent.searchParams.get("next")).toBe("/invite");
+    await page.getByRole("link", { name: "Sign in with Google", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-in\?next=%2Finvite$/);
     expect((await storage(page))[TOKEN_KEY]).toBe(token);
 
-    // "Wrong address? Start again" keeps the destination as well.
-    await expect(page.getByRole("link", { name: "Start again" })).toHaveAttribute("href", "/sign-up?next=%2Finvite");
+    // The Google redirect is told to come back through /auth/callback with next=/invite (no token in it).
+    const authorize = await signInWithGoogle(page, invitee.email);
+    const redirect = authorize.searchParams.get("redirect_to")!;
+    expect(new URL(redirect).pathname).toBe("/auth/callback");
+    expect(new URL(redirect).searchParams.get("next")).toBe("/invite");
+    expect(authorize.toString()).not.toContain(token);
 
-    // The confirmation link (PKCE code, exchanged by the server), then the invitation resumes from sessionStorage.
-    // The browser's cookies (including the PKCE verifier set by sign-up) go with this request. The redirect is
-    // read, not followed: `next start -H 127.0.0.1` builds its Location with the host name "localhost", which
-    // would be another origin (and another sessionStorage) here. In production the Location is the site itself.
-    const callback = await page.request.get(`/auth/callback?code=${mockAuthCode(invitee)}&next=%2Finvite`, { maxRedirects: 0 });
-    expect(callback.status()).toBe(307);
-    expect(new URL(callback.headers()["location"]).pathname).toBe("/invite");
-    expect(new URL(callback.headers()["location"]).search).toBe("");
-    await page.goto("/invite");
+    // Back on /invite after the callback, the invitation resumes from sessionStorage.
     await expect(page.getByRole("heading", { level: 1, name: `Join ${LEE}` })).toBeVisible();
     await page.getByTestId("invite-accept").click();
     await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
@@ -650,22 +634,18 @@ test.describe("accept page", () => {
     await expect(page.getByRole("heading", { level: 1, name: `You joined ${LEE}` })).toBeVisible();
   });
 
-  test("signed out: Create an account keeps the token, pre-fills nothing, and shows none", async ({ page, context }, info) => {
+  test("signed out: the sign-in page keeps the token, shows none, and an old /sign-up link lands there", async ({ page, context }, info) => {
     const { invitee } = cast(info);
     const { spaceId } = await setupAdmin(context, info);
     const { token } = await seedInvitation({ space_id: spaceId, email: invitee.email });
     await context.clearCookies();
     await page.goto(`/invite#token=${token}`);
-    await page.getByRole("link", { name: "Create an account" }).click();
-    await expect(page).toHaveURL(/\/sign-up\?next=%2Finvite$/);
-    await expect(page.getByLabel("Email")).toHaveValue("");
+    await expect(page.getByTestId("invite-signed-out")).toBeVisible(); // the token is stored by now
+    await expect(page.getByRole("link", { name: "Create an account" })).toHaveCount(0);
+    await page.goto("/sign-up?next=%2Finvite");
+    await expect(page).toHaveURL(/\/sign-in\?next=%2Finvite$/);
+    await expect(page.getByTestId("google-button")).toBeVisible();
     expect(await page.content()).not.toContain(token);
-    expect((await storage(page))[TOKEN_KEY]).toBe(token);
-    // Signing up goes to "check your email"; the token is still held for the return.
-    await page.getByLabel("Email").fill(invitee.email);
-    await page.locator("#password").fill("Goodpass1");
-    await page.locator("main form").getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL(/\/check-email\?next=%2Finvite$/);
     expect((await storage(page))[TOKEN_KEY]).toBe(token);
   });
 
@@ -708,8 +688,8 @@ test.describe("accept page", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Join a household" })).toBeVisible();
     await expect(page).toHaveURL(/\/invite$/);
     expect(Object.keys(await storage(page)).filter((k) => k.startsWith("hemfin-") && k !== TOKEN_KEY)).toEqual([]);
-    await page.getByRole("link", { name: "Sign in", exact: true }).click();
-    await signInThroughTheForm(page, invitee.email);
+    await page.getByRole("link", { name: "Sign in with Google", exact: true }).click();
+    await signInWithGoogle(page, invitee.email);
     await expect(page.getByRole("heading", { level: 1, name: `Join ${LEE}` })).toBeVisible();
   });
 
@@ -812,7 +792,7 @@ test.describe("accept page", () => {
     // A stray token as well (a second, unused invitation opened in this tab).
     await page.evaluate((t) => sessionStorage.setItem("hemfin-invite-token", t), token);
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expect(page).toHaveURL(/\/sign-in/);
     expect(Object.keys(await storage(page)).filter((k) => k.startsWith("hemfin-"))).toEqual([]);
   });

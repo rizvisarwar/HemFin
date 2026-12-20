@@ -1,32 +1,9 @@
 "use client";
 
 import { memberLabel } from "@/components/finance/finance-parts";
-import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { rangeError } from "@/lib/finance/common";
 import type { MemberResponse } from "@/lib/api";
-
-/** From and To (inclusive), side by side from md. The message sits under To (finance.md 3.6). */
-export function DateRangeFields({
-  prefix,
-  from,
-  to,
-  onChange,
-}: {
-  prefix: string;
-  from: string;
-  to: string;
-  onChange: (next: { from: string; to: string }) => void;
-}) {
-  const error = rangeError(from, to);
-  return (
-    <>
-      <Field id={`${prefix}-from`} type="date" label="From" value={from} onChange={(e) => onChange({ from: e.target.value, to })} />
-      <Field id={`${prefix}-to`} type="date" label="To" value={to} error={error} onChange={(e) => onChange({ from, to: e.target.value })} />
-    </>
-  );
-}
 
 /** The "Applies to" filter (household only): All, Whole household or one member (finance.md 4.1). Not `AppliesToSelect`, whose "" means the household. */
 export function AppliesFilter({

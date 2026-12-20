@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -81,6 +82,13 @@ class IncomeEntry(Base):
         CheckConstraint("amount > 0", name="ck_income_entries_amount_positive"),
         CheckConstraint("source IN ('manual', 'import')", name="ck_income_entries_source"),
         Index("ix_income_entries_space_id_received_on", "space_id", "received_on", "id"),
+        Index(
+            "ix_income_entries_space_id_received_on_created_at",
+            "space_id",
+            text("received_on DESC"),
+            text("created_at DESC"),
+            text("id DESC"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

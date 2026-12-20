@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,6 +27,13 @@ class Expense(Base):
         CheckConstraint("amount > 0", name="ck_expenses_amount_positive"),
         CheckConstraint("source IN ('manual', 'import')", name="ck_expenses_source"),
         Index("ix_expenses_space_id_spent_on", "space_id", "spent_on", "id"),
+        Index(
+            "ix_expenses_space_id_spent_on_created_at",
+            "space_id",
+            text("spent_on DESC"),
+            text("created_at DESC"),
+            text("id DESC"),
+        ),
         Index("ix_expenses_category_id", "category_id"),
     )
 

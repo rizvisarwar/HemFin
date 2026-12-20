@@ -2,6 +2,8 @@
 
 Status: v1 (HEM-002). Owner: Designer. Built by: HEM-003. Tokens, type and component states are in `design-system.md`.
 
+> **Superseded in part (HEM-035).** Sections 2 to 4 and 8 (navigation, top bar, sidebar, rail, bottom bar, More sheet) are replaced by `minimal-ui.md` section 8: four destinations, an account menu, no desktop top bar, no More sheet, no notifications bell. The space switcher behaviour in section 4.2 still holds. The page header and empty-state patterns still apply, restyled by the tokens in `design-system.md`.
+
 The shell is the frame every signed-in screen sits in: a top bar with the space switcher, bottom navigation on phones, a sidebar from tablet width up, and a page header and empty-state pattern inside the content area. Wireframes are schematic. Widths are labelled, and they are not drawn to scale.
 
 ---
@@ -347,6 +349,8 @@ Examples (copy is final for HEM-003 placeholders):
 ---
 
 ## 7. Sign-in page
+
+> Superseded by HEM-031 (2026-12-20): sign-in is Google only. The email and password form, sign-up, "Create an account", reset and check-email described here no longer exist; see `auth-flows.md`.
 
 Used by `/sign-in` and, later, the sign-up and reset pages, which reuse the same layout. HEM-003 builds this as a placeholder form with no working auth.
 

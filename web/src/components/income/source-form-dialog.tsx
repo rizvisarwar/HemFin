@@ -54,7 +54,7 @@ export function SourceFormDialog(props: SourceFormDialogProps) {
       <PendingFormDialog
         open={props.open}
         onOpenChange={props.onOpenChange}
-        title={props.source ? "Edit source" : "Add a source"}
+        title={props.source ? "Edit earnings source" : "Add an earnings source"}
         status={reference.status}
         onRetry={reference.retry}
       />
@@ -99,7 +99,7 @@ function LoadedSourceForm({ open, onOpenChange, spaceId, source, reference, onSa
       busy={busy}
       initialFocus={() => document.getElementById("name")}
       finalFocus={finalFocus}
-      title={editing ? "Edit source" : "Add a source"}
+      title={editing ? "Edit earnings source" : "Add an earnings source"}
       headerExtra={<SpaceBadge type={space.type} label={space.name} />}
       footer={
         <>

@@ -42,7 +42,7 @@ The page has three parts, in this order:
 | | Shown to the people you share ...     | |  hint
 | | Email                                 | |
 | | [__________________________ (grey)]   | |  read-only
-| | This is the address you sign in ...   | |
+| | This is the email of the Google ...   | |
 | | Phone                                 | |
 | | [ Netherlands (+31)          v ]      | |  44 px combobox, full width
 | | [____________________________]        | |  44 px tel input, full width
@@ -220,7 +220,7 @@ Rules:
 | Field | Input | Hint | Validation |
 |---|---|---|---|
 | Display name | text, max 80 | "Shown to the people you share a household with." | Over 80: "Use at most 80 characters." |
-| Email | read-only, no `name` (never posted) | "This is the address you sign in with. Changing it is not available yet, so keep using this one for now." | none |
+| Email | read-only, no `name` (never posted) | "This is the email of the Google account you sign in with. It cannot be changed here." | none |
 | Phone country | combobox (countries, with dial code) | Shown with the phone field | If a number is typed without "+" and no country is chosen: "Choose the country this number belongs to." |
 | Phone number | tel | "Optional. Pick the country, then type the number. We save it in international format." | API 422: "Not a valid phone number." |
 | Base currency | combobox (ISO-4217, searchable) | "Totals and reports are shown in this currency. Example: {money}" | Not from list: "Choose a currency from the list." |

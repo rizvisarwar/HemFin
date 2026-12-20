@@ -4,7 +4,9 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { setActiveSpace } from "@/app/actions";
 import { ToastProvider, useToast } from "@/components/ui/toast";
+import type { ShellUser } from "@/lib/account";
 import { recallSpaceName, rememberSpaceNames } from "@/lib/households/flash";
+import type { SidebarPref } from "@/lib/sidebar";
 import { AppShell } from "./app-shell";
 import { NAV_ITEMS } from "./nav-items";
 import type { SpaceSummary } from "./types";
@@ -46,6 +48,8 @@ interface ShellProps {
   spaces: SpaceSummary[];
   initialSpaceId: string;
   staleSpaceId?: string;
+  user: ShellUser;
+  sidebarPref: SidebarPref;
 }
 
 /**
@@ -63,7 +67,7 @@ export function AppShellClient(props: ShellProps) {
   );
 }
 
-function ShellInner({ children, userId, spaces, initialSpaceId, staleSpaceId }: ShellProps) {
+function ShellInner({ children, userId, spaces, initialSpaceId, staleSpaceId, user, sidebarPref }: ShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
@@ -138,6 +142,8 @@ function ShellInner({ children, userId, spaces, initialSpaceId, staleSpaceId }: 
               onSpaceChange={onSpaceChange}
               navItems={NAV_ITEMS}
               currentPath={pathname}
+              user={user}
+              sidebarPref={sidebarPref}
             >
               {children}
             </AppShell>

@@ -789,6 +789,8 @@ Settings has no empty state: a household always has a name and an owner.
 +-------------------------------------------+
 ```
 
+> Superseded by HEM-031 (2026-12-20): sign-in is Google only. There is no "Create an account" or sign-up page; the one button is "Sign in with Google".
+
 - "Sign in" and "Create an account" carry the token forward (kept in `sessionStorage` by HEM-016). The sign-in and sign-up pages show no token.
 - Sign-up pre-fills nothing from the invitation.
 - After auth, the user returns to `/invite`. The page is the same as state C.

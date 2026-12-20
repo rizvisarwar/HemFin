@@ -15,6 +15,12 @@ export interface SpaceSwitcherProps {
   onSelect: (spaceId: string) => void;
   manageHref?: string; // default "/household"
   createHouseholdHref?: string; // default "/household/new"
+  /**
+   * `bar`: the phone top bar (compact, name cut at 14 characters, menu is a bottom sheet).
+   * `sidebar`: inside the sidebar. A full pill when expanded, the space icon alone when collapsed
+   * (`sb-closed:`), and the menu opens below it, aligned to its left edge.
+   */
+  variant?: "bar" | "sidebar";
 }
 
 /** Phone trigger shows this many characters of the name (docs/design/households.md 6.9). */
@@ -57,7 +63,9 @@ export function SpaceSwitcher({
   onSelect,
   manageHref = "/household",
   createHouseholdHref = "/household/new",
+  variant = "bar",
 }: SpaceSwitcherProps) {
+  const sidebar = variant === "sidebar";
   const hydrated = useHydrated(); // the trigger stays disabled until its click handler exists
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
@@ -145,35 +153,43 @@ export function SpaceSwitcher({
           }
         }}
         className={cn(
-          "inline-flex h-11 w-full max-w-44 items-center gap-2 rounded-full border border-border px-3 text-small font-medium text-foreground transition-colors duration-150 ease-out",
+          "inline-flex h-11 items-center gap-2 rounded-full border border-border px-3 text-small font-medium text-foreground transition-colors duration-150 ease-out",
+          sidebar ? "w-full sb-closed:size-11 sb-closed:justify-center sb-closed:px-0" : "max-w-44",
           active.type === "personal" ? "bg-personal-subtle" : "bg-household-subtle",
         )}
       >
         <SpaceIcon type={active.type} />
-        <span className="truncate md:hidden">{truncateCodePoints(active.name, PHONE_NAME_MAX)}</span>
-        <span className="hidden truncate md:inline">{active.name}</span>
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        {sidebar ? (
+          <span className="min-w-0 flex-1 truncate text-left sb-closed:hidden">{active.name}</span>
+        ) : (
+          <>
+            <span className="truncate md:hidden">{truncateCodePoints(active.name, PHONE_NAME_MAX)}</span>
+            <span className="hidden truncate md:inline">{active.name}</span>
+          </>
+        )}
+        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground", sidebar && "sb-closed:hidden")} />
       </button>
 
       {open ? (
         <>
           {/* Outside tap or click closes. On phone it dims the page; from md up it is invisible. */}
-          <div aria-hidden="true" className="fixed inset-0 z-40 bg-black/40 md:bg-transparent" onClick={() => close(false)} />
+          <div aria-hidden="true" className="fixed inset-0 z-40 bg-foreground/20 dark:bg-black/60 md:bg-transparent md:dark:bg-transparent" onClick={() => close(false)} />
           <div
             ref={popup}
             onKeyDown={onKeyDown}
             data-testid="space-switcher-popup"
             className={cn(
-              "z-50 flex flex-col overflow-y-auto bg-popover text-popover-foreground shadow-level-2",
+              "z-50 flex flex-col overflow-y-auto bg-popover text-popover-foreground",
               // Phone: bottom sheet.
-              "fixed inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t border-border pb-[env(safe-area-inset-bottom)]",
-              // md and up: dropdown aligned to the trigger's right edge.
-              "md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-2 md:max-h-[70dvh] md:w-70 md:rounded-lg md:border",
+              "fixed inset-x-0 bottom-0 max-h-[85dvh] rounded-t-3xl border-t border-border pb-[env(safe-area-inset-bottom)]",
+              // md and up: dropdown aligned to the trigger's right edge (top bar) or left edge (sidebar).
+              "md:absolute md:inset-x-auto md:bottom-auto md:top-full md:mt-2 md:max-h-[70dvh] md:w-70 md:rounded-xl md:border",
+              sidebar ? "md:left-0" : "md:right-0",
             )}
           >
             <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border md:hidden" />
             <div className="flex items-center justify-between gap-2 px-4 pt-2 md:hidden">
-              <p className="text-h3">Switch space</p>
+              <p className="text-section-title">Switch space</p>
               <button
                 type="button"
                 aria-label="Close"
@@ -231,7 +247,7 @@ export function SpaceSwitcher({
                   role="menuitem"
                   tabIndex={-1}
                   onClick={() => setOpen(false)}
-                  className="flex min-h-11 items-center rounded-md px-3 text-body font-medium text-primary hover:bg-accent"
+                  className="flex min-h-11 items-center rounded-md px-3 text-body font-medium text-warm hover:bg-accent"
                 >
                   {link.label}
                 </Link>

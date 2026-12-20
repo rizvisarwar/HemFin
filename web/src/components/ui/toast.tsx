@@ -59,7 +59,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             data-testid="toast"
-            className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-lg border border-border bg-popover py-1 pl-4 pr-1 text-body text-popover-foreground shadow-lg"
+            className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-lg bg-primary py-1 pl-4 pr-1 text-body text-primary-foreground [&_button]:text-primary-foreground [&_button:hover]:bg-primary-foreground/15"
           >
             <span className="min-w-0 flex-1 break-words py-2">{t.message}</span>
             <Button type="button" variant="ghost" size="icon" onClick={() => dismiss(t.id)}>

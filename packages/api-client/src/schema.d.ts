@@ -530,6 +530,26 @@ export interface paths {
         patch: operations["change_member_role_api_v1_spaces__space_id__members__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/spaces/{space_id}/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List expenses and income entries as one list, newest first
+         * @description Ordered by date, then creation time, then id, all descending. The cursor is opaque and stable while records are added. Filter the period with `month`, or with `from` and `to` (inclusive, at most 3 years apart), not both. `category_id` and `contract_id` match expenses only, so they leave out income entries. An income entry has no `category`: it carries `income_source` (id and name) instead.
+         */
+        get: operations["list_transactions_api_v1_spaces__space_id__transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/spaces/{space_id}/transfer-ownership": {
         parameters: {
             query?: never;
@@ -1479,6 +1499,13 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /** Page[TransactionOut] */
+        Page_TransactionOut_: {
+            /** Items */
+            items: components["schemas"]["TransactionOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
         /** ProfileOut */
         ProfileOut: {
             /** Base Currency */
@@ -1749,6 +1776,83 @@ export interface components {
              */
             token: string;
         };
+        /** TransactionCategory */
+        TransactionCategory: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TransactionIncomeSource */
+        TransactionIncomeSource: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TransactionKind
+         * @enum {string}
+         */
+        TransactionKind: "expense" | "income";
+        /**
+         * TransactionOut
+         * @description One expense or income entry. `amount` and `currency` come from `MoneyBase`.
+         *
+         *     Carries every field the edit dialogs need, so the UI opens them without another request.
+         *     Expense only: `category` (always set), `merchant`, `contract_id`. Income only:
+         *     `income_source` (null for an entry with no source). The fields of the other kind are null.
+         */
+        TransactionOut: {
+            /**
+             * Amount
+             * @example 12.50
+             */
+            amount: string;
+            category: components["schemas"]["TransactionCategory"] | null;
+            /** Contract Id */
+            contract_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Currency
+             * @default SEK
+             */
+            currency: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Description */
+            description: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            income_source: components["schemas"]["TransactionIncomeSource"] | null;
+            kind: components["schemas"]["TransactionKind"];
+            /** Member User Id */
+            member_user_id: string | null;
+            /** Merchant */
+            merchant: string | null;
+            source: components["schemas"]["TransactionSource"];
+        };
+        /**
+         * TransactionSource
+         * @enum {string}
+         */
+        TransactionSource: "manual" | "import";
         /** TransferOwnership */
         TransferOwnership: {
             /**
@@ -4310,6 +4414,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transactions_api_v1_spaces__space_id__transactions_get: {
+        parameters: {
+            query?: {
+                /** @description Page size. */
+                limit?: number;
+                /** @description Opaque cursor from `next_cursor`. */
+                cursor?: string | null;
+                /** @description YYYY-MM. */
+                month?: string | null;
+                /** @description On or after (inclusive). */
+                from?: string | null;
+                /** @description On or before (inclusive). At most 3 years after `from`. */
+                to?: string | null;
+                kind?: components["schemas"]["TransactionKind"] | null;
+                category_id?: string | null;
+                contract_id?: string | null;
+                source?: components["schemas"]["TransactionSource"] | null;
+            };
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TransactionOut_"];
+                };
+            };
+            /** @description Not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
                 };
             };
         };

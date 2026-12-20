@@ -53,7 +53,7 @@ export function recallSpaceName(userId: string, id: string): string | null {
 
 /**
  * Removes every HemFin key from this tab's sessionStorage (household names, flash, joined marker,
- * invitation token, pending sign-up email). Call on sign-out. `keep` lists keys to leave alone; only
+ * invitation token). Call on sign-out. `keep` lists keys to leave alone; only
  * the "Sign out" button on /invite uses it, to keep the invitation token (lib/invitations/token.ts).
  */
 export function clearHemfinSession(keep: readonly string[] = []): void {

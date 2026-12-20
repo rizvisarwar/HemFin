@@ -19,13 +19,13 @@ export function HemCard({
     <div
       data-slot="hem-card"
       className={cn(
-        "rounded-lg border border-border text-card-foreground",
+        "rounded-xl border border-border text-card-foreground",
         variant === "muted" ? "bg-muted" : "bg-card",
         variant === "interactive" &&
-          "transition-colors duration-150 ease-out hover:border-accent-foreground/40 focus-within:border-accent-foreground/40",
+          "transition-colors duration-150 ease-out hover:border-input focus-within:border-input",
         space === "personal" && "border-l-2 border-l-personal",
         space === "household" && "border-l-2 border-l-household",
-        padding === "default" && "p-4 md:p-5",
+        padding === "default" && "p-5 md:p-6",
         className,
       )}
       {...props}

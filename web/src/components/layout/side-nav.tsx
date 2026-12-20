@@ -2,92 +2,143 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { ShellUser } from "@/lib/account";
+import { sidebarCookie, type SidebarPref } from "@/lib/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { isActivePath, NAV_GROUP_LABELS } from "./nav-items";
-import type { NavGroup, NavItem } from "./types";
+import { AccountMenu } from "./account-menu";
+import { Logo } from "./logo";
+import { isActivePath } from "./nav-items";
+import { SpaceSwitcher } from "./space-switcher";
+import type { NavItem, SpaceSummary } from "./types";
 
 export interface SideNavProps {
-  items: NavItem[]; // all items, grouped by `group`
+  items: NavItem[];
   currentPath: string;
-  /** Short reminder of the active space, shown at the bottom on desktop. */
-  spaceNote?: string;
-  // Rail (md) vs expanded (xl) is CSS only, so there is no variant prop.
+  user: ShellUser;
+  spaces: SpaceSummary[];
+  activeSpaceId: string;
+  onSpaceChange: (spaceId: string) => void;
+  createHouseholdHref?: string;
+  /** The saved choice from the `hemfin-sidebar` cookie, read on the server. `auto` when there is none. */
+  initialPref: SidebarPref;
 }
 
-const GROUP_ORDER: NavGroup[] = ["overview", "money", "insights", "account"];
+const XL = "(min-width: 80rem)";
 
-export function SideNav({ items, currentPath, spaceNote }: SideNavProps) {
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia(XL);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** True from 1280 px. False on the server, where the CSS (not this value) draws the right width. */
+function useIsXl(): boolean {
+  return React.useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(XL).matches,
+    () => false,
+  );
+}
+
+/**
+ * The sidebar from md up (docs/design/minimal-ui.md 8.4 and 8.5): the wordmark and collapse button,
+ * the space switcher, the four destinations, and the account button at the bottom. A 64 px rail
+ * below 1280 px, 240 px from it; the user's choice is kept in the `hemfin-sidebar` cookie and wins
+ * at every width. Width and labels follow `data-sidebar` through CSS (`sb-open:` and `sb-closed:`),
+ * so the server-rendered page has the right layout before any script runs.
+ */
+export function SideNav({
+  items,
+  currentPath,
+  user,
+  spaces,
+  activeSpaceId,
+  onSpaceChange,
+  createHouseholdHref,
+  initialPref,
+}: SideNavProps) {
+  const [pref, setPref] = React.useState<SidebarPref>(initialPref);
+  const isXl = useIsXl();
+  const expanded = pref === "auto" ? isXl : pref === "open";
+
+  function toggle() {
+    const next = expanded ? "closed" : "open";
+    setPref(next);
+    // The server reads this on the next request. A plain cookie: it holds a layout choice only.
+    document.cookie = sidebarCookie(next);
+  }
+
   return (
-    <nav
-      aria-label="Main"
+    <aside
       data-testid="side-nav"
-      className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-18 shrink-0 flex-col overflow-y-auto border-r border-border bg-background py-3 md:flex xl:w-64"
+      data-sidebar={pref}
+      data-expanded={expanded}
+      className="sticky top-0 hidden h-dvh shrink-0 md:block"
     >
-      <div className="flex-1">
-        {GROUP_ORDER.map((group, idx) => {
-          const groupItems = items.filter((i) => i.group === group);
-          if (groupItems.length === 0) return null;
-          return (
-            <div key={group} className={cn(idx > 0 && "mt-3 xl:mt-6")}>
-              <p
-                className={cn(
-                  "hidden px-6 pb-1 text-small text-muted-foreground xl:block",
-                )}
-              >
-                {NAV_GROUP_LABELS[group]}
-              </p>
-              {idx > 0 ? (
-                <div aria-hidden="true" className="mx-4 mb-3 border-t border-border xl:hidden" />
-              ) : null}
-              <ul className="flex flex-col items-center gap-1 px-3 xl:items-stretch xl:gap-0">
-                {groupItems.map((item) => {
-                  const active = isActivePath(currentPath, item.href);
-                  const Icon = item.icon;
-                  const count = item.badgeCount ?? 0;
-                  return (
-                    <li key={item.key} className="xl:w-full">
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <Link
-                              href={item.href}
-                              aria-label={count > 0 ? `${item.label}, ${count} unread` : item.label}
-                              aria-current={active ? "page" : undefined}
-                              className={cn(
-                                "relative flex size-12 items-center justify-center rounded-md text-foreground transition-colors duration-150 ease-out hover:bg-accent xl:h-11 xl:w-full xl:justify-start xl:gap-3 xl:px-3",
-                                active &&
-                                  "bg-accent text-accent-foreground before:absolute before:inset-y-2 before:-left-3 before:w-0.5 before:rounded-full before:bg-primary xl:before:-left-3",
-                              )}
-                            />
-                          }
-                        >
-                          <Icon aria-hidden="true" className="size-5 shrink-0" />
-                          <span className="hidden flex-1 text-body xl:inline">{item.label}</span>
-                          {count > 0 ? (
-                            <span
-                              aria-hidden="true"
-                              className="absolute right-1 top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-caption text-destructive-foreground xl:static xl:ml-auto"
-                            >
-                              {count > 99 ? "99+" : count}
-                            </span>
-                          ) : null}
-                        </TooltipTrigger>
-                        <TooltipContent side="right" className="xl:hidden">
-                          {item.label}
-                        </TooltipContent>
-                      </Tooltip>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
+      {/* The width lives on the inner column, so it can follow data-sidebar. */}
+      <div className="flex h-full w-16 flex-col gap-3 border-r border-border bg-background px-2 py-3 sb-open:w-60">
+        <div className="flex items-center justify-between gap-1 sb-closed:flex-col sb-closed:justify-start">
+          <Logo href="/dashboard" showWordmark={false} className="px-1 sb-open:hidden" />
+          <Logo href="/dashboard" className="px-1 sb-closed:hidden" />
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+            aria-expanded={expanded}
+            data-testid="sidebar-toggle"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 ease-out hover:bg-accent hover:text-foreground"
+          >
+            {expanded ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}
+          </button>
+        </div>
+
+        <SpaceSwitcher
+          variant="sidebar"
+          spaces={spaces}
+          activeSpaceId={activeSpaceId}
+          onSelect={onSpaceChange}
+          createHouseholdHref={createHouseholdHref}
+        />
+
+        <nav aria-label="Main" data-testid="side-nav-links" className="flex-1">
+          <ul className="flex flex-col gap-1">
+            {items.map((item) => {
+              const active = isActivePath(currentPath, item.href);
+              const Icon = item.icon;
+              const link = (
+                <Link
+                  href={item.href}
+                  aria-label={item.label}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex h-11 w-full items-center gap-3 rounded-lg px-3 text-body text-foreground transition-colors duration-150 ease-out hover:bg-accent sb-closed:size-11 sb-closed:justify-center sb-closed:px-0",
+                    active && "bg-accent",
+                  )}
+                >
+                  <Icon aria-hidden="true" className="size-5 shrink-0" />
+                  <span className="truncate sb-closed:hidden">{item.label}</span>
+                </Link>
+              );
+              return (
+                <li key={item.key}>
+                  {expanded ? (
+                    link
+                  ) : (
+                    <Tooltip>
+                      <TooltipTrigger render={link} />
+                      <TooltipContent side="right">{item.label}</TooltipContent>
+                    </Tooltip>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <AccountMenu user={user} variant="popover" />
       </div>
-      {spaceNote ? (
-        <p className="hidden px-6 pt-3 text-small text-muted-foreground xl:block">{spaceNote}</p>
-      ) : null}
-    </nav>
+    </aside>
   );
 }

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Roboto } from "next/font/google";
 import { createClient } from "@/lib/supabase/client";
-import { mapAuthError } from "@/lib/auth/errors";
+import { oauthStartMessage } from "@/lib/auth/errors";
 import { sanitizeNext } from "@/lib/auth/next-path";
 
 // Scoped to this button only (applied through its className); the rest of the app stays on Inter.
@@ -39,12 +39,12 @@ export function GoogleButton({
         options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(target)}` },
       });
       if (error) {
-        onError(mapAuthError(error, "oauth").message);
+        onError(oauthStartMessage(error));
         setBusy(false);
       }
       // On success the browser is navigating to Google.
     } catch {
-      onError(mapAuthError({ message: "network" }, "oauth").message);
+      onError(oauthStartMessage({ message: "network" }));
       setBusy(false);
     }
   }
@@ -66,15 +66,5 @@ export function GoogleButton({
       </svg>
       <span>Continue with Google</span>
     </button>
-  );
-}
-
-export function OrDivider() {
-  return (
-    <div className="flex items-center gap-3" aria-hidden="true">
-      <span className="h-px flex-1 bg-border" />
-      <span className="text-small text-muted-foreground">or</span>
-      <span className="h-px flex-1 bg-border" />
-    </div>
   );
 }
