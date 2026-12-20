@@ -137,6 +137,8 @@ The ticket: a smaller, persistent "Import from CSV" action in the dashboard head
 
 ### 3.3 First-run banner (dismissible)
 
+> Superseded by HEM-031 (2026-12-20): sign-in is Google only, so "after sign-up" now means after the first Google sign-in.
+
 The ticket: an optional first-run banner after sign-up, dismissible, and the dismissal is remembered.
 
 ```

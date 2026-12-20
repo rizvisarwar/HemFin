@@ -59,6 +59,20 @@ HEM-010 (auth flows), HEM-016 (invitation accept page), HEM-008 (JWT verificatio
 - `docs/design/app-shell.md` and `households.md` still show "Create an account" in wireframes (historic specs); not rewritten.
 - Wrong-Google-account case on `/invite` relies on the existing generic state (HEM-016); no new copy.
 
+### 2026-12-20 Engineer: round 2 (fixes for review round 1)
+1. **Blocking, fixed.** `docs/deploy.md` section 2 step 5 and the `_email_is_verified` docstring now state both claims as assumptions marked UNVERIFIED: (a) with the Email provider off a user cannot change the `email` claim; (b) a Google sign-in only yields a session for a Google-verified address (the API ignores `user_metadata.email_verified` by design, so absent counts as verified). Added a "Live checks before relying on this" list to deploy.md, repeated here because it is not done yet:
+   - **Check 1:** with the Email provider off, on a test account try `supabase.auth.updateUser({ email })`. It must be rejected, or the access token `email` claim must not change before confirmation.
+   - **Check 2:** sign in with a Google account whose address is not a Gmail or Workspace one and decode the access token (`email`, `app_metadata.provider`, `user_metadata.email_verified`).
+   - **Check 3:** confirm Authentication > Sign In / Providers: Email off, Google on, Anonymous off, no other provider.
+   - **If check 1 or 2 fails**, invitation acceptance needs an API change before real invitations are sent: accept only when `app_metadata.provider` is `google` and the Google identity's `email_verified` is true, read from `GET /auth/v1/user` (`identities[].identity_data`) with the user's own access token. That needs no `service_role` key; reading other users' identities would, and we deliberately hold none. No new secrets were added.
+2. **Nit 2, fixed.** deploy.md step 5 now says to check Authentication > Users for rows with no `email_confirmed_at` before turning Email off, since a Google sign-in may link to them.
+3. **Nit 3, fixed.** One-line "Superseded by HEM-031 (2026-12-20)" notes added to `app-shell.md` section 7, `households.md` (invitation sign-in bullets) and `import.md` section 3.3.
+4. **Nit 4, fixed.** `supabase/config.jsonc`: reworded the `email_sent` and `token_verifications` comments, removed the disabled SMS and MFA-phone OTP templates. All those providers stay `enabled: false`; no behaviour change.
+5. **Nit 5, fixed.** `auth.spec.ts`: the test now compares the button width with its parent panel (the card's content width) within 1 px.
+6. Kept as is (reviewer agreed). 7. Skipped per PM (HEM-034 replaces the landing page).
+
+Results: see the PR comment and the report to the PM for the commands run.
+
 ## Review
 ### 2026-12-20 Reviewer: Round 1, CHANGES_REQUESTED
 

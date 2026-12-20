@@ -348,6 +348,8 @@ Examples (copy is final for HEM-003 placeholders):
 
 ## 7. Sign-in page
 
+> Superseded by HEM-031 (2026-12-20): sign-in is Google only. The email and password form, sign-up, "Create an account", reset and check-email described here no longer exist; see `auth-flows.md`.
+
 Used by `/sign-in` and, later, the sign-up and reset pages, which reuse the same layout. HEM-003 builds this as a placeholder form with no working auth.
 
 ### 7.1 Phone (375 px)

@@ -228,7 +228,7 @@
     // },
 
     "rate_limit": {
-      // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
+      // Emails per hour. Unused: the Email provider is off and Supabase sends no mail (HEM-031).
       "email_sent": 2,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
@@ -238,7 +238,7 @@
       "token_refresh": 150,
       // Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).
       "sign_in_sign_ups": 30,
-      // Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address.
+      // Token verifications (code exchanges) per 5 minutes per IP address. Email OTP is off.
       "token_verifications": 30,
       // Number of Web3 logins that can be made in a 5 minute interval per IP address.
       "web3": 30
@@ -264,8 +264,7 @@
       "enabled": false,
       // If enabled, users need to confirm their phone number before signing in.
       "enable_confirmations": false,
-      // Template for sending OTP to users
-      "template": "Your code is {{ .Code }}",
+      // The phone provider is off; no SMS is sent.
       // Controls the minimum amount of time that must pass before sending another sms otp.
       "max_frequency": "5s",
 
@@ -322,7 +321,6 @@
         "enroll_enabled": false,
         "verify_enabled": false,
         "otp_length": 6,
-        "template": "Your code is {{ .Code }}",
         "max_frequency": "5s"
       },
 

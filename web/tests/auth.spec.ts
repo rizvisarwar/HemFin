@@ -77,11 +77,14 @@ test.describe("sign in", () => {
     await shot(page, info, "sign-in");
   });
 
-  test("the button is at least 44 px tall and as wide as the card", async ({ page }) => {
+  test("the button is at least 44 px tall and fills the card's content width", async ({ page }) => {
     await page.goto("/sign-in");
-    const box = await page.getByTestId("google-button").boundingBox();
+    const button = page.getByTestId("google-button");
+    const box = await button.boundingBox();
+    // The button's parent is the panel inside the card, so its width is the card's content width.
+    const content = await button.locator("xpath=..").boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
-    expect(box?.width).toBeGreaterThanOrEqual(200);
+    expect(box && content && Math.abs(box.width - content.width)).toBeLessThanOrEqual(1);
   });
 
   test("Continue with Google starts a PKCE sign-in that returns to /auth/callback with next", async ({ page }) => {
