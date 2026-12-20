@@ -21,7 +21,43 @@ HEM-010 (auth flows), HEM-016 (invitation accept page), HEM-008 (JWT verificatio
 - Invitation safety rests on Supabase settings, not on code: Email provider OFF (no unconfirmed-email sessions, the user cannot change `email`), Google the only provider (it returns only verified addresses), anonymous sign-ins OFF. These are manual dashboard steps (`docs/deploy.md` section 2) and the API cannot check them.
 
 ## Handoff log
-<!-- Append dated entries below. -->
+### 2026-12-20 Engineer: implemented, In Review
+**PR:** https://github.com/rizvisarwar/HemFin/pull/52
+
+**What changed**
+- `/sign-in` is one Continue with Google button (`components/auth/sign-in-panel.tsx`), with the "Sign in again to continue." notice and the error states. `?next=` goes through Google as `redirectTo=/auth/callback?next=...`; the invitation token stays in sessionStorage and never in a URL.
+- `/auth/callback`: `error=access_denied` without a code goes to `/sign-in?error=cancelled`; any other failure goes to `/sign-in?error=failed` (was `error=link`). Copy lives in `lib/auth/errors.ts` (trimmed to Google messages; no provider text is shown).
+- `/sign-up` is a `next.config.ts` redirect to `/sign-in` (the query string is passed on; `sanitizeNext` runs on the sign-in side, so an off-site `next` is never followed). A page-level redirect failed the `cacheComponents` build.
+- Removed: check-email, forgot-password, reset-password, sign-up pages; sign-in, sign-up, forgot, reset, check-email components; `lib/auth/password.ts` and its test; `PasswordRules` and `OrDivider`; the pending-email helpers; the mock's signup, recover and resend routes. Kept: `cooldown.tsx` and `cooldownRemaining` (invitation resend), `useFocusFirstInvalid` (household and invitation forms).
+- `/invite` signed-out state now has one link, "Sign in with Google", and no "Create an account".
+- Profile email hint: "This is the email of the Google account you sign in with. It cannot be changed here." No password or email-change section existed.
+- API: `_email_is_verified` unchanged in behaviour; docstring updated for the new settings; tests added with Google-style claims (provider google, `user_metadata.email_verified` true, no top-level claim, plus the anonymous case).
+- supabase: all four template pairs deleted (including `invite.*`, which nothing references; Resend sends invitations from the API) and the `template`, password and email-confirmation config removed. `auth.email.enabled` is `false` locally. `google.enabled` stays `false` with a comment on enabling it.
+- Docs: `deploy.md` section 2 steps 5 to 7 rewritten (Email provider OFF, Google ON, anonymous OFF; SMTP step removed), README, PROJECT_PLAN, `design/auth-flows.md` (removed flows listed with date and reason), `design/profile.md`, board (HEM-024 Done #34, this row added).
+
+**What the user must do (manual, before or at deploy)**
+1. Supabase dashboard > Authentication > Sign In / Providers: turn the **Email** provider OFF, **Google** ON (paste the Google client ID and secret), **Anonymous sign-ins** OFF, and make sure no other provider is on.
+2. Google Cloud console: OAuth consent screen publishing status **In production** (not Testing), scopes `openid email profile`, authorised redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. Supabase URL Configuration: Site URL and the `/auth/callback` redirect URLs stay as they are.
+4. Existing email and password accounts (for example the ones from the 2026-11-26 and 2026-11-27 demos): sign in once with Google using the same address and check it links to the same user (same `sub`, same personal space). UNVERIFIED. Do this before turning the Email provider off, so you can roll back.
+5. Optional: delete the Supabase custom SMTP settings (Resend) now that Supabase sends no mail. The API's Resend key stays.
+
+**How to verify**
+- `web/`: `npm run lint`, `npm test`, `npm run build`, `npx playwright test`. `api/`: ruff, ruff format, mypy, pytest.
+- Live: `/sign-in` shows one button; cancel at Google, which returns to `/sign-in?error=cancelled` with the cancelled message; sign in, which lands on the dashboard; sign out; open an invitation link signed out, sign in with the invited Google address and accept.
+
+**Test results (this worktree)**
+- `npm run lint`: pass. `npm test`: 125 pass, 0 fail. `npm run build`: pass. `npx playwright test` (phone, tablet, desktop): 763 passed, 20 skipped, 0 failed (one earlier run had a flaky expense-filter test, `expenses.spec.ts:231`, on tablet and desktop under load; it passed on re-run and the code is unrelated).
+- `ruff check`, `ruff format --check`, `mypy src`: pass. `pytest`: 200 passed, 137 skipped (the skips need `DATABASE_URL`; no database was available here).
+- uv was not installed in this environment; I installed it with `python -m pip install --user uv` and ran `python -m uv ...`.
+
+**Known limits and follow-ups**
+- The success path of the Google round trip is tested up to the callback (PKCE verifier cookie, code exchange, redirect target), with the Supabase/Google hop stubbed. A real Google sign-in is only checkable live.
+- Landing page (`web/src/app/page.tsx`) still shows "Create account" and "Create a free account" buttons that link to `/sign-in`. Out of scope; suggest a copy follow-up ("Continue with Google").
+- `AuthLayout` brand points still say "Expenses and income, any currency" (a HEM-024 review nit, not touched here).
+- The mock token endpoint still accepts email and password for its internal code exchange. It is test-only and not reachable from the app.
+- `docs/design/app-shell.md` and `households.md` still show "Create an account" in wireframes (historic specs); not rewritten.
+- Wrong-Google-account case on `/invite` relies on the existing generic state (HEM-016); no new copy.
 
 ## Review
 <!-- The reviewer writes APPROVED or CHANGES_REQUESTED with numbered findings here. -->
