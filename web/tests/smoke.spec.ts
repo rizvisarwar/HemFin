@@ -229,7 +229,9 @@ test.describe("app shell", () => {
       await page.goto(route.path);
       await expect(page.getByRole("heading", { level: 1, name: route.h1 })).toBeVisible();
       // A fresh user has no data, so every list screen shows its empty state. Settings has none.
-      if (route.path !== "/settings") await expect(page.locator("[data-slot=empty-state]").first()).toBeVisible();
+      // Overview of an empty Personal space shows the upload prompt instead (HEM-034).
+      if (route.path === "/dashboard") await expect(page.getByTestId("upload-prompt")).toBeVisible();
+      else if (route.path !== "/settings") await expect(page.locator("[data-slot=empty-state]").first()).toBeVisible();
       await expectNoHorizontalScroll(page);
     }
   });

@@ -356,6 +356,32 @@ export function failFinance(who: { email: string }, flags: { list?: boolean; sav
   return post<void>("/__test/finance-fail", { email: who.email, ...flags });
 }
 
+// ---- Bank file analysis (HEM-034) ----------------------------------------------------------------
+
+/** Makes the next `times` commit calls fail (500, 401 or 409), or `null` to stop failing. */
+export function failCommit(who: { email: string }, commit: { status: 500 | 401 | 409; times: number } | null) {
+  return post<void>("/__test/import-mode", { email: who.email, commit_fail: commit });
+}
+
+export interface ImportCalls {
+  /** What the last analyse request carried: the file's name and size, and the `ai_consent` field. */
+  analyze: { space_id: string; filename: string | null; size: number; ai_consent: string | null; parts: string[] } | null;
+  analyze_count: number;
+  /** The last commit request body. */
+  commit: {
+    import_id: string;
+    row_ids: string[];
+    category_overrides: { row_id: string; category_id: string }[];
+    accepted_proposals: string[];
+    rows: { row_id: string; amount: string; kind: string }[];
+  } | null;
+}
+
+/** What the mock API last received on the analyse and commit routes. */
+export function importCalls(who: { email: string }) {
+  return post<ImportCalls>("/__test/import-last", { email: who.email });
+}
+
 /** A calendar date `days` from today in the test runner's time zone, "YYYY-MM-DD". */
 export function isoIn(days: number): string {
   const d = new Date();

@@ -1,8 +1,10 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { CalendarClock, CreditCard, RefreshCw, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { ImportFlow, type FlowPhase } from "@/components/analysis/import-flow";
 import { useFormat } from "@/components/format-provider";
 import { AppPageHeader } from "@/components/layout/app-page-header";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
@@ -114,8 +116,45 @@ function HouseholdPrivacy() {
   );
 }
 
-export function DashboardView({ data, today }: { data: DashboardResponse; today: string }) {
-  if (isFirstRun(data)) {
+/**
+ * Overview. In the Personal space with no expenses and no earnings yet, the centred upload prompt
+ * (minimal-ui.md 11.3) comes first: it replaces the first-run empty state, and contracts do not hide it.
+ * The flow keeps the page while a report or the saved note is on screen, even after the page's data
+ * reloads and the space is no longer empty.
+ */
+export function DashboardView({ data, today, noTransactions = false }: { data: DashboardResponse; today: string; noTransactions?: boolean }) {
+  const space = useActiveSpace();
+  return <DashboardBody key={space.id} data={data} today={today} noTransactions={noTransactions && space.type === "personal"} />;
+}
+
+function DashboardBody({ data, today, noTransactions }: { data: DashboardResponse; today: string; noTransactions: boolean }) {
+  const [started, setStarted] = React.useState(false);
+  const [dismissed, setDismissed] = React.useState(false);
+  const [phase, setPhase] = React.useState<FlowPhase>("upload");
+  const onPhaseChange = React.useCallback((next: FlowPhase) => {
+    setPhase(next);
+    if (next !== "upload") setStarted(true);
+  }, []);
+  const showFlow = !dismissed && (noTransactions || started);
+  const firstRun = isFirstRun(data);
+
+  if (showFlow) {
+    return (
+      <>
+        {firstRun ? <AppPageHeader title="Overview" /> : <OverviewHeader />}
+        <div data-testid="dashboard-import">
+          <ImportFlow variant="overview" onPhaseChange={onPhaseChange} onFinished={() => setDismissed(true)} />
+        </div>
+        {phase === "upload" && !firstRun ? (
+          <div className="mt-10">
+            <Figures data={data} today={today} />
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
+  if (firstRun) {
     return (
       <>
         <AppPageHeader title="Overview" />
@@ -134,18 +173,38 @@ export function DashboardView({ data, today }: { data: DashboardResponse; today:
     );
   }
 
+  return (
+    <>
+      <OverviewHeader />
+      <Figures data={data} today={today} />
+    </>
+  );
+}
+
+function OverviewHeader() {
+  return (
+    <AppPageHeader
+      title="Overview"
+      // The Import entry (HEM-034): one tap to upload a bank file again. It saves to Personal only (a household explains).
+      primaryAction={
+        <div className="flex flex-col gap-2 md:flex-row">
+          <Button nativeButton={false} render={<Link href="/transactions?type=spending" />}>
+            Add an expense
+          </Button>
+          <Button variant="secondary" nativeButton={false} render={<Link href="/transactions/import" />}>
+            Upload a file
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+function Figures({ data, today }: { data: DashboardResponse; today: string }) {
   const month = monthLabel(data.month);
   const { spent_this_month: spent, recurring_monthly: recurring, income_this_month: income } = data;
   return (
     <>
-      <AppPageHeader
-        title="Overview"
-        primaryAction={
-          <Button nativeButton={false} render={<Link href="/transactions?type=spending" />}>
-            Add an expense
-          </Button>
-        }
-      />
       <div data-testid="dashboard">
         <div className="grid gap-4 md:grid-cols-2 md:gap-6">
           <StatCard

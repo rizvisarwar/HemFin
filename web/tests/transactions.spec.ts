@@ -234,8 +234,8 @@ test.describe("transactions list", () => {
     // The header's Add is hidden: the empty state is the one place to add.
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add spending" })).toHaveCount(1);
-    // No upload link until the bank file flow exists (HEM-034).
-    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    // The empty state's primary action is the upload (HEM-034).
+    await expect(page.getByRole("button", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(page.locator("main"));
     await snap(page, info, "list-empty");
@@ -436,9 +436,9 @@ test.describe("the Add menu", () => {
     await seedExpenses(spaceId, [{ ...GROCERIES, spent_on: isoIn(0) }]);
     await page.goto("/transactions");
     await expect(rows(page)).toHaveCount(1);
-    // One visible Add at every width, in the page header; no Upload link until HEM-034.
+    // One visible Add at every width, in the page header, with the Import entry beside or under it (HEM-034).
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Upload a file" })).toHaveCount(1);
     const add = page.getByRole("button", { name: "Add", exact: true });
     const box = (await add.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
