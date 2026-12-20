@@ -363,3 +363,79 @@ Realistic control, accepted over HTTP: expenses 107949.00 over 2,400 transaction
 - `npm ci --ignore-scripts`, then `npm run check:api-drift` with `uv` on PATH: pass ("API client is up to date.").
 - Linux container (`python:3.11-slim`, the real package): the sandbox limit checks listed above. The repo's own `RLIMIT_AS` pytest case was not run in the container; I ran an equivalent check with `apply_limits()`.
 - Playwright: not run (no UI in this ticket).
+
+### 2026-12-20, Round 5 (Reviewer, Haiku 5.5): APPROVED
+
+The round 4 blocking finding (uncapped stdout) is fixed and I could not break the new runner. Floods, grandchildren and timeouts are contained on Linux and Windows. The widened allow-list does not let openpyxl do unmeasured work in the cases I built. One claim in the widening is literally false (finding 1), but it does not affect cost or safety. Concurrency and 503 behaviour work as described. Nothing below is blocking; findings 1 to 4 should be fixed or recorded before merge.
+
+**Process containment (measured)**
+
+| Probe | Windows host | Linux container (`python:3.11-slim`, real package) |
+|---|---|---|
+| 300 MB stdout flood from child | 422 too_complex in 0.36 s; parent traced peak 7.7 MB (cap at 7 MiB) | 422 in 0.03 s; parent RSS 48 to 55 MB |
+| 300 MB stderr flood from child | 422 in 0.20 s; parent peak 0.1 MB (stderr to DEVNULL) | 422 in 0.02 s; parent RSS flat at 48 MB |
+| Grandchild holds the pipe, timeout 3 s | 422 at 3.22 s; grandchild killed with the tree (not running after return) | 422 at 3.00 s; grandchild not alive after return |
+| 20 sequential timeouts (1.5 s each) | all 422 in 34.6 s total; python processes 2 before, 2 after; no 503, so the semaphore was released each time | all 422, max 1.51 s; 0 children left, 0 zombies system-wide |
+
+Round 4 reproduction (for the record): the same 300 MB flood now stops at about 7 MiB, and the parent does not grow past it.
+
+**Abuse of the widened allow-list (every case run through the real sandboxed reader; the spy is openpyxl's `ZipFile.open/read/getinfo` on the read-only path)**
+
+| Case | Result | Note |
+|---|---|---|
+| Realistic bank export: table, logo image, footer hyperlink, freeze pane, 3,000 rows (`B1`) | accepted, totals exact (see below) | spy on A0 (same layout, 3 rows): no hits on media, drawings or tables |
+| Table over a full sheet range `A1:XFD1048576` with 16,384 columns (`A1`) | accepted in 0.69 s | openpyxl never expands the table ref |
+| Table with billion-laughs DOCTYPE (`A2`), table nested 40 deep (`A3`) | refused: unreadable_excel, too_complex | guard |
+| Drawing with billion-laughs (`A4`), drawing nested 40 deep (`A5`) | refused | guard |
+| Image that is XML, 4 MB of `<c/>`, declared png (`A6`) | accepted in 0.63 s | never parsed (spy) |
+| 60 MB zip bomb inside a png (`A7`) | accepted in 0.61 s | never decompressed |
+| Image over the 5 MB cap (`A8`) | refused, "too large when unpacked" | size cap |
+| Drawing rel external (`A9a`), drawing rel to another drawing (`A9b`), drawing rel traversal `../../xl/workbook.xml` (`A9c`) | refused | rule |
+| Hyperlink: lowercase `external` (`A10a`), odd `Foo` mode (`A10b`), 3,900-char target (`A10c`), UNC `file:////` target (`A10d`) | accepted, never followed (spy: no network, no part opened) | allowed by design |
+| Hyperlink: internal path with `Internal` mode (`A10e`), empty target (`A10f`), hyperlink on drawing rels (`A11a`) | refused | rule |
+| Table rel to media (`A11b`) | refused | rule |
+| 239 drawings plus 239 images near the 500-entry cap (`A13`) | accepted in 0.70 s | cheap |
+| Shared-strings override names a png (`A12a`) | refused: "not valid" | binary declared as XML |
+| Shared-strings override names the table part, rel names sst (`A12b`) | refused | rule on rel |
+| **Shared-strings override names `xl/tables/table1.xml`, rel names the real sst (`A12c`)** | **accepted; openpyxl reads the table part as the shared strings** | see finding 1 |
+
+Reproduction for finding 1: take `B1_bank_export_table_logo_link_3000.xlsx` and change `[Content_Types].xml` so the shared-strings Override `PartName` is `/xl/tables/table1.xml`. Leave `xl/_rels/workbook.xml.rels` pointing at `xl/sharedStrings.xml`. The spy then shows `xl/tables/table1.xml` opened.
+
+Assessment: a table part is guard-scanned XML, so reading it as strings is counted work and cannot hide cost. The content-type check keeps images and printer parts from being read as XML. I could not construct a case where openpyxl opens an unscanned part. So the widening is safe, but the literal claim "openpyxl read-only never opens xl/media, xl/drawings or xl/tables" is provable only for relationship-consistent packages.
+
+**Concurrency, cap and quota (measured over HTTP; server in a 512 MB Job Object on Windows; host has 16 logical processors)**
+- 5 concurrent uploads from 5 users: all 200, max 3.6 s, `/health/ready` 200 throughout and after, at most 2 sandbox children at a time (4 python processes including the venv shims), tree peak 244 MB.
+- 30 concurrent uploads from 30 users: 16 x 200 and 14 x 503 `service_busy` with `Retry-After: 5`; max 8.7 s; `/health/ready` 200 throughout; at most 2 children; tree peak 247 MB; `/health/ready` 200 after.
+- Client disconnect: 5 requests abandoned at 0.05 s, then 3 fresh users were served normally (422 in about 0.85 s each), so no slot was left held.
+- Semaphore release: released on every path tested (20 timeouts, 5 disconnects, 30 concurrent refusals and 503s, a child crash on refused files). No path leaked a slot.
+- Quota, reproduction for finding 2: user Q sent five concurrent uploads while 25 other users were also uploading. Q got 503, 503, 200, 200, 200. Q's next upload got 429 `rate_limited`. The two 503 responses used up Q's slots, although no analysis ran for them.
+
+**Controls and regressions**
+- Bank export `B1` (table, logo, external hyperlink, freeze pane, auto filter, merged footer, 3,000 rows): accepted over HTTP with expenses 107949.00 over 2,400 transactions, earnings 8662875.00 over 300, `counts.transactions` 2700 (300 transfer rows excluded), category sums equal the section totals. The expected figures were computed independently in Python. Category labels come from the test fake, which is why the income category reads "Other earnings".
+- Transfer control `T1`: counts 2/1/1, expenses 100.50, earnings 28500.00; `summary` still 5100.50.
+- Rate limit before parsing and still counted for hostile uploads: 8 uploads of a refused table bomb (`A2`) gave 5 x 422 and then 429 `rate_limited` (Retry-After about 3594 s).
+- Stranger 404, no token 401, no consent 422 `consent_required`. OpenAPI: 32 routes, none outside `/api/v1` or `/health`, none named public or anonymous; import routes are `analyze` and `commit` under `/spaces/{space_id}`.
+- HEM-029 dedupe untouched: `rules.py` has no diff against `hem-029-import-api`; `service.py` has no dedupe-function lines in its diff. No secret-like strings in the round 5 diff; `.env.example` unchanged. The Dockerfile runs as `USER hemfin`.
+- Specific refusal messages are shown to the user (examples: "This Excel file contains links to other files that we cannot read. Remove them, or export the transactions as CSV and upload that.").
+
+**Numbered findings (none blocking)**
+
+1. Spy claim is incomplete (`api/src/hemfin/modules/analysis_report/xlsx.py` and the reader's content-type checks; `api/tests/test_analysis_allowed.py::test_openpyxl_never_opens_media_drawings_or_tables`). openpyxl takes the shared-strings and workbook part names from the `[Content_Types].xml` Override, not from the relationship the guard checks. The test covers only the good package, so it does not catch `A12c`. Reproduction: see the table above. Impact: none on cost or safety that I could construct, because the table is guard-scanned XML and the binary-as-XML rule blocks images. Fix before merge: reject a workbook or shared-strings Override whose PartName differs from the relationship target, and add `A12c` to the spy test. I do not recommend reverting the widening.
+
+2. A busy 503 uses up a user's hourly analysis slot (`router.py`, the `gate()` call runs before `service.analyze` raises `service_busy`). Measured: user Q got two 503 and then 429. Fix: take the sandbox slot before recording the hit, or refund the hit on 503.
+
+3. Queueing outside the 3 s bound (`xlsx.py`, `xlsx_to_csv_async` calls `asyncio.to_thread`). The default executor has min(32, cpus + 4) workers: 20 here, but only 5 on a 1-vCPU instance. With 30 concurrent uploads on such a host, requests wait in the executor queue before `QUEUE_WAIT_SECONDS` starts, so the 3 s bound does not hold. Fix: admit requests with an async semaphore and `asyncio.wait_for(..., 3)` before `to_thread`, and return 503 from there.
+
+4. PID reuse on kill after a normal exit (`xlsx.py`, `_run`, the `finally: _kill_tree(proc)` runs after `proc.wait()` has already reaped the child). On Windows `taskkill /T /F /PID` and on POSIX `killpg(pid)` then act on a PID that may have been reused. The window is small. Fix: kill the group only while the child is still unreaped, or record the process-group ID before waiting.
+
+5. Notes. The Windows development path has no memory cap (no `resource`); only the Linux run confirms the 400 MB address-space limit. The spy test is proven for openpyxl 3.1.5 only; re-prove it on any upgrade. The POSIX `RLIMIT_AS` test and the sandbox orphan test pass in the container.
+
+**Tests run (round 5)**, in throwaway clone `C:\t5k3m9\r5clone` at `0dae960`, Postgres 16 (named container, see below), `alembic upgrade head` run first on the test database and the harness database:
+- `alembic upgrade head`: pass.
+- `uv run ruff check .`: pass.
+- `uv run ruff format --check .`: pass (116 files).
+- `uv run mypy src`: pass (80 files).
+- `uv run pytest -rs` (full, Windows, Postgres 16): 558 passed, 3 skipped (POSIX-only), 0 failed, 618 s.
+- Linux container (`python:3.11-slim`, real package, tests copied in): `tests/test_analysis_sandbox.py`, `tests/test_analysis_shapes.py`, `tests/test_analysis_allowed.py`, `tests/test_analysis_hostile.py`: 77 passed, 7 skipped (those need `DATABASE_URL`, not set in the container). The POSIX-only tests passed: `RLIMIT_AS` and the sandbox orphan test. The container reports `openpyxl.xml.LXML` as False.
+- `npm ci --ignore-scripts`, then `npm run check:api-drift` with `uv` on PATH: pass ("API client is up to date.").
+- Playwright: not run (no UI in this ticket).
