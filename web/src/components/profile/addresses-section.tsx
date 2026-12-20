@@ -140,7 +140,7 @@ export function AddressesSection({ initial }: { initial: AddressResponse[] }) {
                     </>
                   }
                   footer={
-                    <div className="-ml-4 flex flex-wrap gap-1">
+                    <div className="-ml-3 flex flex-wrap gap-1">
                       {!a.is_default ? (
                         <Button
                           type="button"

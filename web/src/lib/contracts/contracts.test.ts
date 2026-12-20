@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  categoryFilterLabel,
   endedLabel,
   filtersToQuery,
   noticeChip,
@@ -47,8 +48,11 @@ describe("due chips", () => {
 
 describe("the two lists", () => {
   it("reads active contracts, and ended ones for the disclosure", () => {
-    assert.deepEqual(filtersToQuery(ACTIVE), { status: "active" });
-    assert.deepEqual(filtersToQuery(ENDED), { status: "cancelled" });
+    assert.deepEqual(filtersToQuery(ACTIVE), { status: "active", category: undefined });
+    assert.deepEqual(filtersToQuery(ENDED), { status: "cancelled", category: undefined });
+    assert.equal(filtersToQuery({ ...ACTIVE, category: "insurance" }).category, "insurance");
+    assert.equal(categoryFilterLabel(""), "Filter");
+    assert.equal(categoryFilterLabel("food"), "Filter: 1 applied");
   });
   it("labels the Ended disclosure with the count, and a plus when more are waiting", () => {
     assert.equal(endedLabel(2, false), "Ended (2)");

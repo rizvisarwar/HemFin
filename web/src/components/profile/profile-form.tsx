@@ -161,7 +161,7 @@ export function ProfileForm({ email, displayName, profile, children }: { email: 
               {email}
             </p>
             <p id="email-hint" className="mt-1 text-small text-muted-foreground">
-              From your Google account. It cannot be changed here.
+              Set by Google. It cannot be changed here.
             </p>
           </div>
 
@@ -183,7 +183,7 @@ export function ProfileForm({ email, displayName, profile, children }: { email: 
               ))}
             </NativeSelect>
             <p id="locale-hint" className="text-small text-muted-foreground">
-              Numbers and dates are shown in the Swedish format for now.
+              Numbers and dates use the Swedish format.
             </p>
             <FieldError id="locale-error" error={errors.locale} />
           </div>

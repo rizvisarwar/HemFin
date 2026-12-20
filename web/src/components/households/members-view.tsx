@@ -117,6 +117,11 @@ export function MembersView({
       <h2 id="members-heading" ref={heading} tabIndex={-1} className="text-section-title outline-none">
         Members ({members.length})
       </h2>
+      {/* households.md 6.3: who manages access, and the privacy note about the email addresses shown in the rows. */}
+      <p className="mt-1 text-body text-muted-foreground">Owners and admins manage who has access.</p>
+      <p className="mt-1 text-small text-muted-foreground" data-testid="email-note">
+        Email addresses are shown to members of this household only.
+      </p>
 
       <div className={message ? "mt-3" : undefined}>
         <FormMessage kind="success" id="members-message">

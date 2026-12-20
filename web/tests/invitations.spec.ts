@@ -862,3 +862,53 @@ test.describe("accept page", () => {
     });
   }
 });
+
+// HEM-037 round 2.
+test.describe("invitations: review round 1", () => {
+  test("while more invitations are waiting, the list never says there are none pending", async ({ page, context }, info) => {
+    const { spaceId } = await setupAdmin(context, info);
+    const { admin } = cast(info);
+    // The oldest is pending; the 21 newest are history, so the first page of 20 holds no pending invitation.
+    await seedInvitation({ space_id: spaceId, email: `old.${admin.email}` });
+    for (let i = 0; i < 21; i++) await seedInvitation({ space_id: spaceId, email: `r${String(i).padStart(2, "0")}.${admin.email}`, status: "revoked" });
+    await page.goto(pendingUrl(spaceId));
+    await expect(page.getByTestId("show-more")).toBeVisible();
+    await expect(page.getByTestId("invitations-empty")).toHaveCount(0);
+    await page.getByTestId("show-more").click();
+    await expect(rowFor(page, `old.${admin.email}`)).toBeVisible();
+    await expect(page.getByTestId("invitations-empty")).toHaveCount(0);
+  });
+
+  test("a long address wraps in full, and Resend and Revoke are 44 px and line up with the row text", async ({ page, context }, info) => {
+    const { spaceId } = await setupAdmin(context, info);
+    const long = `a-very-long-address-that-must-wrap-onto-more-than-one-line.${"x".repeat(30)}@example.test`;
+    await seedInvitation({ space_id: spaceId, email: long });
+    await page.goto(pendingUrl(spaceId));
+    const row = rowFor(page, long);
+    const email = row.getByTestId("invitation-email");
+    await expect(email).toHaveText(long); // all of it is in the page, not cut with an ellipsis
+    const e = (await email.boundingBox())!;
+    const r = (await row.boundingBox())!;
+    expect(e.x + e.width).toBeLessThanOrEqual(r.x + r.width + 1);
+    for (const name of [/^Resend/, /^Revoke/]) {
+      const b = (await row.getByRole("button", { name }).boundingBox())!;
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.width).toBeGreaterThanOrEqual(44);
+    }
+    // The first button's text starts where the email starts (its 12 px padding is pulled back).
+    const first = (await row.getByRole("button", { name: /^Resend/ }).boundingBox())!;
+    expect(Math.abs(first.x + 12 - e.x)).toBeLessThanOrEqual(2);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("the role help follows the choice and names the rename right of an admin", async ({ page, context }, info) => {
+    const { spaceId } = await setupAdmin(context, info);
+    await page.goto(householdUrl(spaceId));
+    await openInvite(page);
+    const help = inviteDialog(page).locator("#invite-role-help");
+    await expect(help).toHaveText("Reads and writes shared records.");
+    await inviteDialog(page).getByLabel("Role").selectOption("admin");
+    await expect(help).toContainText("rename the household");
+    await expect(help).toContainText("invite people");
+  });
+});

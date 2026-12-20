@@ -33,7 +33,7 @@ Example data is fictional. Names, merchants and amounts are invented. The copy m
 - **11.6, the strip.** The period reads "2026-01 to 2026-10 (10 months)". The count line is "Transactions  N of M included" (N is the report's count, M every analysed row; "N included" when nothing is left out), followed by the expense and earnings counts.
 - **11.7, Done.** The Done state is: h2 "Imported", the line "Added to Personal: ...", the note "You can edit or delete any of these later. Look for the Imported tag.", then "Go to Transactions" (primary) and "Back to Overview" (text link). There is no separate "Saved." sentence. An error panel's action is an outline (secondary) button, because the Analyse or Save button is on screen too, so only one primary shows. An empty selection reads "Nothing selected" (no "To save:" prefix).
 - **10.1, Overview.** With records, Overview has one Add button (Spending, Earnings, Contract) and no Import entry: "Upload a file" is on Transactions (header and empty state) and, while there are no transactions, in the Personal Overview's upload prompt. "Coming up" shows three rows at most, with "See all" (underlined, with a chevron) to Contracts. "Recurring cost" is the subline on Contracts. A household space with no records shows a plain empty panel and the Add button; the Personal space with no transactions shows the prompt.
-- **10.3, Contracts.** The page has no filter. It reads two lists: active contracts, and ended ones behind "Ended (n)" ("Ended (25+)" when more are waiting). The applies-to, category and status filters are removed with the filter bar.
+- **10.3, Contracts.** Two lists: active contracts, and ended ones behind "Ended (n)" ("Ended (25+)" when more are waiting). The status and applies-to filters are removed. Category stays (M8) behind one "Filter" disclosure and applies to both lists. A row shows the name, a meta line (the kind of contract unless it repeats the name, who it is for, the provider), a line with the renewal and notice dates that wraps and never truncates, and one badge (the most urgent date). The recurring cost is the subline.
 - **10.4, Household.** `/household/[spaceId]` is the one page. `/members` and `/invitations` redirect to it (308), and `/invitations` goes to `#pending`, which opens the disclosure. "Pending invitations (n)" lists pending and expired invitations (both can be resent or revoked); accepted, declined and revoked ones are history and are not listed. The invite form is a dialog (email, role select).
 - **10.5 and 10.6.** The Profile phone number is in a disclosure (open when a number is saved) and the addresses are a disclosure "Addresses (n)", with rows instead of cards. Earnings sources has one primary in its empty state ("Add an earnings source"); the "Record a one-off earning instead" link is removed (earnings are added from Transactions).
 - **M8 and 16.4, the contract filter.** The contract filter is not a control, but the Transactions list still reads `?contract=ID` from the contract page's "Expenses for this contract" link (the detail page keeps that link until it is simplified) and shows it as a removable chip. The chip stays because the link needs it.
@@ -787,7 +787,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 
 **Empty state (Personal space, no expenses and no earnings yet).** The upload prompt (11.3) fills the main area, centred. It has the title "Start with your transactions" and the text "Upload a bank file and we will sort it for you, or add one item by hand." The wireframe is in 11.3.
 
-- The prompt's analyse flow is the one in 11.3 and 11.9. Its "Add one item by hand" link opens the Add menu on Transactions (the Expense or Earnings sheet).
+- The prompt's analyse flow is the one in 11.3 and 11.9. Its "Add one by hand" link opens the spending sheet on Transactions (`/transactions?type=spending&new=1`); the Add menu there offers Earnings and Contract.
 - Contracts do not hide the prompt. A household space shows its own empty state from 10.4, without the prompt (Q21).
 - Once records exist, the prompt is gone from Overview. Uploads continue from Transactions "Upload a file".
 
@@ -931,7 +931,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 ```
 
 - The amount column shows the amount with "a month" or "a year" in the meta line, not a separate column.
-- Active contracts are shown by default. Ended ones are behind the "Ended (n)" disclosure. There is no status filter.
+- Active contracts are shown by default. Ended ones are behind the "Ended (n)" disclosure. There is no status filter. Category is the one filter, behind a "Filter" disclosure (M8).
 
 **Desktop.** The same list, in a column 672 px wide.
 
@@ -970,7 +970,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 
 **Empty state.** Title "No contracts yet". Body "Add insurance, subscriptions and bills in one place. We will remind you before each one renews." Primary "Add a contract". No secondary link.
 
-**Removed.** The FilterBar with the applies-to filter and status filter. The "Learn how reminders work" link (its target does not exist). The upcoming events timeline (see above). The recurring-cost stat card on Overview (moved here).
+**Removed.** The FilterBar with the applies-to filter and the status filter (Category stays behind "Filter"). The "Learn how reminders work" link (its target does not exist), the upcoming events timeline, and the recurring-cost stat card on Overview (moved here).
 
 ### 10.4 Household (`/household`, `/household/new`, `/household/[spaceId]`, settings)
 
@@ -1007,6 +1007,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 - Row menu (44 px): "Change role", "Remove from household". Remove opens an alertdialog: title "Remove {name}?", body "They lose access to this household's records. Their own records stay with them.", confirm "Remove member", cancel "Keep member". (Wording from `households.md` 6.5, shortened.)
 - "Pending invitations (n)" disclosure: each row shows the email, "Expires {date}", and two text buttons, "Resend" and "Revoke". Revoke opens the existing alertdialog from `households.md` 6.6.
 - The section nav with three tabs (Members, Invitations, Settings) is removed. `/members` redirects to `/household/[spaceId]`. `/invitations` redirects to `/household/[spaceId]` and opens the pending disclosure with a `#pending` anchor.
+- Under "Members (n)" two lines stay from `households.md` 6.3: "Owners and admins manage who has access." and, as a privacy disclosure for the emails shown in the rows, "Email addresses are shown to members of this household only."
 - Household settings (`/household/[spaceId]/settings`) keeps rename, leave and delete as they are in `households.md` 6.7, restyled. It is reached from the link, not from a tab.
 
 **Empty state inside a household.** Title "Only you are here for now". Body "Invite a partner or family member by email. They see only what you share." Primary "Invite someone". This keeps the copy from `households.md` 6.3, shortened.

@@ -1032,3 +1032,28 @@ test.describe("keeps the earlier flows working", () => {
     }
   });
 });
+
+// HEM-037 round 2.
+test.describe("household page: review round 1", () => {
+  test("the page says who manages access and who sees the email addresses", async ({ page, context }, info) => {
+    const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info)] }]);
+    await page.goto(`/household/${ids[0]}`);
+    await expect(page.getByRole("heading", { level: 2, name: "Members (2)" })).toBeVisible();
+    await expect(page.getByText("Owners and admins manage who has access.")).toBeVisible();
+    await expect(page.getByTestId("email-note")).toHaveText("Email addresses are shown to members of this household only.");
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("a failed switch to Personal stays on the list with a message, and does not open the old Overview", async ({ page, context }, info) => {
+    const { ids } = await setup(context, info, [{ name: LEE, role: "owner" }]);
+    await context.addCookies([{ name: "hemfin-space", value: ids[0], url: "http://127.0.0.1:3100", httpOnly: true, sameSite: "Lax" }]);
+    await page.goto("/household");
+    await expect(page.getByTestId("personal-row").getByRole("button")).toBeEnabled();
+    // The space switch is a server action: refuse it.
+    await page.route("**/household", (route) => (route.request().headers()["next-action"] ? route.abort() : route.continue()));
+    await page.getByTestId("personal-row").getByRole("button").click();
+    await expect(page.getByTestId("personal-row")).toContainText("We could not switch to Personal just now.");
+    await expect(page).toHaveURL(/\/household$/);
+    expect((await context.cookies()).find((c) => c.name === "hemfin-space")?.value).toBe(ids[0]);
+  });
+});

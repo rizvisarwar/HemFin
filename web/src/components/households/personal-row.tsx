@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { setActiveSpace } from "@/app/actions";
+import { FormMessage } from "@/components/ui/form-message";
 import { Row } from "@/components/ui/row-list";
 
 /**
@@ -12,16 +13,25 @@ import { Row } from "@/components/ui/row-list";
 export function PersonalRow({ personalId }: { personalId: string }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState(false);
   return (
     <Row
       testId="personal-row"
       title="Personal"
       meta="Only you can see it"
       label="Personal, only you can see it"
+      footer={error ? <FormMessage kind="error">We could not switch to Personal just now. Try again.</FormMessage> : undefined}
       onClick={async () => {
         if (busy) return;
         setBusy(true);
-        await setActiveSpace(personalId).catch(() => false);
+        setError(false);
+        const switched = await setActiveSpace(personalId).catch(() => false);
+        if (!switched) {
+          // The switch failed: stay here, so the Overview that opens is never the old space's.
+          setError(true);
+          setBusy(false);
+          return;
+        }
         router.push("/dashboard");
         router.refresh();
         setBusy(false);

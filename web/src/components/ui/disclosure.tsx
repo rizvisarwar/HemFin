@@ -46,7 +46,7 @@ export function Disclosure({ id, label, children, defaultOpen = false, open: con
         aria-expanded={open}
         aria-controls={id}
         onClick={toggle}
-        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 text-left text-body-strong outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 text-left text-body-strong hover:bg-muted/50"
       >
         <span className="min-w-0">{label}</span>
         <ChevronDown aria-hidden="true" className={cn("size-5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />

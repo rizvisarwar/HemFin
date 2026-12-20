@@ -54,7 +54,7 @@ export function TransactionList({ items, today, household, reference, onOpen }: 
                       type="button"
                       aria-label={spoken}
                       onClick={() => onOpen(t)}
-                      className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+                      className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-4 text-left hover:bg-muted/50"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-body-strong">{title}</span>

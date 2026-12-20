@@ -54,19 +54,27 @@ export function noticePassed(deadline: string | null, today: string): boolean {
 // ---- List filters ------------------------------------------------------------------------------
 
 /**
- * The Contracts page has no filters (minimal-ui.md 10.3, M8). It reads two lists: the active contracts,
- * and the ended ones that sit behind the "Ended (n)" disclosure.
+ * The Contracts page reads two lists: the active contracts, and the ended ones behind the "Ended (n)"
+ * disclosure (minimal-ui.md 10.3). The status and applies-to filters are gone; Category stays behind a
+ * "Filter" disclosure (M8) and applies to both lists.
  */
 export interface ContractFilters {
   status: "active" | "cancelled";
+  /** A category key (`insurance.home`), a group key (`insurance`), or "" for all. */
+  category: string;
 }
 
-export const ACTIVE: ContractFilters = { status: "active" };
-export const ENDED: ContractFilters = { status: "cancelled" };
+export const ACTIVE: ContractFilters = { status: "active", category: "" };
+export const ENDED: ContractFilters = { status: "cancelled", category: "" };
 
 /** The API query for a list. */
 export function filtersToQuery(f: ContractFilters) {
-  return { status: f.status };
+  return { status: f.status, category: f.category || undefined };
+}
+
+/** The label of the Filter button: "Filter", or "Filter: 1 applied". */
+export function categoryFilterLabel(category: string): string {
+  return category ? "Filter: 1 applied" : "Filter";
 }
 
 /** "Ended (3)", or "Ended (25+)" when the first page was full and more are waiting. */

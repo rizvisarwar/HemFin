@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusChip } from "@/components/ui/status-chip";
 import { createBrowserApi, type InvitationResponse } from "@/lib/api";
 import { useHydrated } from "@/lib/hooks/use-hydrated";
+import { ROLE_COPY } from "@/components/households/member-dialogs";
 import { ROLE_LABEL } from "@/lib/households/households";
 import {
   dateLabel,
@@ -302,7 +303,7 @@ export function InvitationsView({ spaceId, children }: { spaceId: string; childr
             </div>
           ) : null}
 
-          {load === "ready" && pendingItems.length === 0 ? (
+          {load === "ready" && pendingItems.length === 0 && !cursor ? (
             <p className="text-body text-muted-foreground" data-testid="invitations-empty">
               No pending invitations.
             </p>
@@ -317,6 +318,7 @@ export function InvitationsView({ spaceId, children }: { spaceId: string; childr
                   <Row
                     key={inv.id}
                     testId="invitation-row"
+                    wrapTitle
                     title={<span data-testid="invitation-email">{inv.email}</span>}
                     meta={`${ROLE_LABEL[inv.role]} · ${dateLabel(inv, status, date)}`}
                     extra={status === "expired" ? <StatusChip status={status} /> : undefined}
@@ -324,7 +326,7 @@ export function InvitationsView({ spaceId, children }: { spaceId: string; childr
                       <div className="space-y-2">
                         <RowLive text={state?.announce} />
                         {state?.message || state?.limit ? <RowMessage state={state} id={`row-message-${inv.id}`} /> : null}
-                        <div className="-ml-4 flex gap-1">
+                        <div className="-ml-3 flex gap-1">
                           <RowActions
                             inv={inv}
                             state={state}
@@ -430,6 +432,7 @@ function InviteDialog({
   const [notice, setNotice] = React.useState<Notice | null>(null);
   const [sending, setSending] = React.useState(false);
   const [attempt, setAttempt] = React.useState(0);
+  const [role, setRole] = React.useState<"member" | "admin">("member");
   useFocusFirstInvalid(form, attempt);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -536,12 +539,12 @@ function InviteDialog({
           <Label htmlFor="invite-role" className="text-body">
             Role
           </Label>
-          <NativeSelect id="invite-role" name="role" defaultValue="member" aria-describedby="invite-role-help">
+          <NativeSelect id="invite-role" name="role" value={role} onChange={(e) => setRole(e.target.value === "admin" ? "admin" : "member")} aria-describedby="invite-role-help">
             <option value="member">Member</option>
             <option value="admin">Admin</option>
           </NativeSelect>
           <p id="invite-role-help" className="text-small text-muted-foreground">
-            Members read and write shared records. Admins can also invite people and remove members.
+            {ROLE_COPY[role].help}
           </p>
         </div>
       </form>

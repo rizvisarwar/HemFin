@@ -528,6 +528,16 @@ test.describe("redirects (minimal-ui.md 10.2)", () => {
       expect(location.pathname).toBe(`/household/${id}`);
       expect(location.hash).toBe(hash);
     }
+    // A query string is kept, and the anchor is added after it.
+    const withQuery = await page.request.get(`/household/${id}/invitations?x=1&y=2`, { maxRedirects: 0 });
+    expect(withQuery.status()).toBe(308);
+    const where = new URL(withQuery.headers()["location"], "http://127.0.0.1:3100");
+    expect(where.pathname).toBe(`/household/${id}`);
+    expect(where.searchParams.get("x")).toBe("1");
+    expect(where.searchParams.get("y")).toBe("2");
+    expect(where.hash).toBe("#pending");
+    const members = await page.request.get(`/household/${id}/members?x=1`, { maxRedirects: 0 });
+    expect(new URL(members.headers()["location"], "http://127.0.0.1:3100").searchParams.get("x")).toBe("1");
     // The target is not a redirect itself, so there is no loop.
     const target = await page.request.get(`/household/${id}`, { maxRedirects: 0 });
     expect(target.status()).not.toBe(308);

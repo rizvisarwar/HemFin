@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FileText } from "lucide-react";
+import { ChevronDown, FileText } from "lucide-react";
 import { useFormat } from "@/components/format-provider";
 import { AppPageHeader } from "@/components/layout/app-page-header";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
 import { Button } from "@/components/ui/button";
+import { CategorySelect } from "@/components/ui/category-select";
 import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormMessage } from "@/components/ui/form-message";
@@ -18,9 +19,10 @@ import { useHydrated } from "@/lib/hooks/use-hydrated";
 import { useListHeading } from "@/lib/hooks/use-list-heading";
 import { usePagedList } from "@/lib/hooks/use-paged-list";
 import { getRecurringCost, listContracts } from "@/lib/contracts/client";
-import { ACTIVE, ENDED, endedLabel } from "@/lib/contracts/contracts";
+import { ACTIVE, categoryFilterLabel, ENDED, endedLabel } from "@/lib/contracts/contracts";
+import { categoryGroups } from "@/lib/finance/common";
 import { ContractFormDialog } from "./contract-form-dialog";
-import { ContractAmount, SoonChips, soonChips } from "./contract-parts";
+import { ContractAmount, SoonChips, urgentChip } from "./contract-parts";
 
 /**
  * The contracts of the active space (minimal-ui.md 10.3): one row list of the active contracts, the ended ones
@@ -47,6 +49,7 @@ function SpaceContracts({ spaceId, household }: { spaceId: string; household: bo
   const ended = usePagedList(spaceId, ENDED, listContracts);
   const [cost, setCost] = React.useState<Cost>(null);
   const [message, setMessage] = React.useState<string | null>(null);
+  const [filterOpen, setFilterOpen] = React.useState(false);
   const [formOpen, setFormOpen] = React.useState(search.get("new") === "1");
   const [formKey, setFormKey] = React.useState(0);
   const { ref: heading, focus: focusHeading } = useListHeading();
@@ -92,7 +95,15 @@ function SpaceContracts({ spaceId, household }: { spaceId: string; household: bo
   const endedItems = ended.list.status === "ready" ? ended.list.items : [];
   // An empty page is a space with no contract at all. If the ended list could not be read it counts as none.
   const settled = active.list.status !== "loading" && ended.list.status !== "loading";
-  const emptyPage = active.list.status === "ready" && items.length === 0 && settled && endedItems.length === 0;
+  // Category applies to both lists. A space with no contract at all is the empty page; a filter that matches nothing is not.
+  const category = active.filters.category;
+  const filtered = category !== "";
+  const emptyPage = active.list.status === "ready" && items.length === 0 && settled && endedItems.length === 0 && !filtered;
+  const groups = React.useMemo(() => categoryGroups(ref.categories, "key"), [ref.categories]);
+  function setCategory(next: string) {
+    active.applyFilters({ ...active.filters, category: next });
+    ended.applyFilters({ ...ended.filters, category: next });
+  }
   const forMember = (c: ContractResponse) => forMemberText(ref, household, c.member_user_id);
 
   const subline = cost && !/^0*(\.0*)?$/.test(cost.amount) ? `Recurring cost: ${money(cost.amount, { currency: cost.currency })} a month` : undefined;
@@ -104,17 +115,31 @@ function SpaceContracts({ spaceId, household }: { spaceId: string; household: bo
 
   function rows(list: ContractResponse[], isEnded: boolean) {
     return list.map((c) => {
-      const meta = [categoryLabel(ref, c.category), isEnded ? "Ended" : c.schedule.renewal_date ? `Renews ${calendarDate(c.schedule.renewal_date)}` : "No renewal date"];
-      const extra = [forMember(c), c.provider].filter(Boolean).join(" · ");
+      // The meta line is the kind of contract (not repeated when it is the name), who it is for and the provider.
+      const kind = categoryLabel(ref, c.category);
+      const meta = [kind && kind.toLowerCase() !== c.name.toLowerCase() ? kind : "", forMember(c), c.provider].filter(Boolean).join(" · ");
+      // The dates sit on their own line, which wraps and never truncates; one badge (the most urgent) beside them.
+      const s = c.schedule;
+      const dates = isEnded
+        ? "Ended"
+        : [s.renewal_date ? `Renews ${calendarDate(s.renewal_date)}` : "No renewal date", s.notice_deadline ? `Notice by ${calendarDate(s.notice_deadline)}` : ""].filter(Boolean).join(" · ");
+      const urgent = isEnded ? null : urgentChip(c, today);
       return (
         <Row
           key={c.id}
           testId="contract-row"
           href={`/contracts/${c.id}`}
           title={c.name}
-          meta={[...meta, extra].filter(Boolean).join(" · ")}
+          meta={meta || undefined}
           trailing={<ContractAmount contract={c} />}
-          extra={isEnded ? undefined : <SoonChips chips={soonChips(c, today)} />}
+          extra={
+            <>
+              <span className="text-small text-muted-foreground" data-testid="contract-dates">
+                {dates}
+              </span>
+              <SoonChips chips={[urgent]} />
+            </>
+          }
         />
       );
     });
@@ -135,6 +160,26 @@ function SpaceContracts({ spaceId, household }: { spaceId: string; household: bo
             ? "Loading contracts"
             : ""}
       </p>
+
+      {emptyPage ? null : (
+        <div className="mb-4">
+          <Button
+            type="button"
+            variant="ghost"
+            className="-ml-4"
+            aria-expanded={filterOpen}
+            aria-controls="contract-filters"
+            onClick={() => setFilterOpen((o) => !o)}
+            data-testid="filter-toggle"
+          >
+            {categoryFilterLabel(category)}
+            <ChevronDown aria-hidden="true" className={filterOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+          </Button>
+          <div id="contract-filters" hidden={!filterOpen} data-testid="filters">
+            <CategorySelect id="filter-category" name="category" label="Category" groups={groups} value={category} onValueChange={setCategory} emptyLabel="All categories" />
+          </div>
+        </div>
+      )}
 
       {active.list.status === "error" ? (
         <div data-testid="contracts-error">
@@ -157,6 +202,13 @@ function SpaceContracts({ spaceId, household }: { spaceId: string; household: bo
         <div data-testid="contracts-list">
           {items.length > 0 ? (
             <RowList label="Contracts">{rows(items, false)}</RowList>
+          ) : filtered && endedItems.length === 0 ? (
+            <div data-testid="no-match">
+              <p className="text-body">Nothing matches this filter.</p>
+              <Button type="button" variant="ghost" className="mt-2 -ml-4" onClick={() => setCategory("")}>
+                Clear filter
+              </Button>
+            </div>
           ) : (
             <p className="text-body text-muted-foreground" data-testid="no-active">
               No active contracts.

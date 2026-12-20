@@ -36,20 +36,22 @@ export interface RowProps {
   footer?: React.ReactNode;
   testId?: string;
   className?: string;
+  /** Let a long title wrap instead of cutting it (an email address that must be read in full). */
+  wrapTitle?: boolean;
 }
 
-const HIT = "-mx-2 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+const HIT = "-mx-2 flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-4 text-left";
 
 /**
  * One row: title and meta on the left (`min-w-0 flex-1`), the amount on the right, a hairline divider
  * under it and no box. A tappable row is a link or a button with the whole row as its hit area and a
  * chevron at the end; a plain row is text.
  */
-export function Row({ title, meta, extra, trailing, href, onClick, label, actions, footer, testId, className }: RowProps) {
+export function Row({ title, meta, extra, trailing, href, onClick, label, actions, footer, testId, className, wrapTitle }: RowProps) {
   const body = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-body-strong">{title}</span>
+        <span className={cn("block text-body-strong", wrapTitle ? "[overflow-wrap:anywhere]" : "truncate")}>{title}</span>
         {meta ? <span className="mt-0.5 block truncate text-small text-muted-foreground">{meta}</span> : null}
         {extra ? <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{extra}</span> : null}
       </span>

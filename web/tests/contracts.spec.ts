@@ -130,8 +130,14 @@ test.describe("contracts list", () => {
     const car = rows.filter({ hasText: "Car insurance" });
     await expect(car).toContainText("4 350,00 kr");
     await expect(car).toContainText("a year");
-    await expect(car).toContainText("Due in 6 days");
+    // One badge per row, the most urgent (the notice deadline in 5 days); the other dates are plain text.
+    await expect(car.locator("[data-slot=due-chip]")).toHaveCount(1);
     await expect(car).toContainText("Notice deadline soon, in 5 days");
+    await expect(car).not.toContainText("Due in 6 days");
+    await expect(car.getByTestId("contract-dates")).toContainText("Renews");
+    await expect(car.getByTestId("contract-dates")).toContainText("Notice by");
+    // The meta line does not repeat the name ("Car insurance" is both the name and the category).
+    await expect(car).not.toContainText("Car insurance · Car insurance");
     await expect(rows.filter({ hasText: "Gym" })).toContainText("540,00 kr");
     await expect(rows.filter({ hasText: "Gym" })).toContainText("every 3 months");
     await expect(rows.filter({ hasText: "Gym" })).not.toContainText("Due");
@@ -161,11 +167,12 @@ test.describe("contracts list", () => {
     const rows = page.getByTestId("contract-row");
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText("Car insurance");
-    // Nothing to filter by: no filter button, no filter row, no Status, Category or Applies to.
+    // No status or applies-to filter. Category is behind the one "Filter" disclosure (M8).
     await expect(page.getByTestId("filters-button")).toHaveCount(0);
     await expect(page.getByTestId("filter-row")).toHaveCount(0);
     await expect(page.getByLabel("Status")).toHaveCount(0);
-    await expect(page.getByLabel("Category")).toHaveCount(0);
+    await expect(page.getByTestId("filter-toggle")).toHaveText("Filter");
+    await expect(page.getByTestId("filters")).toBeHidden();
     await expect(page.getByLabel("Applies to")).toHaveCount(0);
 
     const ended = page.getByRole("button", { name: "Ended (2)" });
@@ -177,6 +184,52 @@ test.describe("contracts list", () => {
     await expect(rows.filter({ hasText: "Old phone plan" })).toContainText("Ended");
     await expectNoHorizontalScroll(page);
     await snap(page, info, "list-ended-open");
+  });
+
+  test("Category filters by group and by one category, behind the Filter disclosure", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    await seedContracts(spaceId, [CAR, { ...CAR, name: "Home insurance", category: "insurance.home" }, MUSIC, OLD]);
+    await page.goto("/contracts");
+    const rows = page.getByTestId("contract-row");
+    await expect(rows).toHaveCount(3);
+    const toggle = page.getByTestId("filter-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const category = page.getByTestId("filters").getByLabel("Category");
+    await category.selectOption("insurance"); // "All insurance"
+    await expect(rows).toHaveCount(2);
+    await expect(toggle).toHaveText("Filter: 1 applied");
+    await category.selectOption("insurance.car");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Car insurance");
+    await category.selectOption("subscription.software");
+    await expect(page.getByTestId("no-match")).toContainText("Nothing matches this filter.");
+    await snap(page, info, "list-no-match");
+    await page.getByRole("button", { name: "Clear filter" }).click();
+    await expect(rows).toHaveCount(3);
+    await expect(toggle).toHaveText("Filter");
+  });
+
+  test("the dates are fully readable at 375 px even with the longest name and date", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    await seedContracts(spaceId, [
+      {
+        ...CAR,
+        name: "Comprehensive household contents and liability insurance with a very long name",
+        schedule: { next_payment_date: "2099-12-28", renewal_date: "2099-12-28", notice_deadline: "2099-11-28" },
+      },
+    ]);
+    await page.goto("/contracts");
+    const dates = page.getByTestId("contract-dates");
+    await expect(dates).toContainText("Renews 28 dec. 2099");
+    // Not cut: the text fits its box, and the box fits the row.
+    expect(await dates.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const row = (await page.getByTestId("contract-row").boundingBox())!;
+    const d = (await dates.boundingBox())!;
+    expect(d.x + d.width).toBeLessThanOrEqual(row.x + row.width + 1);
+    await expectNoHorizontalScroll(page);
   });
 
   test("a household says who a contract is for, in the row", async ({ page, context }, info) => {
