@@ -14,7 +14,7 @@ export const APP_PATH_PREFIXES = [
 ] as const;
 
 /** Pages for signed-out users only: a signed-in visitor is sent to the dashboard. */
-export const AUTH_PAGES = ["/sign-in", "/sign-up", "/forgot-password", "/check-email"] as const;
+export const AUTH_PAGES = ["/sign-in"] as const;
 
 function matches(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);

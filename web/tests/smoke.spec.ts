@@ -46,8 +46,7 @@ test.describe("public pages", () => {
   test("sign-in page renders", async ({ page }, info) => {
     await page.goto("/sign-in");
     await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
-    await expect(page.getByLabel("Email")).toHaveAttribute("autocomplete", "email");
-    await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("autocomplete", "current-password");
+    await expect(page.getByTestId("google-button")).toHaveText("Continue with Google");
     await expectNoHorizontalScroll(page);
     await shot(page, info, "sign-in");
   });

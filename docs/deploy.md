@@ -50,28 +50,30 @@ Later tickets (email, jobs) add more variables (Resend key, SMTP settings). When
    - The direct connection host is IPv6-only on the free plan and Render's free network may not reach it, which is why the pooler is recommended. UNVERIFIED.
 3. This string is `DATABASE_URL`. It is a secret: it goes into Render only (section 3). Do not paste it into chat, issues, `render.yaml` or the repo.
 4. **Auth URL configuration** (Authentication > URL Configuration; UNVERIFIED label and layout, Supabase moves these pages):
-   - **Site URL**: your Vercel production URL, e.g. `https://<your-app>.vercel.app` (or your custom domain). Supabase uses it to build the links in emails.
+   - **Site URL**: your Vercel production URL, e.g. `https://<your-app>.vercel.app` (or your custom domain). Supabase uses it as the fallback redirect after sign-in.
    - **Redirect URLs** (an allow-list; the web app's callback is `/auth/callback`, and the sign-in flows pass it as `redirectTo`): `https://<your-app>.vercel.app/auth/callback`, and for local work `http://localhost:3000/auth/callback` and `http://127.0.0.1:3000/auth/callback`. Preview deployments need their own entry, for example `https://*-<team>.vercel.app/auth/callback` (wildcard syntax UNVERIFIED). Prefer exact callback URLs over `/**`.
-   - If a redirect is not on the list, Supabase falls back to the Site URL, and the PKCE code exchange then lands on the wrong page. That is the first thing to check when "the email link goes to the home page".
-5. **Auth settings** (Authentication > Sign In / Providers and Emails; mirror `supabase/config.jsonc`, which only configures the local stack):
-   - Email provider on, **Confirm email** on. **REQUIRED.**
-   - **Secure email change** on. **REQUIRED.**
-   - **Anonymous sign-ins** off. **REQUIRED.**
-   - Why both are required: the API accepts an invitation only for a verified email, and it decides "verified" from the access token alone (`_email_is_verified` in `api/src/hemfin/core/security.py`): a non-empty `email` claim, not `is_anonymous`, and no top-level `email_verified: false`. It does not read `user_metadata` (users can write it) and the API holds no `service_role` key. That is only sound if Confirm email is on (Supabase issues no session to an unconfirmed email user, so the `email` claim always belongs to a confirmed address) and Secure email change is on (the `email` claim changes only after the new address is confirmed). If either is turned off, invitation acceptance is no longer safe. Anonymous sign-ins must stay off.
-   - Minimum password length 8, required characters: lowercase, uppercase and digits. The web form checks the same rules (`web/src/lib/auth/password.ts`).
-   - Email OTP/link expiry 3600 seconds (1 hour): the email templates say "expires in 1 hour". If you change it, change the templates too.
-   - **Email templates** (Authentication > Emails > Templates): paste in `supabase/templates/confirmation.html` (Confirm signup), `recovery.html` (Reset password) and `email_change.html` (Change email address), and set the subjects from `supabase/config.jsonc`. `invite.html` is reserved for Phase 2. The hosted dashboard does not read `config.jsonc`, so this is manual. UNVERIFIED.
-   - **The `.txt` files** (`confirmation.txt`, `recovery.txt`, `email_change.txt`, `invite.txt`) are the plain-text twins of the HTML. The local CLI config has no field for them, so nothing reads them automatically: they are not sent locally. Where the hosted dashboard (or a future custom sender) offers a plain-text body, paste the matching `.txt` there; where it takes only HTML, the HTML alone is sent. UNVERIFIED whether the Supabase dashboard has a plain-text field. They also keep the wording reviewable without HTML.
+   - If a redirect is not on the list, Supabase falls back to the Site URL, and the PKCE code exchange then lands on the wrong page. That is the first thing to check when Google sign-in ends on the home page instead of the dashboard.
+5. **Auth settings** (Authentication > Sign In / Providers; mirror `supabase/config.jsonc`, which only configures the local stack). HemFin signs in with Google only (HEM-031, decision 2026-12-20):
+   - **Email** provider **OFF**. **REQUIRED.** There is then no password, no OTP or magic link, and no confirmation, recovery or email-change email from Supabase. The "Confirm email" and "Secure email change" switches and the email templates no longer matter, so there is nothing to set or paste there.
+   - **Google** provider **ON** (step 6). **REQUIRED.** It must be the only enabled provider: do not turn on Phone, Apple, GitHub or any other provider without a ticket that reviews the invitation check below.
+   - **Anonymous sign-ins** **OFF**. **REQUIRED.**
+   - Why this is believed safe for invitations (**UNVERIFIED, see the live checks below**): the API accepts an invitation only for a verified email, and it decides "verified" from the access token alone (`_email_is_verified` in `api/src/hemfin/core/security.py`): a non-empty `email` claim, not `is_anonymous`, and no top-level `email_verified: false`. It does not read `user_metadata` (users can write it) and the API holds no `service_role` key. That relies on the three settings above plus two **assumptions that nobody has verified yet**: (a) with the Email provider off, a user cannot change the `email` claim of their own token (UNVERIFIED); (b) a Google sign-in only produces a session for an address Google has verified (UNVERIFIED). Supabase puts `email_verified` in `user_metadata`, not at the top level of the access token, and the API ignores `user_metadata` by design, so an absent claim counts as verified. With anonymous sign-ins off, there is no session without an email. If any provider that lets a user assert an unverified email is turned on, invitation acceptance is not safe.
+   - **Live checks before relying on this** (do them once on the real project, with test accounts; record the date and result in the HEM-031 handoff):
+     1. With the Email provider off, on a test account call `supabase.auth.updateUser({ email: "<another address>" })` and confirm it is rejected, or that the access token's `email` claim does not change before the new address is confirmed.
+     2. Sign in with a Google account whose address is not a Gmail or Workspace one (for example a Google account created on a custom address) and decode the access token: check `email`, `app_metadata.provider` and `user_metadata.email_verified`.
+     3. Check Authentication > Sign In / Providers: Email off, Google on, Anonymous off, and no other provider (Phone, Apple, GitHub and so on) on.
+   - **If check 1 or 2 fails, invitation acceptance needs an API change before real invitations are sent.** The likely change: accept an invitation only when `app_metadata.provider` is `google` and the Google identity's `email_verified` is true, read from the Supabase user endpoint (`GET /auth/v1/user`, which returns `identities[].identity_data`). That call is made with the user's own access token, so it needs no `service_role` key; reading other users' identities would, and the API deliberately holds no such key. Do not add one without a decision.
+   - **Before turning the Email provider off**, open Authentication > Users and look for rows at your target addresses with no `email_confirmed_at` (unconfirmed email sign-ups). A Google sign-in with the same address may link to such a row, so decide what to do with it first (delete it, or confirm it). Then, for accounts made earlier with an email and password: after the Email provider is turned off they cannot sign in with a password. Signing in with Google using the same address should link to the same Supabase user (automatic linking by verified email). UNVERIFIED, check once with a test account before turning the Email provider off.
+   - Nothing sends mail from Supabase any more, so no custom SMTP is needed for sign-in (invitation emails are sent by the API through Resend, section 5).
 6. **Google sign-in** (needs a Google Cloud project; UNVERIFIED, Google renames console pages):
-   1. Google Cloud console > APIs & Services > OAuth consent screen (Google Auth Platform > Branding): app name HemFin, support email, authorised domain = your Supabase project domain (`<project-ref>.supabase.co`) and your own domain. Scopes: `openid`, `email`, `profile` (non-sensitive, so no verification review). While the app is in **Testing**, only listed test users can sign in; publish it to **In production** for everyone.
+   1. Google Cloud console > APIs & Services > OAuth consent screen (Google Auth Platform > Branding): app name HemFin, support email, authorised domain = your Supabase project domain (`<project-ref>.supabase.co`) and your own domain. Scopes: `openid`, `email`, `profile` (non-sensitive, so no verification review). Set the publishing status to **In production**: while it is in **Testing**, only listed test users can sign in, and everyone else gets a Google error page.
    2. Credentials > Create credentials > **OAuth client ID** > Application type **Web application**.
       - **Authorised JavaScript origins**: your web origin, `https://<your-app>.vercel.app` (and `http://localhost:3000` for a dev client). The browser never talks to Google directly with this client, since Supabase runs the flow, but Google's form asks for it.
       - **Authorised redirect URI**: `https://<project-ref>.supabase.co/auth/v1/callback` (the Supabase Auth callback shown on the provider page, not the web app's `/auth/callback`). For the local CLI stack it is `http://127.0.0.1:54321/auth/v1/callback`.
    3. Copy the client ID and client secret. The **secret is a secret**: paste it only into the Supabase dashboard (Authentication > Sign In / Providers > Google) and, locally, `supabase/.env` (gitignored). Never into the repo or `NEXT_PUBLIC_` variables.
-   4. Enable the Google provider in Supabase. Locally set `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in `supabase/.env` and flip `auth.external.google.enabled` to `true` in `config.jsonc` (it is `false` by default because the CLI cannot make `enabled` env-driven).
-7. **Email via Resend** (after section 5): Authentication > Emails > SMTP Settings > Enable custom SMTP. Host `smtp.resend.com`, port `465`, username `resend`, password = your Resend API key, sender = an address on your verified Resend domain (for example `HemFin <no-reply@mail.<your-domain>>`). Supabase's built-in mailer is for testing only (very low hourly limit, team addresses only), so sign-up confirmation needs this before real users arrive. After enabling it, raise the Auth email rate limit (Authentication > Rate Limits) from its low default. UNVERIFIED.
-8. Project settings > API shows the project URL (`SUPABASE_URL`) and the `anon` key (public) and `service_role` key (**secret, never in the browser or in a `NEXT_PUBLIC_` variable**). The web app needs only the URL and anon key.
-9. The `app` schema is created by Alembic on the first API start. You do not create tables by hand.
+   4. Enable the Google provider in Supabase (Authentication > Sign In / Providers > Google > on, paste the client ID and secret). Locally set `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in `supabase/.env` and flip `auth.external.google.enabled` to `true` in `config.jsonc` (it is `false` by default because the CLI cannot make `enabled` env-driven).
+7. Project settings > API shows the project URL (`SUPABASE_URL`) and the `anon` key (public) and `service_role` key (**secret, never in the browser or in a `NEXT_PUBLIC_` variable**). The web app needs only the URL and anon key.
+8. The `app` schema is created by Alembic on the first API start. You do not create tables by hand.
 
 ## 3. Render (API)
 
@@ -110,7 +112,7 @@ The web app is `web/`, an npm workspace of the root `package.json` (workspaces `
    - `NEXT_PUBLIC_*` values are inlined at build time: change one, then redeploy.
 8. Deploy. Copy the production URL into Render's `CORS_ORIGINS` (section 3, step 6). Preview deployments use different origins; add them to `CORS_ORIGINS` only if you test the API from previews.
 
-**Verified 2026-11-26:** with Root Directory `web` and the **default** install command, the production build worked. No `cd .. && npm ci` override was needed. Also verified end to end in production: sign-up, the confirmation email (Supabase built-in mailer, to a team address), the `/auth/callback` code exchange, the dashboard, and provisioning of the personal space through the API.
+**Verified 2026-11-26:** with Root Directory `web` and the **default** install command, the production build worked. No `cd .. && npm ci` override was needed. Also verified end to end in production (before HEM-031, with email sign-up): sign-up, the confirmation email (Supabase built-in mailer, to a team address), the `/auth/callback` code exchange, the dashboard, and provisioning of the personal space through the API.
 
 ## 5. Resend
 
@@ -121,7 +123,7 @@ You can test invitations before buying a domain:
 1. Sign up at resend.com **with the email address you want to invite** (the test invitee). In test mode Resend only delivers to the account owner's address.
 2. Create an API key (**Sending access**). It is a secret: paste it only into Render as `RESEND_API_KEY`.
 3. In Render set `EMAIL_FROM` = `HemFin <onboarding@resend.dev>` and `WEB_BASE_URL` = your Vercel URL, then redeploy.
-4. Create the invitee's HemFin account in Supabase (Authentication > Users > Add user, with **Auto Confirm User**), or add that address as a Supabase team member so the built-in mailer can send its sign-up confirmation.
+4. The invitee signs in with **Google** using that same address (it must be a Google account, for example a Gmail address). There is no account to create beforehand.
 
 Limits: only that one address receives invitations (others get the 503 `email_not_sent` message); mail comes from `onboarding@resend.dev` and may land in spam. Verified end to end on 2026-11-27: invite, email, accept and household access all worked on the live site.
 
@@ -134,7 +136,7 @@ Limits: only that one address receives invitations (others get the 503 `email_no
    - Optional **DMARC**: a `TXT` record at `_dmarc.<your-domain>`, for example `v=DMARC1; p=none; rua=mailto:<your-address>` to start, tightening later.
    - Click **Verify** and wait for the records to propagate (minutes to hours). Without a verified domain Resend only lets you send test emails to your own address.
    - The record names and values above are the usual ones, but Resend generates them per domain: copy from its page, not from here. UNVERIFIED (no Resend account access).
-3. **API Keys > Create API Key** with "Sending access", restricted to that domain. Copy it once. This is a secret: it is the Supabase SMTP password (section 2, step 7), pasted only into the Supabase dashboard, and, in later tickets, an API variable (the Email ticket names it). Store it per section 8; never put it in the repo, `supabase/config.jsonc` (use `env(...)` if you configure SMTP locally) or a `NEXT_PUBLIC_` variable.
+3. **API Keys > Create API Key** with "Sending access", restricted to that domain. Copy it once. This is a secret: it is the API's `RESEND_API_KEY` (set in Render only). Store it per section 8; never put it in the repo, `supabase/config.jsonc` or a `NEXT_PUBLIC_` variable.
 
 ## 6. UptimeRobot
 
@@ -191,7 +193,7 @@ Rule: **no secret is ever committed**, in code, tests, fixtures, Dockerfiles, `r
 |---|---|---|---|---|
 | `DATABASE_URL` | `api/.env` (gitignored) or the Aspire user-secret | Environment Group variable, **or** Secret File `DATABASE_URL` | not used | not used (CI uses a throwaway container) |
 | `JOB_SECRET` | not needed | Environment Group variable or Secret File | not used | repository **secret** `JOB_SECRET` |
-| Resend API key / SMTP password (later tickets) | `api/.env` | Environment Group variable or Secret File | not used unless the web sends mail (then a non-`NEXT_PUBLIC_` Vercel variable) | not used |
+| Resend API key | `api/.env` | Environment Group variable or Secret File | not used unless the web sends mail (then a non-`NEXT_PUBLIC_` Vercel variable) | not used |
 | Supabase `service_role` key (later tickets) | `api/.env` | Environment Group variable or Secret File | **never** | not used |
 | Public values (`NEXT_PUBLIC_API_URL`, Supabase URL and anon key) | `web/.env.local` | n/a | Project Environment Variables | `API_BASE_URL` as a repository **variable** |
 
@@ -208,7 +210,7 @@ Rotate on a schedule (for example yearly) and **immediately** if a value may hav
 1. **If a secret was committed:** treat it as compromised. Rotate it first, at the source, using the steps below. Deleting the commit or rewriting history is not enough, because forks, clones and caches may hold it. Then remove it from the repo.
 2. **`DATABASE_URL` (Supabase password):** Supabase > Project settings > Database > Reset database password. Build the new pooler string. Update `DATABASE_URL` in Render (variable or Secret File). Render restarts the service when an environment variable changes; with a Secret File, trigger **Manual Deploy > Restart** (UNVERIFIED whether a file change restarts automatically). Check `/health/ready`. The old password stops working the moment you reset it, so do the Render update straight after.
 3. **`JOB_SECRET`:** generate a new value (`openssl rand -hex 32`). Update the Render value and the GitHub Actions secret together; between the two updates scheduled calls fail with 401/403, which is harmless (the next run succeeds). Re-run the workflow manually to confirm.
-4. **Resend API key:** Resend > API Keys > create a new key, update Supabase SMTP and any Render variable, then delete the old key.
+4. **Resend API key:** Resend > API Keys > create a new key, update `RESEND_API_KEY` in Render, then delete the old key.
 5. **Supabase API keys / JWT secret:** rotate in Project settings > API (UNVERIFIED exact flow), then update Render and Vercel and redeploy both.
 6. After any rotation: confirm the app works, then record the date (not the value) in your own notes.
 
@@ -230,7 +232,7 @@ Rules that still apply: values stay in the manager, `render.yaml` stays keys-onl
 - [ ] GitHub variable `API_BASE_URL` and secret `JOB_SECRET` set (after the job endpoints exist).
 - [ ] Branch protection on `main` requires `api`, `docker`, `web`, `gitleaks`.
 - [ ] UptimeRobot monitor on `/health`.
-- [ ] Resend domain verified (SPF, DKIM) and wired into Supabase SMTP; a test sign-up delivers the confirmation email.
-- [ ] Supabase Auth: Site URL and redirect URLs (including `/auth/callback`) set; Confirm email on; password policy and email templates match `supabase/`.
+- [ ] Resend domain verified (SPF, DKIM); a test invitation is delivered.
+- [ ] Supabase Auth: Site URL and redirect URLs (including `/auth/callback`) set; Email provider OFF, Google provider ON, anonymous sign-ins OFF.
 - [ ] Google OAuth client created (origin, Supabase callback URI), enabled in Supabase; "Continue with Google" completes on the deployed site.
 - [ ] `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set in Vercel; API `SUPABASE_URL` is the same host.

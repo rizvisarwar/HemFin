@@ -8,7 +8,7 @@ Full scope of each phase: `docs/PROJECT_PLAN.md`, section 4.
 | 0 | Foundations & team setup | **Done** (HEM-001 to HEM-007). The first real deploy is waiting for the user's Supabase, Render and Vercel accounts (`docs/deploy.md`). |
 | 1 | Auth & Profile | **Done** (HEM-008 to HEM-011; PRs #15, #17, #18, #19). |
 | 2 | Households & Invitations | **Built** (HEM-012 to HEM-016; PRs #20 to #24). **Done.** The live invitation demo passed on 2026-11-27. |
-| 3 | Core Finance | **Built** (HEM-017 to HEM-023; PRs #25 to #28 and #30 to #32). Waiting for the live demo. The scheduled jobs need `JOB_SECRET` (Render and Actions) and the `API_BASE_URL` Actions variable before they can run. HEM-024 (SEK only) follows. |
+| 3 | Core Finance | **Built** (HEM-017 to HEM-023; PRs #25 to #28 and #30 to #32). Waiting for the live demo. The scheduled jobs need `JOB_SECRET` (Render and Actions) and the `API_BASE_URL` Actions variable before they can run. HEM-024 (SEK only) is merged (#34). |
 | 4 | Documents | **Dropped for the POC** (user, 2026-11-27): no document storage; manual entry instead. |
 | 5 | Notifications | **In progress** (HEM-025 to HEM-027). In-app only: no email or digest (user, 2026-11-27). The user approved the start on 2026-11-27. |
 | 5b | Quick start import | **Proposed** (HEM-028 to HEM-030). Bank CSV import, read and categorised by AI (Haiku) with an approve/reject step, so users don't enter expenses by hand. Needs `ANTHROPIC_API_KEY` on Render. HEM-028 spec merged (#43). HEM-029 and HEM-030 next. |
@@ -40,6 +40,7 @@ Deferred (not planned yet): native mobile app, WhatsApp notifications, push noti
 | HEM-009 | API: profile and addresses | Engineer | Done | #17 (replaces #16) |
 | HEM-010 | Web: auth flows | Engineer | Done | #18 |
 | HEM-011 | Web: profile page | Engineer | Done | #19 |
+| HEM-031 | Google-only sign-in (PM security review) | Engineer | In Review | |
 
 ## Phase 2 tickets
 
@@ -64,7 +65,7 @@ Order: HEM-017, HEM-018 and HEM-020 run in parallel. HEM-019 follows HEM-018. Th
 | HEM-021 | Web: contracts | Engineer | Done | #30 |
 | HEM-022 | Web: expenses and income | Engineer | Done | #32 |
 | HEM-023 | Dashboard summary (API and web) | Engineer | Done | #31 |
-| HEM-024 | SEK only, remove multi-currency | Engineer | In Review | |
+| HEM-024 | SEK only, remove multi-currency | Engineer | Done | #34 |
 
 ## Follow-ups (not yet ticketed)
 - Custom categories UI: creating and deleting a space's own categories. The API exists from HEM-018; there is no screen in Phase 3 (HEM-017 Q4).

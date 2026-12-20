@@ -24,9 +24,8 @@ import {
 } from "@/lib/invitations/token";
 import { createClient } from "@/lib/supabase/client";
 
-/** Sign-in and sign-up carry only this path. The token stays in sessionStorage, never in `next`. */
+/** Sign-in carries only this path. The token stays in sessionStorage, never in `next`. */
 const SIGN_IN = `/sign-in?next=${encodeURIComponent("/invite")}`;
-const SIGN_UP = `/sign-up?next=${encodeURIComponent("/invite")}`;
 const SESSION_ENDED = `/sign-in?next=${encodeURIComponent("/invite")}&reason=session`;
 
 const LINK =
@@ -274,17 +273,14 @@ export function InviteFlow() {
         brandPanel={false}
         title="Join a household"
         titleRef={heading}
-        description="You have a household invitation. Sign in or create an account to see it. Only the address it was sent to can accept it."
+        description="You have a household invitation. Sign in with Google to see it. Only the Google account with the address it was sent to can accept it."
       >
         <div className="space-y-4" data-testid="invite-signed-out">
           <HemCard variant="muted" padding="none" className="p-3">
             <p className="text-small text-muted-foreground">{reassurance}</p>
           </HemCard>
           <Link href={SIGN_IN} className={linkButton()}>
-            Sign in
-          </Link>
-          <Link href={SIGN_UP} className={linkButton("outline")}>
-            Create an account
+            Sign in with Google
           </Link>
         </div>
       </AuthLayout>
