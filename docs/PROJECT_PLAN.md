@@ -1,7 +1,7 @@
 # HemFin: Household Finance App, Project Plan
 
 ## Context
-HemFin is a new, API-first app for managing personal and family finances. The repo is empty apart from an initial commit. A single user can sign up with a password or Google and keep **private personal finances**. They can also invite family members by email to a **shared household**. Users track insurance, utilities, subscriptions and memberships, record income, view spending reports and forecasts, get alerts before contracts expire, receive cost-saving suggestions, and upload insurance contracts for AI analysis. Email and WhatsApp notifications come later. The API serves a React website now and a React Native mobile app later.
+HemFin is a new, API-first app for managing personal and family finances. The repo is empty apart from an initial commit. A single user can sign in with Google (the only sign-in method) and keep **private personal finances**. They can also invite family members by email to a **shared household**. Users track insurance, utilities, subscriptions and memberships, record income, view spending reports and forecasts, get alerts before contracts expire, receive cost-saving suggestions, and upload insurance contracts for AI analysis. Email and WhatsApp notifications come later. The API serves a React website now and a React Native mobile app later.
 
 **Decisions so far:**
 - **Backend:** Python FastAPI. .NET would work too, but Python has the best tooling for agents, LLMs, PDFs and forecasting, so we stay with it.
@@ -25,9 +25,9 @@ HemFin is a new, API-first app for managing personal and family finances. The re
 | Web (Next.js) | **Vercel Hobby** | Deploys from GitHub with preview URLs per PR. Hobby is for non-commercial use only. If HemFin is ever sold, move to Cloudflare Pages or Vercel Pro. |
 | API (FastAPI, Docker) | **Render free web service** | 512 MB RAM, 750 h/month (enough for 1 always-on service). It sleeps after 15 min idle, so **UptimeRobot (free)** pings `/health` every 5 min to keep it awake. |
 | Postgres | **Supabase** | 500 MB database. The API connects through the Supavisor **session pooler**, because the direct connection is IPv6-only and Render can't reach it. Free projects pause after 7 days without activity, which the daily job prevents. |
-| Auth | **Supabase Auth** | Email and password, email verification, password reset and Google OAuth, free for up to 50k monthly users. Its SDKs work on both web and Expo. |
+| Auth | **Supabase Auth** | Google OAuth only (no passwords, no auth emails), free for up to 50k monthly users. Its SDKs work on both web and Expo. |
 | File storage | **Supabase Storage** | 1 GB, private bucket. All access goes through signed URLs issued by the API. |
-| Transactional email | **Resend** | 3,000 emails/month (100/day). Also used as Supabase Auth's SMTP server, because the built-in sender is heavily rate-limited. |
+| Transactional email | **Resend** | 3,000 emails/month (100/day). Sends invitation and notification emails from the API. |
 | Scheduled jobs | **GitHub Actions cron** | Calls `POST /internal/jobs/{daily,weekly}` on the API with a shared secret. Uses only a few minutes of Actions time per month. |
 | CI | **GitHub Actions** | 2,000 free min/month for private repos. |
 | Errors / monitoring | Sentry free plus Render logs | |
@@ -45,7 +45,7 @@ HemFin is a new, API-first app for managing personal and family finances. The re
 /web                    Next.js (App Router, TS, Tailwind, shadcn/ui)
 /packages/api-client    TS client generated from OpenAPI (web now, native app later)
 /aspire/HemFin.AppHost  Aspire AppHost for local orchestration
-/supabase               Supabase CLI config, auth email templates
+/supabase               Supabase CLI config
 /docs/backlog           Tickets (Markdown), board.md
 /docs/design            Design system, page specs
 /.claude/agents         Dev-team agent definitions
@@ -127,8 +127,8 @@ Each phase ships the API with tests, regenerates the TS client, adds the matchin
 | # | Phase | Main deliverables |
 |---|---|---|
 | 0 | **Foundations & team setup** | Add `origin` for `rizvisarwar/HemFin`, rename `master` to `main`, push. Monorepo scaffold, linters, FastAPI skeleton (`/health`, settings, logging, errors), Alembic `app` schema baseline, Next.js shell, api-client generation, Aspire AppHost, local Supabase, CI. **First deploy** of an empty app to Vercel, Render and Supabase, plus UptimeRobot. Create `.claude/agents/*`, `CLAUDE.md` and `docs/backlog`. |
-| 1 | **Auth & Profile** | Supabase Auth (email/password, verification, reset, Google) with Resend SMTP and branded templates. JWT verification in the API. User and personal-space setup on first request. Profile with E.164 phone, addresses, base currency. Web pages for login, sign-up, reset and profile. |
-| 2 | **Households & Invitations** | Household CRUD and roles. Invitations with a hashed token and 7-day expiry, emailed via Resend. On the accept page, a logged-out user signs in or signs up with the token kept, and their email must match the invite. Decline, resend and revoke. Household switcher in the web app. |
+| 1 | **Auth & Profile** | Supabase Auth: Google only (no email/password, no confirmation or reset emails; decision 2026-12-20, HEM-031). JWT verification in the API. User and personal-space setup on first request. Profile with E.164 phone, addresses, base currency. Web pages for sign-in (Continue with Google) and profile. |
+| 2 | **Households & Invitations** | Household CRUD and roles. Invitations with a hashed token and 7-day expiry, emailed via Resend. On the accept page, a logged-out user continues with Google with the token kept, and their email must match the invite. Decline, resend and revoke. Household switcher in the web app. |
 | 3 | **Core Finance** | Contracts, expenses, income and categories. Schedule service for next payment, renewal and notice deadline. Web dashboard and forms. |
 | 4 | **Documents** | **Dropped for the POC (user decision 2026-11-27).** HemFin does not store contract documents. Users enter contracts and expenses by hand (Phase 3). |
 | 5 | **Notifications** | Daily cron finds expiries, notice deadlines and upcoming payments, with deduplication via an idempotency key. `NotificationChannel` with in-app and email. Bell icon, notification centre, preferences. |
@@ -180,6 +180,6 @@ Later, tickets can move to Jira through the Atlassian MCP with the same structur
   - **Agent runtime:** uses a mocked Anthropic client, and checks that write tools create a `PendingAction`.
 - **CI:** OpenAPI drift check (fails if the TS client wasn't regenerated). Lint and type checks. Web build.
 - **Playwright E2E** (local and on Vercel preview URLs). Every test runs in two projects, **phone (iPhone 13 / Pixel 7 profiles) and desktop Chrome**, and saves screenshots for the Designer's review:
-  - **Sharing flow:** sign up and verify (local mail catcher), add a personal and a household contract, invite a member, the member accepts and sees only the household contract.
+  - **Sharing flow:** sign in with Google, add a personal and a household contract, invite a member, the member accepts and sees only the household contract.
 - **Agent evals:** a small set of saved sample contracts and questions, each with expected extracted fields and answers. Run on a schedule and whenever prompts change.
 - **Each phase:** `aspire run` locally, Swagger at `/docs`, deploy, smoke test the production URLs, and a demo for you.

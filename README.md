@@ -63,13 +63,13 @@ Never commit real values. Each file below is gitignored; its `.example` is commi
 
 Under Aspire you don't need `api/.env` or `web/.env.local`: the AppHost sets those variables, including `SUPABASE_URL` for the API and the two `NEXT_PUBLIC_SUPABASE_*` values for the web. Set the anon key once with `dotnet user-secrets set "Parameters:supabase-anon-key" "<anon key from supabase status>"`. If you run the web by hand against an API, put `NEXT_PUBLIC_API_URL=http://localhost:8000` and the two Supabase values in `web/.env.local`.
 
-### Trying sign-up locally
+### Trying sign-in locally
 
-With `npx supabase start` running, email confirmation is on: sign up at http://localhost:3000/sign-up, then open the local mail catcher at http://127.0.0.1:54324, and click the confirmation link (it returns to `/auth/callback`). The branded email templates are in `supabase/templates/` and are wired in by `supabase/config.jsonc`. Use `localhost` or `127.0.0.1` consistently in the browser, because the session cookie is per host. UNVERIFIED end to end (needs Docker).
+HemFin signs in with Google only, so the local Supabase stack needs a Google OAuth client first (see "Supabase config" below and `docs/deploy.md` section 2, step 6). With `npx supabase start` running and Google enabled, open http://localhost:3000/sign-in and choose **Continue with Google**. There is no email and password, no confirmation email and no local mail catcher step. Use `localhost` or `127.0.0.1` consistently in the browser, because the session cookie is per host. UNVERIFIED end to end (needs Docker and a Google client).
 
 ### Supabase config
 
-`supabase/config.jsonc` (the current Supabase CLI writes JSONC; older CLIs use `config.toml`) sets `site_url` to `http://localhost:3000`. The Google provider is stubbed and disabled; to try it, set `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in `supabase/.env` and set `auth.external.google.enabled` to `true`. The `app` schema is intentionally not in `api.schemas`: all data access goes through the FastAPI API.
+`supabase/config.jsonc` (the current Supabase CLI writes JSONC; older CLIs use `config.toml`) sets `site_url` to `http://localhost:3000`. Google is the only sign-in method and the Email provider is off. The Google provider is disabled in the file so a fresh checkout needs no credentials; to sign in locally, set `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in `supabase/.env` and set `auth.external.google.enabled` to `true`. The `app` schema is intentionally not in `api.schemas`: all data access goes through the FastAPI API.
 
 ### OpenTelemetry (opt-in)
 
