@@ -269,3 +269,88 @@ Realistic control, passes. An Excel-style workbook: header on row 1, styles, `di
 - `uv run pytest` (full): 493 passed, 0 errors, 3 warnings, 557 s.
 - `npm ci --ignore-scripts`, then `npm run check:api-drift` with `uv` on PATH: pass ("API client is up to date.").
 - Playwright: not run (no UI in this ticket).
+
+### 2026-12-20, Round 4 (Reviewer, Haiku 5.5): CHANGES_REQUESTED
+
+The guard is now a real tokenizer. The four round 3 bypasses are closed: each is refused in under 1 s, inside the child, with no growth in the parent. I found no parser disagreement between the expat guard and openpyxl. One blocking defect remains, and it is in the sandbox itself: the parent does not cap what the child writes. A child that floods stdout grows the parent by about 600 MB per 300 MB of output on Linux, before the reply check runs.
+
+**Measured over HTTP** (real app under uvicorn, test JWKS, fake analyzer; server in a 512 MB Job Object on Windows). "Tree peak" is the working set of the server plus its children, sampled every 40 ms. The child's own CPU cannot be separated on Windows, so client seconds are shown. Idle server is about 128 MB.
+
+| Case | File | HTTP result | Client s | Server CPU | Tree peak |
+|---|---|---|---|---|---|
+| Round 3 B1: comment-aligned blocks, 1,000,000 cells | 7.5 KB | 422 too_complex | 0.99 | 0.38 s | 184 MB |
+| Round 3 B1b: same, 1,900,000 cells | 11.9 KB | 422 too_complex | 0.96 | 0.45 s | 186 MB |
+| Round 3 B1c: CDATA-aligned, 1,000,000 cells | 7.9 KB | 422 too_complex | 0.94 | 0.42 s | 188 MB |
+| Round 3 B2: unicode prefix, 1,000,000 cells | 12.5 KB | 422 too_complex | 0.93 | 0.47 s | 181 MB |
+| Round 3 B3: worksheet at `xl/data/s1.bin` | 6.1 KB | 422 unreadable_excel | 0.99 | 0.48 s | 187 MB |
+| Round 3 B4: worksheet with no extension | 6.1 KB | 422 unreadable_excel | 0.95 | 0.36 s | 188 MB |
+| Round 3 M1: 330,000 `<mergeCell>` in an 8 MB sheet | 21.5 KB | 422 too_complex | 1.32 | 0.53 s | 191 MB |
+| Single row, 3,000,000 empty `<c/>` | 13.9 KB | 422 too_complex | 0.92 | 0.45 s | 184 MB |
+| Single row, 1,000,000 empty `<c/>` | 6.1 KB | 422 too_complex | 0.94 | 0.52 s | 189 MB |
+| 250,000-cell theme part (H08) | 4.7 KB | 422 no_rows | 1.17 | 0.42 s | 191 MB |
+| 470 theme parts, depth 30 (H09) | 679 KB | 422 too_complex | 1.20 | 0.39 s | 194 MB |
+| 7.9 MB inline string (H11) | 10 KB | 422 no_rows | 1.06 | 0.45 s | 190 MB |
+| 20 MB printerSettings part (H12) | 23 KB | 422 no_rows | 0.95 | 0.45 s | 191 MB |
+| 450 theme parts, 600 elements and 50 KB text each (H19) | 110 KB | 422 no_rows | 1.25 | 0.45 s | 196 MB |
+| Five concurrent uploads of B1, five users | 7.5 KB | all 422 in 1.3 s; `/health/ready` 200 afterwards | 2.07 wall | 0.66 s | 314 MB |
+| 30 uploads of B2, one user and space | 12.5 KB | 5 x 422, then 25 x 429 (about 0.2 s each) | 19.2 wall | 0.88 s | 188 MB |
+| Realistic control C1 (styles, freeze pane, auto filter, merged footer, 3,000 rows) | 52 KB | 200, totals below | 5.2 | 1.3 s | 193 MB |
+
+Linux container (`python:3.11-slim`, real package installed, child measured with `getrusage`): the worst workbook the guard accepts (5,000 rows of 25 valued numeric cells, 412 KB) completes in 1.3 s with a child peak RSS of 48 MB. The one-million-cell bombs are refused in 0.15 s with a child peak of 47 MB. Five concurrent children on the accepted workbook peak at 186 MB combined, and all are reaped. A 600 MB allocation under `apply_limits()` raises `MemoryError`, so the 400 MB address-space limit is in force.
+
+Realistic control, accepted over HTTP: expenses 107949.00 over 2,400 transactions, earnings 8662875.00 over 300, `counts.transactions` 2700 (the 300 transfer rows excluded), and category sums equal the section totals exactly. The expected figures were computed independently in Python.
+
+**Blocking**
+
+1. `api/src/hemfin/modules/analysis_report/sandbox.py`, `run_sandboxed`: `subprocess.run(..., capture_output=True)`. The child's stdout is buffered in full in the parent before the size check (`len(proc.stdout) > MAX_REPLY_BYTES`) runs. Nothing caps the read.
+   - Reproduce on Linux: `xlsx.run_sandboxed(b"x", command=[sys.executable, "-c", "import sys\nb=b'x'*(1<<20)\nfor _ in range(300): sys.stdout.buffer.write(b)"], timeout=30)`. The parent's peak RSS goes from 47 MB to 649 MB, and the call returns `too_complex` after 0.7 s. On Windows the same call holds 309 MB (traced with tracemalloc).
+   - Why it matters: the sandbox is the security boundary, and its stated guarantee is that the parent is protected from whatever the child does. A hostile file cannot trigger this with the current reader, whose reply is at most about 6 MB (the 900,000-character budget, JSON-escaped), under the 8 MB cap. It is reachable only if the child is compromised. A flood at this rate would then OOM the 512 MB Render instance within seconds.
+   - Fix: use `Popen`, read stdout and stderr in chunks with a running cap of `MAX_REPLY_BYTES + 1` (and a small cap on stderr), kill the child when the cap is passed, and parse only after a clean end.
+   - Add a test that a child writing 50 MB is refused while the parent holds no more than about the cap.
+
+**Non-blocking**
+
+2. The child's process tree is not contained: the timeout path kills only the direct child (`run_sandboxed`).
+   - Linux (container): a child that starts a grandchild and sleeps. `run_sandboxed(..., timeout=3)` returns after 3.0 s, and the grandchild is still alive afterwards, until its own 40 s sleep ends. The direct child is reaped, and no zombies remain.
+   - Windows: the same case returns after 45.6 s, not 3 s. `communicate()` waits for the grandchild, which holds the stdout pipe. A compromised child can therefore pin a worker thread for as long as its grandchild lives, and the default executor is small.
+   - Fix: start the child in its own session or process group (`start_new_session=True` on POSIX, a new process group on Windows), kill the whole group on timeout, and do not call `communicate()` after the kill. Finding 1's bounded read removes the Windows pipe wait.
+
+3. The child is not confined for reads (`sandbox.py`, `apply_limits`). The limits are address space, CPU, file size, open files and core size. Reads are not restricted. Demonstrated in the container with `apply_limits()` applied: the child read a stand-in file outside its stdin, and `/etc/shadow` is readable as root there. The child can also create empty files. Its environment holds only `LC_CTYPE`, and it inherits no file descriptors beyond 0 to 3. FSIZE 0 works: a 5,000-byte write fails with `EFBIG` and leaves 0 bytes on disk. A compromised reader could read any secret file the app user can read (for example Render secret files under `/etc/secrets`) and emit it in the CSV reply, which the uploader sees in the preview.
+   - Fix, in order of cost: run the child as an unprivileged user with no access to secret files; or add Landlock or seccomp; at minimum, document that the child is not confined for reads, and keep secrets out of files the app user can read.
+
+4. The 6 s wall timeout is too tight for the load it runs under (`SANDBOX_TIMEOUT_SECONDS = 6.0`). Child start costs about 0.5 s here. The full suite gave a 422 `too_complex` for a two-sheet workbook that passes alone in 2.2 s: `tests/test_analysis_report_db.py::test_xlsx_with_several_sheets_warns`. A real user on a busy instance could be refused the same way.
+   - Fix: raise the wall timeout (about 12 s), keep the CPU limit below it, and state the budget in the docstring. The test should not depend on wall time under load.
+
+5. The allow-list is stricter than typical bank exports, so it refuses ordinary Excel features. Measured over HTTP:
+   - A sheet with an Excel table (`xl/tables/table1.xml`, "Format as Table"): 422 `unreadable_excel`, shown as "We couldn't read this file" with the detail "This Excel file has content that is not supported."
+   - A sheet with an external hyperlink: 422 `unreadable_excel`, detail "Excel files with external links are not supported."
+   - A sheet with a logo image (drawing and image parts): 422 `unreadable_excel`, detail "This Excel file has content that is not supported."
+   - So yes: a logo or a table is enough to fail, and the user is not told what to remove. Tables are plain XML that the same guard can read. Internal hyperlinks need no relationship at all. Drawings could be dropped from the read rather than refused. I did not test LibreOffice exports or Excel 365 dynamic-array metadata (`xl/metadata.xml`); both would be refused by the same rule.
+   - The detail should name the feature, for example "This workbook has a table, image or link, which is not supported yet. Remove it and upload again."
+
+6. No concurrency cap on children (`service.py` calls `xlsx_to_csv_async` with no semaphore). Five concurrent children on the accepted workbook peak at 186 MB combined on Linux (about 37 MB each), which is fine. A compromised child can reach its 400 MB address-space limit, though, so five of them could exceed Render's 512 MB. Fix: an `asyncio.Semaphore(2)` around `xlsx_to_csv_async`.
+
+7. Notes.
+   - The Windows dev path has no memory limit (no `resource`). Only the Linux container run confirms the 400 MB address-space limit. Production is Linux, so this matters for local runs only.
+   - `lxml` is not in the child's import chain (checked: `openpyxl.xml.LXML` is false). If lxml is ever added, openpyxl switches to libxml2, and the guard would no longer match the consumer's parser. Add a test asserting that the child does not load lxml.
+   - zipfile normalises backslashes to `/` when reading on Windows, so a raw backslash name is accepted on the Windows dev host and refused on Linux. The guard and openpyxl both use zipfile, so they agree. Add the raw-backslash case to the Linux CI.
+
+**Checked and OK (round 4)**
+- Parser-level shapes, no disagreement found: DOCTYPE with internal entities refused; UTF-16 with BOM, Latin-1 declared, and UTF-8 BOM with UTF-16 declared all refused (by the element budget or a parse error); cells in another namespace are counted; `xml:space` with a 7.9 MB text node is cheap; 400,000 tiny `<si>` refused; a 120,000-entry `cellXfs` refused; 20,000 full-width `cols` ranges, 2,000 full-sheet merges, 2,000 full-sheet conditional formats and 2,000 full-sheet data validations are accepted and cheap (openpyxl read-only does not expand them); a 200,000-cell shared formula is refused.
+- Package and zip shapes: case variant `XL/Worksheets/...` refused; absolute name refused; duplicate names refused; `./xl/workbook.xml` refused; trailing space refused; a directory entry with data is skipped harmlessly; NUL in a name is truncated the same way for the guard and openpyxl; stored (uncompressed) method accepted; a worksheet relationship to the theme part refused; a printer-settings relationship to the theme part refused; an external theme relationship refused; a binary part declared as XML refused; a sheet mapped to the theme part refused; a duplicate worksheet relationship with a foreign type but the same allowed target is accepted and harmless.
+- Budgets: 470 theme parts at depth 30 refused by the element budget; 450 parts with 270,000 elements and 23.6 MB uncompressed accepted and cheap (1.25 s); the sum across docProps and a sheet is refused.
+- Child (Linux, verified): RLIMIT AS 400 MB, CPU 8 s, FSIZE 0, NOFILE 64, CORE 0. The child imports only `hemfin.modules.analysis_report`, openpyxl and defusedxml (no FastAPI, SQLAlchemy, anthropic or settings). Its environment is empty but for `LC_CTYPE`. No zombies after timeout or concurrency.
+- Earlier fixes hold. Transfers are excluded from `report` (T1 control: counts 2/1/1, expenses 100.50, earnings 28500.00; `summary` still 5100.50). The rate limit runs before parsing (5 parses, then 429). A stranger gets 404, no token 401, no consent 422. OpenAPI: 32 routes, none outside `/api/v1` or `/health`, none public or anonymous.
+- HEM-029 dedupe untouched: `rules.py` has no diff against `hem-029-import-api`. The `service.py` change is one line (`xlsx.xlsx_to_csv` becomes `xlsx.xlsx_to_csv_async`) plus removing the unused `asyncio` import. No secret-like strings in the diff. No env var changes.
+- API drift: `npm run check:api-drift` passes, and the tree is clean after regeneration.
+
+**Tests run (round 4)**, in throwaway clone `C:\t\r4` at `32b2821`, Postgres 16 in a scratch container, `alembic upgrade head` run first on both the test and harness databases:
+- `alembic upgrade head`: pass.
+- `uv run ruff check .`: pass.
+- `uv run ruff format --check .`: pass (114 files).
+- `uv run mypy src`: pass (80 files).
+- `uv run pytest` (full, final run): 519 passed, 1 skipped (`RLIMIT_AS` test, POSIX only), 0 failed, 609 s. The first full run had one failure, `test_xlsx_with_several_sheets_warns` (finding 4). It passed alone in 2.2 s and in the final run.
+- `uv run pytest tests/test_analysis_shapes.py tests/test_analysis_hostile.py`: 42 passed, 1 skipped (POSIX).
+- `npm ci --ignore-scripts`, then `npm run check:api-drift` with `uv` on PATH: pass ("API client is up to date.").
+- Linux container (`python:3.11-slim`, the real package): the sandbox limit checks listed above. The repo's own `RLIMIT_AS` pytest case was not run in the container; I ran an equivalent check with `apply_limits()`.
+- Playwright: not run (no UI in this ticket).
