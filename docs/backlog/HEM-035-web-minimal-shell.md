@@ -187,3 +187,48 @@ N4. `web/tests/smoke.spec.ts:228`: the title says "(where it has one)", but the 
 **Next**
 
 - Fix B1 (and optionally N1 to N4), push, and re-run the dev config and the smoke spec. The PM can then re-review.
+
+### 2026-12-20, Reviewer (Haiku 5.5): Round 3, CHANGES_REQUESTED
+
+Re-reviewed PR #58 at head f6d1605 (round 2 fixes) in a clean clone of `hem-035-minimal-shell`, in `web/`.
+
+**Verdict: CHANGES_REQUESTED** (one blocking finding, B1). Round 2 B1, N1 to N4 and the Round 2 designer items are cleared. This is round 3: a non-approval here escalates to the user under the team process.
+
+**Commands run** (all in `web/`):
+- `npm ci`: pass (exit 0)
+- `npm run lint`: pass (exit 0)
+- `npm test`: pass, 138 of 138
+- `npm run build`: pass (exit 0)
+- `npx playwright test -c playwright.dev.config.ts`: pass, 1 passed (round 2 B1 fixed)
+- `npx playwright test` (phone, tablet, desktop): pass, 837 passed, 21 skipped, 0 failed, exit 0, 6.7 min
+
+**Blocking**
+
+B1. `web/tests/smoke.spec.ts:267-300` (populated Overview): the upcoming list is not checked. Line 290 counts the `upcoming-event` items (3), and line 291 measures `cards.slice(0, 3)`, which are the three stat cards. The Upcoming section (`dashboard-view.tsx:76`, the fourth section with an h2) is never measured, so "upcoming list as stacked cards at every width" has no assertion. Fix: take the boxes of `page.getByTestId("upcoming-event").all()` and assert, on every project, that each box's `x` matches the first (within 1 px) and each `y` is at least the previous bottom (`y > prev.y + prev.height - 1`). Re-run the smoke spec on all three projects. The markup is correct by inspection (`ul.space-y-3` of `li` cards, `dashboard-view.tsx:93-97`), so this is a test gap, not a visible bug.
+
+**Nits**
+
+N1. `web/src/components/income/sources-view.tsx:88`: on the populated screen the main button reads "Add a source", while the empty state (line 125), the dialog title and the list label say "earnings". Fix: "Add an earnings source". No test selects this button by name (tests use the `add-source` test id), so nothing else changes.
+
+N2. `web/src/components/dashboard/dashboard-view.tsx:63`: `<div aria-hidden="true" className="hidden" />` is a no-op element added in this PR (not on `origin/main`). Remove it and render nothing in that branch, to meet "no dead code".
+
+**Round 2 status**
+
+- B1 (dev-errors spec): fixed. `npx playwright test -c playwright.dev.config.ts` passes.
+- N1 (`contract_id` kept on the `/expenses` redirect): deferral recorded in HEM-037's carry-over list with the reason. I could not confirm Next's redirect behaviour from the docs in `node_modules`; the evidence is the round 1 observation on the running build. Cleared.
+- N2 (`docs/deploy.md:231`): now checks "Continue with Google" on the signed-out landing page. Cleared.
+- N3 (stale badge comments): removed from `playwright.config.ts` and `playwright.dev.config.ts`. Cleared.
+- N4 (smoke test title): now "every destination renders its empty state (all but Settings, which has none)". Cleared.
+- D1 (populated Overview): the test exists and passes on all three projects. The two this-month cards sit side by side from md and the third wraps; on phone the cards stack in one column. The upcoming-list part is B1.
+- D4 (Earnings copy): the diff touches only UI strings, test titles and selectors' text. No API, route or database name changed (`api/`, `packages/` and workflow files are untouched in `bf4c1e9..f6d1605`). The full suite passes. Grep finds no old copy in tests ("Income this month", "Add a source" as a button name, "Your income sources", "Edit source", "Recurring cost" as a Overview card title) except the temporary Income list on `/transactions` ("No income recorded", kept until HEM-036).
+- No-name account label: `userName` returns "" without a name, `accountLabel` returns "Account", the Avatar falls back to the email's first letter, and the menu shows only the email. The unit tests and the "profile without a name" Playwright test pass on all three projects.
+
+**Leftover references**
+
+- Grep for `api-status`, `api-health`, `count-badge`, `NEXT_PUBLIC_FEATURE` and `not-found-hidden` in `web/` and `docs/`: no code or import references. The remaining hits are historical ticket text (HEM-003, 004, 006, 007, 025, and the HEM-035 handoffs) and the future HEM-027 notification design notes. The deleted files are absent from the HEAD tree.
+- `git diff bf4c1e9..f6d1605`: 15 code and config files plus the HEM-035, HEM-037 and `deploy.md` docs. Nothing unexpected: no API or package change, no workflow change, no `package-lock.json` change.
+
+**Actions for the PM**
+
+- The engineer fixes B1 (N1 and N2 are cheap, do them in the same pass). Then re-run the smoke spec on all three projects and the dev config.
+- Because this is round 3, the PM escalates to the user if the next review is not APPROVED.
