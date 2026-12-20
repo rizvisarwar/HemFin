@@ -14,6 +14,7 @@ const twMerge = extendTailwindMerge({
           text: [
             "display", "h1", "h2", "h3", "lead", "body", "body-strong",
             "small", "caption", "money-lg", "money",
+            "page-title", "section-title", "card-title",
           ],
         },
       ],

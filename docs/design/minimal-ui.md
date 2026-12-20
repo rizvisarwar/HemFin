@@ -18,6 +18,14 @@ Example data is fictional. Names, merchants and amounts are invented. The copy m
 >
 > Added to the HEM-034 scope: the approval step with "Save these to your account" and "Discard" (confirm first), the "Review transactions" disclosure, the Overview empty-state prompt and the Transactions entry, the income-source checkbox, and Playwright tests for the signed-in flow (auth stubbed, no Google hop). HEM-033 is affected too: the public route, per-IP limit, Turnstile, global cap and `commit-analysis` route are not needed. The existing HEM-029 routes are reused. The PM updates both tickets. The board is not changed by this spec.
 
+### Amendments (PM decisions, 2026-12-20, HEM-035 review round 1)
+
+- **7.2, temporary column exception.** The 672 px main column applies to Overview, Settings and Transactions. Until HEM-037 simplifies them, Contracts, Household (members, invitations, settings), Earnings sources and Profile may use a 960 px column from xl through an explicit opt-in (`WIDE_COLUMN_PREFIXES` in `web/src/components/layout/app-shell.tsx`). The report keeps 960 as specified. HEM-037 removes the exception.
+- **9.5, tables.** The row-list rule is adopted, but `components/ui/data-table.tsx` (a `<table>` from md up) is still used by Contracts, Household members, invitations, earnings sources and the Expenses and Income lists. HEM-037 replaces every use with row lists. The acceptance check in section 18 ("no table markup") is met when HEM-037 lands.
+- **10.2 and 10.4, redirects.** `/expenses`, `/income` and `/income/sources` redirect now (308). The household tab redirects (`/members`, `/invitations` to `/household/[spaceId]`) move to HEM-037 with the merged household page.
+- **3.1 and 11.2, signed-out landing.** Until HEM-034 adds the upload prompt, `/` is the wordmark, one sentence ("See where your money goes.") and one "Continue with Google" button. No hero, feature cards, header links or API status. Signed-in visitors are redirected to Overview.
+- **8.6, 10.5 and 10.6, Settings.** Settings has Appearance and Earnings sources. Profile (with addresses) is reached from the account menu, and sign out is in the account menu. This replaces the older HEM-035 ticket wording.
+
 ---
 
 ## 1. Purpose and scope

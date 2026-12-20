@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { features } from "@/lib/features";
 import { MessageSquare } from "lucide-react";
 import { PlaceholderPage } from "@/components/layout/placeholder-page";
 
 export const metadata: Metadata = { title: "Assistant" };
 
 export default function AssistantPage() {
+  if (!features.assistant) notFound(); // hidden until Phase 9 (minimal-ui.md M3)
   return (
     <PlaceholderPage
       title="Assistant"

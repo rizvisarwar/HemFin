@@ -64,6 +64,12 @@ export async function setup(context: BrowserContext, info: TestInfo, opts: { hou
   return { me, spaceId, personalId: seeded.personal_id, jordanId: await userIdFor(jordan) };
 }
 
+/** Opens the account menu (a bottom sheet on phone, a popover from md up) and signs out. */
+export async function signOut(page: Page) {
+  await page.getByRole("button", { name: /^Account menu/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).or(page.getByRole("button", { name: "Sign out" })).click();
+}
+
 /** Fills a date input or picks an option in a select. */
 async function put(control: Locator, value: string) {
   const tag = await control.evaluate((el) => el.tagName);

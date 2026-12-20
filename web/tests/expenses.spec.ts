@@ -45,7 +45,7 @@ test.describe("expense list", () => {
   test("grouped by month, with category, merchant, amounts in SEK and no overflow", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES, TRAIN, COFFEE]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(heading1(page, "Expenses")).toBeVisible();
     await expect(rowsOf(page)).toHaveCount(3);
 
@@ -79,7 +79,7 @@ test.describe("expense list", () => {
       { ...TRAIN, member_user_id: jordanId },
       { ...GROCERIES, contract_id: ids[0] },
     ]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(rowsOf(page)).toHaveCount(2);
     await expect(rowsOf(page).filter({ hasText: "Train tickets" })).toContainText("For Jordan Kim");
     await expect(rowsOf(page).filter({ hasText: "Groceries" })).toContainText("Linked to Electricity");
@@ -94,7 +94,7 @@ test.describe("expense list", () => {
       spaceId,
       Array.from({ length: 27 }, (_, i) => ({ category: "food", description: `Expense ${String(i + 1).padStart(2, "0")}`, spent_on: "2026-11-15" })),
     );
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(rowsOf(page)).toHaveCount(25);
     await expect(page.getByText("25 expenses so far")).toBeVisible();
     await snap(page, info, "list-more");
@@ -112,7 +112,7 @@ test.describe("expense list", () => {
       ...Array.from({ length: 27 }, (_, i) => ({ category: "food", description: `Food ${String(i + 1).padStart(2, "0")}` })),
       { category: "transport", description: "Only transport" },
     ]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(rowsOf(page)).toHaveCount(25);
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -137,7 +137,7 @@ test.describe("expense list", () => {
 
   test("focus goes to the list heading after the first add from an empty list", async ({ page, context }, info) => {
     await setup(context, info);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click(); // the empty state's button: it unmounts after the save
     const dlg = dialogOf(page, "Add an expense");
     await dlg.getByLabel("Amount", { exact: true }).fill("8");
@@ -150,7 +150,7 @@ test.describe("expense list", () => {
 
   test("empty: one add button, in the empty state and not in the header", async ({ page, context }, info) => {
     await setup(context, info);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(page.getByRole("heading", { name: "No expenses this month" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add an expense" })).toHaveCount(1);
     await expect(page.getByTestId("add-expense")).toHaveCount(0);
@@ -164,7 +164,7 @@ test.describe("expense list", () => {
     const { me, spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES]);
     await failLists(me, { delay_ms: 4000 });
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(page.getByTestId("expenses-loading")).toBeVisible();
     await expect(page.getByTestId("expenses-loading")).toHaveAttribute("aria-busy", "true");
     await snap(page, info, "list-loading", { view: true });
@@ -184,7 +184,7 @@ test.describe("expense list", () => {
     const { me, spaceId, personalId } = await setup(context, info, { household: true });
     await seedExpenses(personalId, [{ ...GROCERIES, description: "Personal lunch" }]);
     await seedExpenses(spaceId, [{ ...TRAIN, description: "Household train" }]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(rowsOf(page)).toContainText("Household train");
     await failLists(me, { delay_ms: 2500 });
     await page.getByRole("button", { name: /^Active space/ }).click();
@@ -201,7 +201,7 @@ test.describe("expense list", () => {
     await page.route("**/api/v1/spaces/*/categories*", (route) =>
       route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Internal Server Error", status: 500 }) }),
     );
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(rowsOf(page)).toContainText("Category unavailable");
     // The form cannot offer categories either: it says so and offers Retry.
     await page.getByTestId("add-expense").click();
@@ -217,7 +217,7 @@ test.describe("expense filters", () => {
   test("Category filters by group and by one category", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES, TRAIN, { ...COFFEE, category: "subscription.software", description: "Editor" }, COFFEE]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(rowsOf(page)).toHaveCount(4);
     await filter(page, "Category", "subscription");
     await expect(rowsOf(page)).toHaveCount(2);
@@ -235,7 +235,7 @@ test.describe("expense filters", () => {
       { ...GROCERIES, description: "Nov 09", spent_on: "2026-11-09" },
       { ...GROCERIES, description: "Oct 30", spent_on: "2026-10-30" },
     ]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await filter(page, "From", "2026-11-09");
     await expect(rowsOf(page)).toHaveCount(2);
     await filter(page, "To", "2026-11-09");
@@ -265,7 +265,7 @@ test.describe("expense filters", () => {
       { ...TRAIN, member_user_id: jordanId },
       { ...COFFEE, member_user_id: null },
     ]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(rowsOf(page)).toHaveCount(3);
     await filter(page, "Applies to", "household");
     await expect(rowsOf(page)).toHaveCount(2);
@@ -281,7 +281,7 @@ test.describe("expense filters", () => {
   test("a personal space has no Applies to filter", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await expect(rowsOf(page)).toHaveCount(1);
     await expect(page.getByLabel("Applies to", { exact: true })).toHaveCount(0);
   });
@@ -296,7 +296,7 @@ test.describe("expense filters", () => {
     ]);
     await page.goto(`/contracts/${ids[0]}`);
     await page.getByRole("link", { name: "Expenses for this contract" }).click();
-    await expect(page).toHaveURL(new RegExp(`/expenses\\?contract_id=${ids[0]}`));
+    await expect(page).toHaveURL(new RegExp(`/transactions\\?type=spending&contract=${ids[0]}`));
     await expect(rowsOf(page)).toHaveCount(1);
     await expect(rowsOf(page)).toContainText("Premium");
     const chip = page.getByTestId("contract-chip");
@@ -319,7 +319,7 @@ test.describe("expense filters", () => {
     const { spaceId } = await setup(context, info);
     const { ids } = await seedContracts(spaceId, [{ name: "Car insurance", category: "insurance.car" }]);
     await seedExpenses(spaceId, [{ ...GROCERIES, contract_id: ids[0] }]);
-    await page.goto(`/expenses?contract_id=${ids[0]}`);
+    await page.goto(`/transactions?type=spending&contract=${ids[0]}`);
     await expect(rowsOf(page)).toHaveCount(1);
     expect(page.viewportSize()!.width).toBe(375);
     const heights = await page.evaluate(() => {
@@ -340,7 +340,7 @@ test.describe("expense filters", () => {
   test("no match: an inline message with Clear filters", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await filter(page, "Category", "transport");
     await expect(page.getByTestId("no-match")).toContainText("No matching expenses");
     await expect(page.getByRole("button", { name: "Add an expense" })).toHaveCount(1); // the header's: no second one in the card
@@ -357,7 +357,7 @@ test.describe("expense filters", () => {
     test.skip(!isPhone(page), "The filter sheet is the phone layout");
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES, TRAIN]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     const button = page.getByTestId("filters-button");
     await expect(button).toHaveText("Filters");
     await button.click();
@@ -380,7 +380,7 @@ test.describe("add an expense", () => {
   test("quick add: amount first, saves with a string amount, a toast, and remembers the category", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByTestId("add-expense").click();
     const dlg = dialogOf(page, "Add an expense");
     await expect(dlg).toBeVisible();
@@ -417,7 +417,7 @@ test.describe("add an expense", () => {
 
   test("Save and add another keeps the dialog, the category and the date, and focuses the amount", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click();
     const dlg = dialogOf(page, "Add an expense");
     await dlg.getByLabel("Amount", { exact: true }).fill("3.40");
@@ -439,7 +439,7 @@ test.describe("add an expense", () => {
 
   test("a household form offers Applies to with names, never emails, and sends the member", async ({ page, context }, info) => {
     const { spaceId, jordanId } = await setup(context, info, { household: true });
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click();
     const dlg = dialogOf(page, "Add an expense");
     await dlg.getByRole("button", { name: "More details" }).click();
@@ -457,7 +457,7 @@ test.describe("add an expense", () => {
   test("an expense can be linked to a contract, and the form says what happens when the contract goes", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     const { ids } = await seedContracts(spaceId, [{ name: "Electricity", category: "utility.electricity" }, { name: "Old plan", category: "utility.internet", status: "cancelled" }]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click();
     const dlg = dialogOf(page, "Add an expense");
     await dlg.getByRole("button", { name: "More details" }).click();
@@ -474,7 +474,7 @@ test.describe("add an expense", () => {
 
   test("client validation: messages under the fields, focus on the first, no request sent", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click();
     const dlg = dialogOf(page, "Add an expense");
     await expect(dlg.locator("#amount-hint")).toHaveText("Use a comma before the öre, like 12,50.");
@@ -506,7 +506,7 @@ test.describe("add an expense", () => {
 
   test("a server refusal and a lost connection show a message at the top; the values stay", async ({ page, context }, info) => {
     const { me, spaceId } = await setup(context, info);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click();
     const dlg = dialogOf(page, "Add an expense");
     await dlg.getByLabel("Amount", { exact: true }).fill("12,50");
@@ -529,7 +529,7 @@ test.describe("add an expense", () => {
 
   test("after Save and add another, Cancel closes at once: saved work is not unsaved changes", async ({ page, context }, info) => {
     await setup(context, info);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click();
     const dlg = dialogOf(page, "Add an expense");
     await dlg.getByLabel("Amount", { exact: true }).fill("3.40");
@@ -549,7 +549,7 @@ test.describe("add an expense", () => {
   test("a toast never covers an open confirmation", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES, TRAIN]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Groceries, 64,20 kr, 12 nov. 2026" }).click();
     const dlg = dialogOf(page, "Edit expense");
     await dlg.getByLabel("Merchant (optional)").fill("Corner Shop");
@@ -570,7 +570,7 @@ test.describe("add an expense", () => {
 
   test("unsaved changes ask before closing; a clean form closes at once", async ({ page, context }, info) => {
     await setup(context, info);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click();
     const dlg = dialogOf(page, "Add an expense");
     await dlg.getByRole("button", { name: "Cancel" }).click();
@@ -592,7 +592,7 @@ test.describe("add an expense", () => {
 
   test("the form fits the screen: no horizontal scroll, 44 px controls, centred dialog from md", async ({ page, context }, info) => {
     await setup(context, info, { household: true });
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Add an expense" }).click();
     const dlg = dialogOf(page, "Add an expense");
     await dlg.getByRole("button", { name: "More details" }).click();
@@ -604,7 +604,7 @@ test.describe("add an expense", () => {
       expect(box.width).toBeLessThanOrEqual(width);
       expect(box.y + box.height).toBeGreaterThan(page.viewportSize()!.height - 2); // a bottom sheet
     } else {
-      expect(box.width).toBeLessThanOrEqual(448 + 1);
+      expect(box.width).toBeLessThanOrEqual(480 + 1);
       expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2); // centred
     }
     await snap(page, info, "form-household-details", { view: true });
@@ -615,7 +615,7 @@ test.describe("edit and delete an expense", () => {
   test("tapping a row opens the form with its values; saving updates the list and moves focus to the heading", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES, TRAIN]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Groceries, 64,20 kr, 12 nov. 2026" }).click();
     const dlg = dialogOf(page, "Edit expense");
     await expect(dlg).toBeVisible();
@@ -642,7 +642,7 @@ test.describe("edit and delete an expense", () => {
   test("an expense stored in another currency keeps its currency and amount when edited", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [COFFEE]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Coffee subscription, 9,00 USD, 30 okt. 2026" }).click();
     const dlg = dialogOf(page, "Edit expense");
     await expect(dlg.getByLabel("Currency")).toHaveCount(0);
@@ -656,7 +656,7 @@ test.describe("edit and delete an expense", () => {
   test("delete asks first and names the expense; confirming removes it and focuses the list heading", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES, TRAIN]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Groceries, 64,20 kr, 12 nov. 2026" }).click();
     const dlg = dialogOf(page, "Edit expense");
     await dlg.getByRole("button", { name: "Delete expense" }).click();
@@ -677,7 +677,7 @@ test.describe("edit and delete an expense", () => {
   test("a failed delete keeps the alert open with the error; Keep expense leaves everything alone", async ({ page, context }, info) => {
     const { me, spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [GROCERIES]);
-    await page.goto("/expenses");
+    await page.goto("/transactions?type=spending");
     await page.getByRole("button", { name: "Groceries, 64,20 kr, 12 nov. 2026" }).click();
     await dialogOf(page, "Edit expense").getByRole("button", { name: "Delete expense" }).click();
     const alert = page.getByRole("alertdialog", { name: "Delete this expense?" });

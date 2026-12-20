@@ -57,8 +57,8 @@ function SpaceExpenses({ spaceId, household }: { spaceId: string; household: boo
   const { calendarDate, money } = useFormat();
   const ref = useReferenceData(spaceId, household, { contracts: true });
 
-  // `?contract_id=` comes from the contract page's "Expenses for this contract" link.
-  const fromLink = search.get("contract_id");
+  // `?contract=` comes from the contract page's "Expenses for this contract" link (spec 10.2).
+  const fromLink = search.get("contract");
   const initial = React.useMemo<ExpenseFilters>(() => ({ ...DEFAULT_FILTERS, contract_id: isUuid(fromLink) ? fromLink : "" }), [fromLink]);
   const { filters, list, applyFilters, refresh, loadMore, moreBusy, moreError } = usePagedList(spaceId, initial, listExpenses);
   const [form, setForm] = React.useState<Form>({ open: search.get("new") === "1", key: 0, expense: null });
@@ -80,7 +80,8 @@ function SpaceExpenses({ spaceId, household }: { spaceId: string; household: boo
     if (search.get("new") === "1") {
       const next = new URLSearchParams(search.toString());
       next.delete("new");
-      router.replace(next.size ? `/expenses?${next}` : "/expenses");
+      next.set("type", "spending");
+      router.replace(`/transactions?${next}`);
     }
   }
 

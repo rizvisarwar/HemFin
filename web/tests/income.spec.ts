@@ -44,18 +44,17 @@ test.describe.configure({ timeout: 120_000 });
 test.describe("income sources", () => {
   test("empty: one add button; add a source, with Active checked, and see it listed", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
-    await page.goto("/income/sources");
-    await expect(heading1(page, "Income")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sources" })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("heading", { name: "No income sources yet" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add a source" })).toHaveCount(1);
+    await page.goto("/settings/earnings-sources");
+    await expect(heading1(page, "Earnings sources")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No earnings sources yet" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add an earnings source" })).toHaveCount(1);
     await expect(page.getByTestId("add-source")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Record a one-off payment instead" })).toHaveAttribute("href", "/income?new=1");
+    await expect(page.getByRole("link", { name: "Record a one-off earning instead" })).toHaveAttribute("href", "/transactions?type=earnings&new=1");
     await expectNoHorizontalScroll(page);
     await snap(page, info, "sources-empty");
 
-    await page.getByRole("button", { name: "Add a source" }).click();
-    const dlg = dialogOf(page, "Add a source");
+    await page.getByRole("button", { name: "Add an earnings source" }).click();
+    const dlg = dialogOf(page, "Add an earnings source");
     await expect(dlg.getByLabel("Name", { exact: true })).toBeFocused();
     await expect(dlg.getByLabel("Type")).toHaveValue("salary");
     await expect(dlg.getByLabel("How often")).toHaveValue("monthly");
@@ -81,22 +80,22 @@ test.describe("income sources", () => {
 
   test("focus goes to the list heading after the first add from an empty list", async ({ page, context }, info) => {
     await setup(context, info);
-    await page.goto("/income/sources");
-    await page.getByRole("button", { name: "Add a source" }).click();
-    const dlg = dialogOf(page, "Add a source");
+    await page.goto("/settings/earnings-sources");
+    await page.getByRole("button", { name: "Add an earnings source" }).click();
+    const dlg = dialogOf(page, "Add an earnings source");
     await dlg.getByLabel("Name", { exact: true }).fill("Side job");
     await dlg.getByLabel("Amount", { exact: true }).fill("300");
     await dlg.getByRole("button", { name: "Save source" }).click();
     await expect(dlg).toHaveCount(0);
     await expect(sourcesOf(page)).toHaveCount(1);
-    await expect(page.getByRole("heading", { name: "Your income sources" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Your earnings sources" })).toBeFocused();
   });
 
   test("switching space shows the skeleton, then only the new space's sources", async ({ page, context }, info) => {
     const { me, spaceId, personalId } = await setup(context, info, { household: true });
     await seedSources(personalId, [{ ...SALARY, name: "Personal job" }]);
     await seedSources(spaceId, [{ ...SALARY, name: "Household job" }]);
-    await page.goto("/income/sources");
+    await page.goto("/settings/earnings-sources");
     await expect(sourcesOf(page)).toContainText("Household job");
     await failLists(me, { delay_ms: 2500 });
     await page.getByRole("button", { name: /^Active space/ }).click();
@@ -110,7 +109,7 @@ test.describe("income sources", () => {
   test("the list: type and frequency, an irregular source says 'typical amount', a paused one says Paused", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedSources(spaceId, [SALARY, DESIGN]);
-    await page.goto("/income/sources");
+    await page.goto("/settings/earnings-sources");
     await expect(sourcesOf(page)).toHaveCount(2);
     const salary = sourcesOf(page).filter({ hasText: "Northwind Ltd" });
     const design = sourcesOf(page).filter({ hasText: "Freelance design" });
@@ -138,9 +137,9 @@ test.describe("income sources", () => {
   test("edit: Active off pauses the source; the typical amount label follows 'Irregular'; amounts keep their digits", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedSources(spaceId, [SALARY]);
-    await page.goto("/income/sources");
+    await page.goto("/settings/earnings-sources");
     await page.getByRole("button", { name: "Northwind Ltd, 2 850,00 kr, active" }).click();
-    const dlg = dialogOf(page, "Edit source");
+    const dlg = dialogOf(page, "Edit earnings source");
     await expect(dlg.getByLabel("Name", { exact: true })).toHaveValue("Northwind Ltd");
     await expect(dlg.getByLabel("Amount", { exact: true })).toHaveValue("2850,00");
     await expect(dlg.getByLabel("Active")).toBeChecked();
@@ -154,15 +153,15 @@ test.describe("income sources", () => {
     await expect(sourcesOf(page)).toContainText("Paused");
     await expect(sourcesOf(page)).toContainText("typical amount");
     expect((await storedFinance(spaceId, "sources"))[0]).toMatchObject({ amount: "2850.00", frequency: "irregular", active: false });
-    await expect(page.getByRole("heading", { name: "Your income sources" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Your earnings sources" })).toBeFocused();
   });
 
   test("validation: a name and an amount are required, with the spec's messages", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedSources(spaceId, [SALARY]);
-    await page.goto("/income/sources");
+    await page.goto("/settings/earnings-sources");
     await page.getByTestId("add-source").click();
-    const dlg = dialogOf(page, "Add a source");
+    const dlg = dialogOf(page, "Add an earnings source");
     await dlg.getByRole("button", { name: "Save source" }).click();
     await expect(dlg.getByText("Enter a name for the source.")).toBeVisible();
     await expect(dlg.getByText("Enter the amount.")).toBeVisible();
@@ -175,9 +174,9 @@ test.describe("income sources", () => {
     const { spaceId } = await setup(context, info);
     const { ids } = await seedSources(spaceId, [SALARY, DESIGN]);
     await seedEntries(spaceId, [{ ...PAY, source_id: ids[0] }]);
-    await page.goto("/income/sources");
+    await page.goto("/settings/earnings-sources");
     await page.getByRole("button", { name: "Northwind Ltd, 2 850,00 kr, active" }).click();
-    await dialogOf(page, "Edit source").getByRole("button", { name: "Delete source" }).click();
+    await dialogOf(page, "Edit earnings source").getByRole("button", { name: "Delete source" }).click();
     const alert = page.getByRole("alertdialog", { name: "Delete Northwind Ltd?" });
     await expect(alert).toContainText("Its received payments stay in your list, but they are no longer linked to this source.");
     await expect(alert.getByRole("button", { name: "Keep source" })).toBeFocused();
@@ -185,7 +184,7 @@ test.describe("income sources", () => {
     await alert.getByRole("button", { name: "Delete source" }).click();
     await expect(toastText(page)).toContainText("Source deleted.");
     await expect(sourcesOf(page)).toHaveCount(1);
-    await expect(page.getByRole("heading", { name: "Your income sources" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Your earnings sources" })).toBeFocused();
     expect((await storedFinance<{ source_id: string | null }>(spaceId, "entries"))[0].source_id).toBeNull();
   });
 
@@ -193,7 +192,7 @@ test.describe("income sources", () => {
     const { me, spaceId, jordanId } = await setup(context, info, { household: true });
     await seedSources(spaceId, [{ ...SALARY, member_user_id: jordanId }]);
     await failLists(me, { delay_ms: 4000 });
-    await page.goto("/income/sources");
+    await page.goto("/settings/earnings-sources");
     await expect(page.getByTestId("sources-loading")).toBeVisible();
     await snap(page, info, "sources-loading", { view: true });
     await failLists(me, { delay_ms: 0 });
@@ -202,7 +201,7 @@ test.describe("income sources", () => {
 
     await failFinance(me, { list: true });
     await page.reload();
-    await expect(page.getByTestId("sources-error")).toContainText("We could not load your income sources just now.");
+    await expect(page.getByTestId("sources-error")).toContainText("We could not load your earnings sources just now.");
     await snap(page, info, "sources-error");
     await failFinance(me, { list: false });
     await page.getByRole("button", { name: "Retry" }).click();
@@ -213,7 +212,7 @@ test.describe("income sources", () => {
 test.describe("income entries", () => {
   test("focus goes to the list heading after the first add from an empty list", async ({ page, context }, info) => {
     await setup(context, info);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await page.getByRole("button", { name: "Add income" }).click();
     const dlg = dialogOf(page, "Add income");
     await dlg.getByLabel("Amount", { exact: true }).fill("40");
@@ -227,7 +226,7 @@ test.describe("income entries", () => {
     const { me, spaceId, personalId } = await setup(context, info, { household: true });
     await seedEntries(personalId, [{ ...PAY, description: "Personal pay" }]);
     await seedEntries(spaceId, [{ ...PAY, description: "Household pay" }]);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await expect(entriesOf(page)).toContainText("Household pay");
     await failLists(me, { delay_ms: 2500 });
     await page.getByRole("button", { name: /^Active space/ }).click();
@@ -241,11 +240,10 @@ test.describe("income entries", () => {
   test("empty state with the secondary link, then add a payment linked to a source", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     const { ids } = await seedSources(spaceId, [SALARY, DESIGN]);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await expect(heading1(page, "Income")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Entries" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "No income recorded" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Set up a regular source" })).toHaveAttribute("href", "/income/sources");
+    await expect(page.getByRole("link", { name: "Set up a regular source" })).toHaveAttribute("href", "/settings/earnings-sources");
     await expect(page.getByRole("button", { name: "Add income" })).toHaveCount(1);
     await expectNoHorizontalScroll(page);
     await snap(page, info, "entries-empty");
@@ -279,7 +277,7 @@ test.describe("income entries", () => {
       INVOICE,
       { description: "Refund", amount: "20.00", received_on: "2026-10-03" },
     ]);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await expect(entriesOf(page)).toHaveCount(3);
     await expect(page.getByRole("heading", { level: 2, name: "November 2026" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "October 2026" })).toBeVisible();
@@ -304,14 +302,14 @@ test.describe("income entries", () => {
     const { spaceId } = await setup(context, info);
     const { ids } = await seedSources(spaceId, [SALARY]);
     await seedEntries(spaceId, [{ amount: "100.00", source_id: ids[0] }]);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await expect(entriesOf(page)).toContainText("Northwind Ltd");
   });
 
   test("edit saves changes and moves focus to the heading; delete asks first and names the amount", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedEntries(spaceId, [PAY, INVOICE]);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await page.getByRole("button", { name: "November pay, +2 850,00 kr, 28 nov. 2026" }).click();
     const dlg = dialogOf(page, "Edit income");
     await expect(dlg.getByLabel("Amount", { exact: true })).toHaveValue("2850,00");
@@ -340,7 +338,7 @@ test.describe("income entries", () => {
 
   test("validation: the date and amount messages, and a date more than a day ahead", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await page.getByRole("button", { name: "Add income" }).click();
     const dlg = dialogOf(page, "Add income");
     await dlg.getByLabel("Received on").fill("");
@@ -363,7 +361,7 @@ test.describe("income entries", () => {
       { description: "B", received_on: "2026-11-16", source_id: ids[1] },
       { description: "C", received_on: "2026-10-03" },
     ]);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await expect(entriesOf(page)).toHaveCount(3);
     await filter(page, "From", "2026-11-16");
     await expect(entriesOf(page)).toHaveCount(2);
@@ -387,7 +385,7 @@ test.describe("income entries", () => {
   test("Show more income loads the next page", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedEntries(spaceId, Array.from({ length: 27 }, (_, i) => ({ description: `Payment ${String(i + 1).padStart(2, "0")}`, received_on: "2026-11-15" })));
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await expect(entriesOf(page)).toHaveCount(25);
     await page.getByRole("button", { name: "Show more income" }).click();
     await expect(entriesOf(page)).toHaveCount(27);
@@ -398,7 +396,7 @@ test.describe("income entries", () => {
     const { me, spaceId } = await setup(context, info);
     await seedEntries(spaceId, [PAY]);
     await failLists(me, { delay_ms: 4000 });
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await expect(page.getByTestId("income-loading")).toBeVisible();
     await snap(page, info, "entries-loading", { view: true });
     await failLists(me, { delay_ms: 0 });
@@ -415,7 +413,7 @@ test.describe("income entries", () => {
   test("a household form offers Applies to; a household list says who the payment is for", async ({ page, context }, info) => {
     const { spaceId, jordanId } = await setup(context, info, { household: true });
     await seedEntries(spaceId, [{ ...PAY, member_user_id: jordanId }]);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await expect(entriesOf(page)).toContainText("Jordan Kim");
     await page.getByRole("button", { name: "Add income" }).click();
     const dlg = dialogOf(page, "Add income");
@@ -430,23 +428,23 @@ test.describe("income entries", () => {
 
   test("the form fits the screen: no horizontal scroll and 44 px controls", async ({ page, context }, info) => {
     await setup(context, info, { household: true });
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await page.getByRole("button", { name: "Add income" }).click();
     const dlg = dialogOf(page, "Add income");
     await expect(dlg.getByLabel("Amount", { exact: true })).toBeVisible(); // the form, not the loading dialog before it
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(dlg);
     await dlg.getByRole("button", { name: "Cancel" }).click();
-    await page.goto("/income/sources");
-    await page.getByRole("button", { name: "Add a source" }).click();
-    await expect(dialogOf(page, "Add a source").getByLabel("Name", { exact: true })).toBeVisible();
-    await expectAllTapTargets(dialogOf(page, "Add a source"));
+    await page.goto("/settings/earnings-sources");
+    await page.getByRole("button", { name: "Add an earnings source" }).click();
+    await expect(dialogOf(page, "Add an earnings source").getByLabel("Name", { exact: true })).toBeVisible();
+    await expectAllTapTargets(dialogOf(page, "Add an earnings source"));
     await expectNoHorizontalScroll(page);
   });
 
   test("a failed save shows a message at the top and keeps the values", async ({ page, context }, info) => {
     const { me, spaceId } = await setup(context, info);
-    await page.goto("/income");
+    await page.goto("/transactions?type=earnings");
     await page.getByRole("button", { name: "Add income" }).click();
     const dlg = dialogOf(page, "Add income");
     await dlg.getByLabel("Amount", { exact: true }).fill("55");

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { completeGoogleSignIn, signInAs, stubGoogleRedirect } from "./support/auth";
+import { signOut } from "./support/ui";
 
 // HEM-031: Google is the only way in. No test here needs a real Google account: the redirect to
 // Supabase/Google is stubbed (stubGoogleRedirect) and Google's answer is played with a mock code.
@@ -30,7 +31,7 @@ test.describe("route protection", () => {
   });
 
   test("every (app) route is protected", async ({ page }) => {
-    for (const path of ["/dashboard", "/profile", "/household", "/documents"]) {
+    for (const path of ["/dashboard", "/profile", "/household", "/transactions", "/settings", "/notifications"]) {
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`/sign-in\\?next=${encodeURIComponent(path).replace(/%/g, "%")}`));
     }
@@ -115,7 +116,7 @@ test.describe("sign in", () => {
     await expect(page.getByRole("button", { name: /Active space: Personal/ })).toBeVisible();
     await shot(page, info, "signed-in");
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expect(page).toHaveURL(/\/sign-in$/);
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/sign-in\?next=/);
@@ -149,7 +150,7 @@ test.describe("sign in", () => {
     await expect(btn).toHaveCSS("font-weight", "500");
     await expect(btn).toHaveCSS("font-size", "14px");
     // Scoped to the button: the rest of the page stays on the app font.
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /^Inter/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /^"Source Serif 4"/);
   });
 
   test("focus ring follows the design system: 2 px outline, 2 px offset", async ({ page }) => {

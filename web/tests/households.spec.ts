@@ -9,6 +9,7 @@ import {
   uniqueUser,
   type SeedHousehold,
 } from "./support/auth";
+import { signOut } from "./support/ui";
 
 // HEM-015: households, members, settings and the space switcher, against the mock backend
 // (tests/support/mock-backend.mjs). Each test signs in as its own user and seeds its own
@@ -670,9 +671,12 @@ test.describe("space switcher", () => {
     const { trigger, menu } = await openSwitcher(page);
     await page.keyboard.press("Tab");
     await expect(menu).toHaveCount(0);
-    // Focus went to the next control after the trigger (the notifications link), not back to the trigger.
+    // Focus went to the next control after the trigger (the account button on phone, the Overview link
+    // in the sidebar from md up), not back to the trigger.
     await expect(trigger).not.toBeFocused();
-    await expect(page.getByRole("link", { name: "Notifications" }).first()).toBeFocused();
+    await expect(
+      info.project.name === "phone" ? page.getByRole("button", { name: /^Account menu/ }) : page.getByRole("link", { name: "Overview" }),
+    ).toBeFocused();
     // Shift+Tab from an open menu goes to the control before the trigger.
     await trigger.focus();
     await page.keyboard.press("Enter");
@@ -752,7 +756,7 @@ test.describe("space switcher", () => {
     await page.keyboard.press("Escape");
     // The trigger never grows past its maximum width.
     const box = await page.getByRole("button", { name: /^Active space/ }).boundingBox();
-    expect(box!.width).toBeLessThanOrEqual(176);
+    expect(box!.width).toBeLessThanOrEqual(info.project.name === "phone" ? 176 : 224);
   });
 
   test("on a household page, choosing another space opens its dashboard; choosing the same one keeps the page", async ({ page, context }, info) => {
@@ -818,7 +822,7 @@ test.describe("space switcher", () => {
     const keys = () => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("hemfin-")));
     expect((await keys()).length).toBeGreaterThan(0);
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expect(page).toHaveURL(/\/sign-in/);
     await expect.poll(cookie).toBeUndefined();
     expect(await keys()).toEqual([]);

@@ -167,12 +167,10 @@ test.describe("profile form", () => {
     await expect(page.getByLabel("Locale")).toBeFocused();
   });
 
-  test("the delete-account placeholder cannot be actioned", async ({ page, context }, info) => {
+  test("the delete-account placeholder is hidden until Phase 10 (minimal-ui.md 10.5)", async ({ page, context }, info) => {
     await openProfile(page, info, context, SEEDED);
-    const button = page.getByRole("button", { name: "Delete account (coming soon)" });
-    await expect(button).toBeVisible();
-    await expect(button).toBeDisabled();
-    await expect(button).toHaveAccessibleDescription(/not available yet/);
+    await expect(page.getByTestId("profile-form")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Delete account/ })).toHaveCount(0);
   });
 });
 
@@ -385,7 +383,7 @@ test.describe("addresses", () => {
       expect(Math.round(box.width)).toBe(view.width);
       expect(Math.round(box.y + box.height)).toBe(view.height); // docked to the bottom edge
     } else {
-      expect(box.width).toBeLessThanOrEqual(448);
+      expect(box.width).toBeLessThanOrEqual(480);
       expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThan(2); // centred
       expect(box.y).toBeGreaterThan(0);
       expect(box.y + box.height).toBeLessThan(view.height);
