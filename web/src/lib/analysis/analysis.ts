@@ -469,6 +469,14 @@ export function leftOutCount(r: AnalysisResult): number {
   return r.rows.filter((row) => !row.included_by_default).length;
 }
 
+/**
+ * The report strip's count: "97 of 98 included" when the file had rows that the report leaves out (a possible
+ * transfer between own accounts), "97 included" when it has none. `total` is every analysed row.
+ */
+export function includedText(included: number, total: number): string {
+  return included >= total ? `${included} included` : `${included} of ${total} included`;
+}
+
 /** "Review transactions (98), 1 left out by default": every analysed row can be reviewed, and the label says so. */
 export function reviewLabel(r: AnalysisResult): string {
   const out = leftOutCount(r);

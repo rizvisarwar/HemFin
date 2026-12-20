@@ -165,7 +165,11 @@ function SpaceTransactions({
       </h2>
 
       <p className="sr-only" role="status" aria-live="polite" data-testid="result-count">
-        {list.status === "ready" ? `${items.length} ${items.length === 1 ? "transaction" : "transactions"} shown${list.next ? ", more available" : ""}` : ""}
+        {list.status === "ready"
+          ? `${items.length} ${items.length === 1 ? "transaction" : "transactions"} shown${list.next ? ", more available" : ""}`
+          : list.status === "loading"
+            ? "Loading transactions"
+            : ""}
       </p>
 
       {nothingYet ? null : (
@@ -259,28 +263,18 @@ function SpaceTransactions({
           </div>
         </div>
       ) : list.status === "loading" || (empty && anyRecords === null) ? (
-        <ListSkeleton label="Loading transactions" testId="transactions-loading" cardClass="h-14" />
+        <ListSkeleton label="Loading transactions" testId="transactions-loading" />
       ) : nothingYet ? (
         <div data-testid="transactions-empty">
+          {/* One primary ("Upload a file", a real link). "Add one by hand" is the same Add menu as the header's (M5). */}
           <EmptyState
             icon={ArrowLeftRight}
             space="active"
             title="No transactions yet"
             description="Upload a bank file and we will sort the rows for you, or add one by hand."
+            primaryAction={{ label: "Upload a file", href: "/transactions/import" }}
+            secondaryNode={<AddMenu asLink="Add one by hand" disabled={!hydrated} onChoose={choose} />}
           />
-          <div className="mt-6 flex flex-col items-center gap-2">
-            <Link href="/transactions/import" className={buttonVariants({ className: "w-full sm:w-auto" })}>
-              Upload a file
-            </Link>
-          </div>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            <Button type="button" variant="ghost" onClick={() => openForm(null, "spending", true)}>
-              Add spending
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => openForm(null, "earnings", true)}>
-              Add earnings
-            </Button>
-          </div>
         </div>
       ) : empty ? (
         <div data-testid="no-match" className="pt-6">

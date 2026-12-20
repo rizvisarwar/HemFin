@@ -50,7 +50,8 @@ export function ProblemPanel({
               {signInError ? <p className="mt-2 text-small text-destructive">{signInError}</p> : null}
             </div>
           ) : actionLabel ? (
-            <Button type="button" className="mt-4" disabled={actionDisabled} onClick={onAction}>
+            // Outline, not the primary: the Analyse or Save button is on screen too, so only one primary shows.
+            <Button type="button" variant="outline" className="mt-4" disabled={actionDisabled} onClick={onAction}>
               {actionLabel}
             </Button>
           ) : null}

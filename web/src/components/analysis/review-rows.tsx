@@ -108,7 +108,7 @@ function RowItem({
     <li
       data-testid="review-row"
       data-included={included}
-      className="min-w-0 rounded-lg border border-border bg-card p-4 md:grid md:grid-cols-[auto_minmax(0,1fr)_12rem_auto] md:items-center md:gap-x-4"
+      className="min-w-0 rounded-lg border border-border bg-card p-4 md:grid md:grid-cols-[auto_minmax(0,1fr)_12rem_9rem] md:items-center md:gap-x-4"
     >
       <div className="md:hidden">
         <CheckboxRow id={id} name={id} label="Import this transaction" checked={included} onCheckedChange={onInclude} />

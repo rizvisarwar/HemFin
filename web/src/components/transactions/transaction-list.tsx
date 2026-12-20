@@ -58,8 +58,9 @@ export function TransactionList({ items, today, household, reference, onOpen }: 
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-body-strong">{title}</span>
-                        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-small text-muted-foreground">
-                          {meta ? <span className="min-w-0 truncate">{meta}</span> : null}
+                        {/* The Imported tag sits on its own line on a phone, so it does not crowd the merchant and category. */}
+                        <span className="mt-0.5 flex min-w-0 flex-col items-start gap-1 text-small text-muted-foreground md:flex-row md:items-center md:gap-2">
+                          {meta ? <span className="min-w-0 max-w-full truncate" data-testid="transaction-meta">{meta}</span> : null}
                           {isImported(t) ? (
                             <Badge variant="outline" className="shrink-0">
                               <FileInput aria-hidden="true" />

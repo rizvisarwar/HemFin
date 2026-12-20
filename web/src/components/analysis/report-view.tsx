@@ -8,6 +8,7 @@ import { MoneyText } from "@/components/ui/money-text";
 import {
   CATEGORY_PREVIEW,
   formatShare,
+  includedText,
   isEmptyReport,
   morePlacesText,
   periodText,
@@ -42,9 +43,9 @@ export function ReportView({ result, headingRef }: { result: AnalysisResult; hea
             <dd>{period}</dd>
           </>
         ) : null}
-        <dt className="text-muted-foreground">In this report</dt>
+        <dt className="text-muted-foreground">Transactions</dt>
         <dd>
-          {report.counts.transactions} · {report.counts.expenses} expenses · {report.counts.earnings} earnings
+          {includedText(report.counts.transactions, result.rows.length)} · {report.counts.expenses} expenses · {report.counts.earnings} earnings
         </dd>
         <dt className="text-muted-foreground">Currency</dt>
         <dd>Amounts in SEK</dd>
@@ -118,7 +119,8 @@ function CategoryRow({ kind, category }: { kind: string; category: ReportCategor
         >
           <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-body-strong">{category.name}</span>
+            {/* A long name wraps to two lines before it is cut, so two long names stay apart at 768 px. */}
+            <span className="line-clamp-2 block break-words text-body-strong">{category.name}</span>
             <span className="block text-small text-muted-foreground">{formatShare(category.share)}</span>
           </span>
           <span className="shrink-0 whitespace-nowrap text-money">{amount}</span>

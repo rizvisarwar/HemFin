@@ -1,13 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown } from "lucide-react";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
 import { DeleteButton, ImportedNote, memberLabel, PendingFormDialog, useToday, type ReferenceData } from "@/components/finance/finance-parts";
 import { useFormState } from "@/components/finance/use-form-state";
 import { AmountInput } from "@/components/ui/amount-input";
 import { AppliesToSelect } from "@/components/ui/applies-to-select";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { CategorySelect } from "@/components/ui/category-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DiscardDialog } from "@/components/ui/discard-dialog";
@@ -16,7 +16,6 @@ import { FormMessage } from "@/components/ui/form-message";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import { SelectField } from "@/components/ui/select-field";
 import { SpaceBadge } from "@/components/ui/space-badge";
-import { cn } from "@/lib/utils";
 import type { ExpenseResponse } from "@/lib/api";
 import { createExpense, deleteExpense, updateExpense } from "@/lib/expenses/client";
 import {
@@ -197,20 +196,9 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, imported, ref
           onBlur={() => blur("spent_on")}
         />
 
-        <div>
-          <Button
-            type="button"
-            variant="ghost"
-            className="-ml-3 justify-start"
-            aria-expanded={details}
-            aria-controls="expense-details"
-            onClick={() => setDetails((d) => !d)}
-            data-testid="more-details"
-          >
-            <ChevronDown aria-hidden="true" className={cn("transition-transform", details ? "rotate-0" : "-rotate-90")} />
-            More details
-          </Button>
-          <div id="expense-details" hidden={!details} className="mt-2 space-y-4">
+        {/* The shared disclosure (9.7): its row and focus ring line up with the fields, not 12 px outside them. */}
+        <Disclosure id="expense-details" label="More details" open={details} onOpenChange={setDetails} keepMounted triggerTestId="more-details">
+          <div className="space-y-4">
             <Field
               id="description"
               label="Description (optional)"
@@ -250,7 +238,7 @@ function LoadedExpenseForm({ open, onOpenChange, spaceId, expense, imported, ref
               error={errors.contract_id}
             />
           </div>
-        </div>
+        </Disclosure>
       </form>
 
       {expense ? (

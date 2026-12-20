@@ -280,8 +280,9 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
           Imported
         </h2>
         <div role="status" className="mt-3 space-y-3">
-          <p className="text-body">{addedText(created)}</p>
-          <p className="text-body" data-testid="saved-note">
+          {/* text-balance keeps a single word such as "contracts." from sitting alone on the last line. */}
+          <p className="text-body text-balance">{addedText(created)}</p>
+          <p className="text-body text-balance" data-testid="saved-note">
             You can edit or delete any of these later. Look for the Imported tag.
           </p>
         </div>
@@ -308,7 +309,7 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
     // Centred on a phone, left-aligned to the page title from md (the title and the block share one edge).
     <div className="mx-auto w-full max-w-[560px] pb-24 md:mx-0 md:pb-0" data-testid="import-prompt">
       {variant === "overview" ? (
-        <div className="mb-6 text-center md:text-left">
+        <div className="mb-6">
           <h2 className="text-h2">Start with your transactions</h2>
           <p className="mt-2 text-lead text-muted-foreground">Upload a bank file and we will sort it for you, or add one item by hand.</p>
         </div>
