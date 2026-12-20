@@ -98,3 +98,36 @@ Checked: `require_space_member` and 404 for strangers (incl. foreign `contract_i
 - 0010 here: `source` Text, server default `manual`, NOT NULL, CHECK `ck_{table}_source` `IN ('manual','import')` on expenses and income_entries, plus the composite indexes. Upgrade, downgrade, and re-upgrade all pass. Existing rows read `manual`. The CHECK rejects `bank`.
 - HEM-029's 0010 (`20261209_0010_bank_import.py`) defines `source` identically on the same two tables (same default, NOT NULL, CHECK name and values), so the models are compatible. It also adds `source` to contracts and income_sources and creates `import_batches`.
 - Clean reconciliation: renumber HEM-029's migration to 0011 with `down_revision = "0010"`. Drop its expenses and income_entries parts, keep contracts and income_sources, and keep `import_batches`. Its models then match this branch's `source` on those two tables.
+
+### 2026-12-20, Reviewer (Haiku 5.5): Round 2
+
+**Verdict: APPROVED** (no blocking findings; nits below are for the engineer or a follow-up)
+
+Checked on the PR head cf4a5cc with my own reproductions (scratch Postgres 16, `alembic upgrade head` first).
+
+**Round 1 blocking items**
+1. Forged cursors: fixed. Against the live API, every forged case returns 422 problem+json, never 500: year 1 and 9999 with a west offset, arity 0, 2 and 4, nulls, bad date, bad uuid, naive timestamp, wrong types, non-base64, non-JSON, non-UTF-8, 5,000 characters, and `cursor=` (empty). Valid edge instants (year 1 UTC, year 9999 east offset) return 200, which is correct.
+2. Period: fixed. `from`/`to` are inclusive: Feb 29 to Feb 29 returns the leap day, Feb 1 to Feb 29 returns three rows, `from` alone and `to` alone work. `from` > `to` is 422 `invalid_dates`. `month` with `from` or `to` is 422 `invalid_period`. Span 1,099 days is 422 `range_too_long`, and `from=0001-01-01&to=9999-12-31` is 422. Web: `periodQuery` gives this month as `month`, last 3 months from the first of the month two back (Jan rolls to Nov), this year from Jan 1, all time with no params. `parsePeriod` maps unknown or missing `period` values to `month`; unit tests cover it.
+3. Delete copy: fixed in both dialogs, "It is removed from your totals. You cannot undo this." (spec 9.8, 10.2).
+4. Contract and member edit: fixed. `editing a spending row keeps its contract and its member` (transactions.spec.ts:784) asserts the PATCH body and the stored row.
+
+**Core `decode_cursor` change (`astimezone(UTC)`) and other list endpoints**
+- Callers: contracts, expenses, income (sources and entries), invitations, spaces. Every existing caller wraps the decode in `if cursor:`, so `cursor=` is ignored there. Confirmed: `cursor=` on expenses, income-entries, income-sources and contracts returns 200, as before.
+- Forged year 1 and 9999 cursors on those endpoints now return 422, not 500. This is the same code path that produced the 500 on transactions in round 1. I did not re-run the old main build to show the 500 on those endpoints.
+- Valid cursors decode to the same instant, so pagination is unchanged. The full API suite (349) passes.
+
+**Gates**
+- API: `ruff check` pass, `ruff format --check` pass, `mypy src` pass, `pytest` 349 passed.
+- Migration 0010: downgrade to 0009, upgrade head, `alembic check` (no new operations): pass.
+- `check:api-drift`: pass (openapi.json regenerated from the app and the client is up to date).
+- Web: `npm run lint` pass, `npm test` 143 passed, `npm run build` pass.
+- Playwright full suite: first run 819 passed, 1 failed, 17 skipped. The failure was `smoke.spec.ts:347` (phone account menu, 30 s click timeout). It does not touch this PR's files (no app-shell or layout changes in e1ef9e1..cf4a5cc). Re-running that test on phone 4 times: 4 passed. Second full run: 820 passed, 17 skipped. Treat it as a timing flake under load, but record it.
+- Dev config `npx playwright test -c playwright.dev.config.ts`: 1 passed.
+
+**Nits (not blocking)**
+1. `api/src/hemfin/modules/transactions/service.py`, `MAX_RANGE_DAYS = 3 * 366`: the cap allows 1,098 days, which is 3 years and 2 days (`from=2030-01-01&to=2033-01-03` returns 200; 1,099 days returns 422). The spec says "at most 3 years apart". Use a calendar check (`to <= from` plus 3 years) and add a test at the exact boundary. The existing test only checks 4 years.
+2. Empty `cursor=` behaves differently by endpoint. Transactions returns 422; the other list endpoints ignore it and return 200. Transactions is unreleased and the web never sends an empty cursor (it sends `undefined` for the first page), so no current client breaks. Either treat `""` as no cursor here too (matching the rest of the API), or keep 422 and say so in the endpoint description. The PM should pick one; I would match the rest of the API.
+3. Cursor codec duplication (round 1 nit 6) is still open. Accepted as is: the three-part codec is kept, and the core change is the one-line fix.
+
+**Other**
+- Cleanup: the scratch Postgres container, the temp clone and temp files are removed. The main checkout was not touched.
