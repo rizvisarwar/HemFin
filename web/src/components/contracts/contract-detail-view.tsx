@@ -247,7 +247,7 @@ function Detail({ id, spaceId, household }: { id: string; spaceId: string; house
       </div>
 
       <Link
-        href={`/expenses?contract_id=${c.id}`}
+        href={`/transactions?type=spending&contract=${c.id}`}
         className="mt-4 inline-flex min-h-11 items-center gap-1 text-body font-medium text-primary underline-offset-4 hover:underline"
       >
         Expenses for this contract

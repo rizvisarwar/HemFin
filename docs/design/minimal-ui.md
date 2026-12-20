@@ -1,24 +1,44 @@
-# Minimal UI and public analysis (HEM-032)
+# Minimal UI and bank file analysis (HEM-032)
 
-Status: v1 (HEM-032). Owner: Designer. Built by: new web tickets (numbered by the PM) on the API fields in section 16.
-Supersedes, once adopted: the visual tokens in `design-system.md` sections 2 to 4, and the navigation in `app-shell.md` sections 2 to 4 and 8. Reuses, with the changes listed in section 11.11: `import.md`.
+Status: v1 (HEM-032), amended 2026-12-20. Owner: Designer. Built by: new web tickets (numbered by the PM) on the API fields in section 16.
+Supersedes, once adopted: the visual tokens in `design-system.md` sections 2 to 4, and the navigation in `app-shell.md` sections 2 to 4 and 8. Reuses, with the changes listed in section 11.9: `import.md`.
 Related: `finance.md`, `households.md`, `profile.md`, `notifications.md`, `auth-flows.md`.
 
-Example data is fictional. Names, merchants and amounts are invented. The copy marked **DRAFT** needs PM and legal review before real users see it. Copy that promises suggestions (section 11.7) also needs a PM decision (Q2).
+Example data is fictional. Names, merchants and amounts are invented. The copy marked **DRAFT** needs PM and legal review before real users see it.
+
+> **Amended 2026-12-20: analysis gated by Google sign-in (supersedes the public journey).** The owner decided that the bank file analysis is no longer public. A visitor who is not signed in sees a calm landing at `/` with the product name, one sentence and "Continue with Google". After sign-in, the upload prompt is on the Personal Overview when the space has no transactions yet, and on Transactions "Upload a file". The report is shown in memory, and nothing is saved until the user approves it ("Save these to your account"). Removed with the public journey: the anonymous analyse route, the sessionStorage hand-off and its 15-minute expiry, the anonymous save panel and its suggestions copy, the "Saving your data" state after the Google redirect, and the anonymous abuse controls (per-IP limit, Turnstile, global daily cap, kill switch). The HEM-030 review screens are one flow with the report (11.9). Changed sections: 1, 3.1, 4 (M4, M14, M16, M17), 5.x (card rule), 10.1, 11, 13 to 18. Withdrawn questions are listed in section 17.
+>
+> **Note for the PM: what this removes from the HEM-034 web scope.**
+> 1. The anonymous upload on `/` and its "Sign in" header link. `/` becomes the name, the sentence and the Google button. The upload prompt moves to the signed-in Overview and `/transactions/import`.
+> 2. The sessionStorage store (`hemfin.report.v1`), its schema check, its 4 MB limit, the 15-minute expiry, the cancelled-sign-in and reload notices, and the storage try/catch rules.
+> 3. The anonymous save panel, its "Continue with Google" and "No thanks, start over" buttons, and the suggestions line ("Suggestions are coming soon" included).
+> 4. The Google redirect to `/dashboard?saved=1`, the "Saving your data" state, and the expired-on-return notice.
+> 5. Any call to the anonymous analyse route. The web calls the authenticated HEM-029 analyse and commit routes.
+> 6. The Cloudflare Turnstile widget and the per-IP rate-limit copy. The limit message (E5) is per account.
+>
+> Added to the HEM-034 scope: the approval step with "Save these to your account" and "Discard" (confirm first), the "Review transactions" disclosure, the Overview empty-state prompt and the Transactions entry, the income-source checkbox, and Playwright tests for the signed-in flow (auth stubbed, no Google hop). HEM-033 is affected too: the public route, per-IP limit, Turnstile, global cap and `commit-analysis` route are not needed. The existing HEM-029 routes are reused. The PM updates both tickets. The board is not changed by this spec.
+
+### Amendments (PM decisions, 2026-12-20, HEM-035 review round 1)
+
+- **7.2, temporary column exception.** The 672 px main column applies to Overview, Settings and Transactions. Until HEM-037 simplifies them, Contracts, Household (members, invitations, settings), Earnings sources and Profile may use a 960 px column from xl through an explicit opt-in (`WIDE_COLUMN_PREFIXES` in `web/src/components/layout/app-shell.tsx`). The report keeps 960 as specified. HEM-037 removes the exception.
+- **9.5, tables.** The row-list rule is adopted, but `components/ui/data-table.tsx` (a `<table>` from md up) is still used by Contracts, Household members, invitations, earnings sources and the Expenses and Income lists. HEM-037 replaces every use with row lists. The acceptance check in section 18 ("no table markup") is met when HEM-037 lands.
+- **10.2 and 10.4, redirects.** `/expenses`, `/income` and `/income/sources` redirect now (308). The household tab redirects (`/members`, `/invitations` to `/household/[spaceId]`) move to HEM-037 with the merged household page.
+- **3.1 and 11.2, signed-out landing.** Until HEM-034 adds the upload prompt, `/` is the wordmark, one sentence ("See where your money goes.") and one "Continue with Google" button. No hero, feature cards, header links or API status. Signed-in visitors are redirected to Overview.
+- **8.6, 10.5 and 10.6, Settings.** Settings has Appearance and Earnings sources. Profile (with addresses) is reached from the account menu, and sign out is in the account menu. This replaces the older HEM-035 ticket wording.
 
 ---
 
 ## 1. Purpose and scope
 
-The owner's feedback: the product has too many features and should feel minimal, in the spirit of a calm desktop chat app. Part A makes the signed-in product smaller. Part B adds a visitor journey with no login: upload a bank file, get a report, and choose whether to save it.
+The owner's feedback: the product has too many features and should feel minimal, in the spirit of a calm desktop chat app. Part A makes the signed-in product smaller. Part B adds the bank file flow for signed-in users: upload a file, see a report of earnings and expenses, and approve it before anything is saved.
 
 | Part | What it covers | Sections |
 |---|---|---|
 | A. Minimal UI | Palette, type, spacing, the four destinations, the account menu, component rules, screen-by-screen cuts | 3 to 10 |
-| B. Public analysis | Landing upload at `/`, consent, analysing, errors, the two-column report, the save prompt, the Google redirect, the post-login save | 11 |
-| Shared | Logged-in import entry (minimal), states, responsive rules, accessibility, API fields, open questions | 11.11, 12 to 17 |
+| B. Bank file analysis (after sign-in) | Signed-out landing at `/`, the upload prompt and consent, analysing, errors, the two-column report, the approval step, the review disclosure, entry points | 11 |
+| Shared | States, responsive rules, accessibility, API fields, open questions, acceptance check | 12 to 18 |
 
-Out of scope: file types other than CSV and `.xlsx` (PDF, Word, OFX), the assistant, documents, charts on reports, the content of suggestions, and any new notification UI. Dark mode is covered by the same tokens (section 5).
+Out of scope: file types other than CSV and `.xlsx` (PDF, Word, OFX), anonymous use of the analysis, the assistant, documents, charts on reports, the content of suggestions, and any new notification UI. Dark mode is covered by the same tokens (section 5).
 
 ---
 
@@ -44,7 +64,7 @@ Checked against the web app in `web/src/app`, `web/src/components/layout/nav-ite
 
 | Route | What it shows today | Nav today | Status | Decision |
 |---|---|---|---|---|
-| `/` | Marketing hero, three feature cards, API status badge in footer | none (signed-out) | Real (static) | Replaced by the upload surface (section 11.2) |
+| `/` | Marketing hero, three feature cards, API status badge in footer | none (signed-out) | Real (static) | Replaced by the signed-out landing: name, one sentence, Continue with Google (section 11.2). Signed-in users go to `/dashboard` |
 | `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/check-email` | Auth forms | none | Real | Kept. Restyled only (section 10.8) |
 | `/invite` | Accept an invitation | none | Real | Kept. Restyled |
 | `/dashboard` | Import card (new users), three stat cards, upcoming list, empty states | Dashboard (bottom bar, sidebar) | Real | Simplified and renamed **Overview** (section 10.1) |
@@ -67,7 +87,7 @@ Checked against the web app in `web/src/app`, `web/src/components/layout/nav-ite
 | `/documents` | Empty placeholder | More | **Placeholder**, dropped for the POC (2026-11-27) | Removed |
 | `/settings` | Does not exist | none | New | Created (section 10.6) |
 | `/transactions` | Does not exist (merges `/expenses` and `/income`) | none | New | Created (section 10.2) |
-| `/transactions/import` | Does not exist (import.md, reached from Dashboard header and empty states) | none | New | Created (section 11.11) |
+| `/transactions/import` | Does not exist (import.md, reached from Dashboard header and empty states) | none | New | Created: the same signed-in upload flow, in the shell (section 11.9) |
 
 ### 3.2 Placeholders to hide, in one list
 
@@ -95,7 +115,7 @@ After this ticket: four destinations everywhere, and an account menu.
 | M1 | **Four destinations:** Overview, Transactions, Contracts, Household. They are the phone bottom bar and the desktop sidebar. | The core jobs: see what is coming, see money in and out, keep bills, share with family. |
 | M2 | **Expenses and income merge into Transactions**, with a Spending and Earnings switch. | One list, one place to look, one way to add. The user does not think of them as two features. |
 | M3 | **Placeholders are hidden, not labelled "coming soon".** Each hidden route is listed in `web/src/lib/features.ts` (a constant, not a secret), so HEM-027 and later phases can switch it on. | A promise with no product behind it costs trust. The flag keeps the work reversible. |
-| M4 | **The notifications bell is removed from the top bar until HEM-027 ships.** When it ships, its unread items appear as a "Needs attention" card on Overview (max 3 rows), not as a bell. | Keeps the top bar to the space switcher and the account button. Changes `notifications.md` section 3 (section 11.11 and section 17, Q9). |
+| M4 | **The notifications bell is removed from the top bar until HEM-027 ships.** When it ships, its unread items appear as a "Needs attention" card on Overview (max 3 rows), not as a bell. | Keeps the top bar to the space switcher and the account button. Changes `notifications.md` section 3 (section 17, Q9). |
 | M5 | **One primary action per screen.** Overview and Transactions show one "Add" button that opens a small menu: Spending, Earnings, Contract. | Today the header, the empty state and the dashboard each offer an add button. |
 | M6 | **No tables.** Lists are rows with hairline dividers at every width. The DataTable and ResponsiveList are not used on the minimal screens. | Removes two layouts (table and card list) and keeps one row component. |
 | M7 | **Forms show four fields.** The rest sits in "More details". | Most people need four fields. The notice-period and applies-to fields confuse new users. |
@@ -105,8 +125,10 @@ After this ticket: four destinations everywhere, and an account menu.
 | M11 | **Warm-neutral palette with one warm accent.** The space colours (teal for Personal, plum for Household) survive only as the icon colour, a 2 px line and a tint on the space badge. The label always says the space. | The space must be obvious at a glance (`design-system.md` 2.4). A fill of colour is not needed to do that. |
 | M12 | **No shadows.** Hairline borders separate things. Dialogs and sheets use a backdrop tint. | Matches the calm direction. Dark mode works without shadow. |
 | M13 | **"Income" becomes "Earnings" in UI copy.** The API field stays `income`. | "Earnings" is the owner's word for the report and reads plainer. Q7 asks the PM to confirm. |
-| M14 | **Public upload lives at `/`.** A signed-in user who opens `/` is redirected to `/dashboard`. | The owner asked for the upload to be the front door for visitors. |
+| M14 | **Signed-out visitors see the landing at `/`. A signed-in user who opens `/` is redirected to `/dashboard`.** | Google sign-in is the front door. The first screen after sign-in is the Overview. |
 | M15 | **Tap targets stay at 44 px.** Icon stroke is 1.75 (was 2) for a lighter look. | The stroke change is small and does not affect legibility. |
+| M16 | **Bank file analysis is for signed-in users only.** It runs on the authenticated HEM-029 routes in the Personal space. There is no anonymous route and no browser storage for the report. | Owner's decision, 2026-12-20. One consent path, one set of checks, one cost path. |
+| M17 | **Nothing is saved until "Save these to your account".** "Discard" always asks first. | Trust (import.md I2), and the destructive-action rule. |
 
 ---
 
@@ -643,7 +665,7 @@ Rules:
 
 ### 9.4 Cards
 
-Cards are used only in three places: the prompt box on the public landing, the report columns, and the empty-state panel. Everywhere else content sits on the paper with hairline dividers between rows.
+Cards are used only in three places: the upload prompt box (11.3), the report columns (11.6) and the approval panel (11.7). Everywhere else content sits on the paper with hairline dividers between rows.
 
 - Card: `--card` fill, 1 px `--border`, radius 16 px, no shadow, padding 20 px (phone) and 24 px (md and up).
 - A card never contains another card.
@@ -751,35 +773,11 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 | "Add a contract" duplicated in the header and cards | Removed. The one "Add" menu covers it | M5 |
 | Upcoming list longer than three rows | Capped at three, "See all" to Contracts | Progressive disclosure |
 
-**Empty state (no spending, no earnings, no contracts).**
+**Empty state (Personal space, no expenses and no earnings yet).** The upload prompt (11.3) fills the main area, centred. It has the title "Start with your transactions" and the text "Upload a bank file and we will sort it for you, or add one item by hand." The wireframe is in 11.3.
 
-```
- PHONE 375 px
-+--------------------------------------------------+
-| HemFin                 [Personal v]      ( RS )  |
-+==================================================+
-|  Overview                                        |
-|  [Lock] Personal                                 |
-|                                                  |
-|  +--------------------------------------------+  |
-|  | ( upload icon, 56 px circle )              |  |
-|  |                                            |  |
-|  | Start with your transactions               |  |  h2 serif
-|  | Upload a bank file and we will sort it     |  |
-|  | for you, or add one item by hand.          |  |
-|  |                                            |  |
-|  | [ Upload a file                         ]  |  |  primary, full width
-|  |                                            |  |
-|  |            Add one by hand                 |  |  text link, 44 px
-|  +--------------------------------------------+  |
-|                                                  |
-+--------------------------------------------------+
-| Overview  Transactions  Contracts  Household     |
-+--------------------------------------------------+
-```
-
-- Primary "Upload a file" goes to `/transactions/import`. "Add one by hand" opens the Add menu on Transactions (the Expense or Earnings sheet).
-- Copy: title "Start with your transactions", body "Upload a bank file and we will sort it for you, or add one item by hand."
+- The prompt's analyse flow is the one in 11.3 and 11.9. Its "Add one item by hand" link opens the Add menu on Transactions (the Expense or Earnings sheet).
+- Contracts do not hide the prompt. A household space shows its own empty state from 10.4, without the prompt (Q21).
+- Once records exist, the prompt is gone from Overview. Uploads continue from Transactions "Upload a file".
 
 **Populated (phone 375 px).** See section 8.3. Figures are `text-money-lg`, labels above them in `text-small` muted. The two figures sit side by side on phone because each is short.
 
@@ -787,7 +785,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 
 **Coming up (empty).** "Nothing due in the next 30 days." as `text-body` muted, no panel.
 
-**Post-sign-in save state.** Section 11.9 adds a panel above the figures during a save. It is not a separate screen.
+**Approved save.** When the user approves an analysis (11.7), the Overview figures reload, and the Done state in 11.7 leads back to them. Overview is not a separate state.
 
 ### 10.2 Transactions (`/transactions`), merges Expenses and Income
 
@@ -1079,52 +1077,103 @@ No structural change in this ticket. They keep the layout in `app-shell.md` 7 an
 
 ---
 
-## 11. Part B: public analysis, no login
+## 11. Part B: bank file analysis, after Google sign-in
+
+Part B is the upload, analysis, report and approval flow. It needs a signed-in user. There is no anonymous path. A visitor who is not signed in sees only the landing page (11.2).
 
 ### 11.1 Journey
 
 ```
- S0 Landing (/)          S1 File chosen        S2 Consent ticked      S3 Analysing          S4 Report
- upload prompt ------>  name and size  ---->  Analyse enabled  --->  stages, timed  ---->  Earnings | Expenses
-                             |                     |                    |                       |
-                        E2 type not        E1/E4/E5/E6/E7         E3 errors (below)      S5 Save prompt
-                        supported (client)   errors, back to S1/S2                             |
-                                                                  Continue with Google          No thanks,
-                                                                          |                     start over -> S0
-                                                                          v
-                                  S6 Google sign-in (same tab, report in sessionStorage)
-                                                                          |
-                                  S7 /dashboard?saved=1: "Saving your data"
-                                                                          |
-                                  S8 Saved: Overview with the note "Saved. You can edit or delete these records any time."
+ Signed out                  Signed in (Overview with no transactions, or Transactions > Upload a file)
+ S0 Landing (/)              S1 Upload prompt, empty (11.3)
+ name, sentence,                  |  file chosen, consent ticked, Analyse
+ Continue with Google             v
+      |                      S2 Analysing (11.4) ---- E1 to E8 (11.5) back to S1 or S2
+      v                           |
+ Google sign-in                   v
+ (auth-flows.md)            S3 Report, in memory only (11.6)
+      |                           |
+      +--> lands on /dashboard    +-- Review transactions (11.8, a disclosure)
+                                  |
+                                  +-- Save these to your account (11.7)
+                                  |        |
+                                  |   S4 Saving, then Done: "Imported",
+                                  |      Overview with the figures and the Saved note
+                                  |
+                                  +-- Discard, after a confirm (11.7) --> S1, empty
 ```
 
-### 11.2 Landing page (`/`), logged out
+**Rules**
+- The report is held in memory on the page only (import.md I2). It is never in the URL, in browser storage or on the server. A reload, a closed tab or leaving the page drops the report and the file. Nothing was saved, so nothing is lost that was not in the file.
+- Nothing is saved until the user presses "Save these to your account" (11.7).
+- Signed-in users who open `/` go to `/dashboard` (M14).
 
-**Purpose.** Let a visitor try the product without an account. One action: upload a file.
+### 11.2 Landing page (`/`), signed out
+
+**Purpose.** A calm first screen for a visitor. One action: continue with Google.
 
 **Rules**
-- No marketing hero, no feature cards, no API status badge. The header has the wordmark and one text link, "Sign in".
-- The prompt box is centred horizontally and vertically in the viewport on tablet and desktop, and starts near the top on phone.
-- Signed-in users who open `/` are redirected to `/dashboard` (M14).
+- The page shows the product name, one sentence and one button. No upload, no feature cards, no API status badge, no header link. The button is the only action (principle 1 in section 2).
+- The content is centred in a column 420 px wide, in the middle of the viewport at every width. On phone it is full width with 20 px gutters.
+- The button starts Google sign-in (Supabase OAuth, `auth-flows.md`) and returns the user to `/dashboard`. The button keeps Google's own branding (logo and label). Email sign-in is not offered here (HEM-031).
+- While the redirect starts, the button shows "Opening Google" with `aria-busy`, and a second press is ignored.
+- If Google returns an error, the user lands on `/sign-in` with the message from `auth-flows.md`.
 
 **Phone (375 px)**
 
 ```
 +--------------------------------------------------+
-| HemFin                                  Sign in  |  header 56 px, link 44 px
-+--------------------------------------------------+
 |                                                  |
-|            See where your money goes.            |  h1 serif, centred
 |                                                  |
-|     Upload a file of your bank transactions      |  lead, muted, centred
-|     and get a simple report of your earnings     |
-|     and expenses.                                |
+|                    HemFin                        |  h1 serif, centred
+|                                                  |
+|     Upload your bank transactions and get a      |  lead, text-lead, muted, centred
+|     clear report of your earnings and expenses.  |
 |                                                  |
 |  +--------------------------------------------+  |
-|  |                                            |  |
-|  |          ( upload icon, 24 px )            |  |  prompt box, rounded 20 px
+|  |  [G]  Continue with Google                 |  |  Google button, full width, 44 px or taller
+|  +--------------------------------------------+  |
+|                                                  |
+|                                                  |
++--------------------------------------------------+
+```
+
+**Desktop (1280 px)** and **tablet (768 px)**: the same stack in a 420 px column, centred in the viewport.
+
+**Copy**
+
+| Element | Text |
+|---|---|
+| H1 | HemFin |
+| Lead | Upload your bank transactions and get a clear report of your earnings and expenses. |
+| Button | Continue with Google |
+| Busy | Opening Google |
+
+### 11.3 Upload prompt and consent
+
+**Purpose.** One centred action on the home screen: choose a file, tick the consent, analyse.
+
+**Where it appears**
+- Overview (`/dashboard`) in the Personal space, when the space has no expenses and no earnings yet. It replaces the empty-state panel of 10.1. Contracts do not hide it.
+- Transactions, "Upload a file" (`/transactions/import`). The same component, with the page title "Upload a file" (11.9).
+- Not in a household space. See Q21.
+
+**Phone (375 px), on Overview**
+
+```
++--------------------------------------------------+
+| HemFin                 [Personal v]      ( RS )  |  top bar 56 px
++--------------------------------------------------+
+|  Overview                                        |  h1 serif
+|  [Lock] Personal                                 |
+|                                                  |
+|          Start with your transactions            |  h2 serif, centred
+|     Upload a bank file and we will sort it for   |  lead, centred
+|     you, or add one item by hand.                |
+|                                                  |
+|  +--------------------------------------------+  |  prompt box, rounded 20 px
 |  |                                            |  |  1 px --border, --card fill
+|  |          ( upload icon, 24 px )            |  |
 |  |      Drop a file here, or                  |  |
 |  |                                            |  |
 |  |      [ Choose file                      ]  |  |  secondary, 44 px
@@ -1150,10 +1199,13 @@ No structural change in this ticket. They keep the layout in `app-shell.md` 7 an
 |                                                  |
 |  > How to export from your bank                  |  disclosure, 44 px
 |                                                  |
+|  Add one item by hand                            |  text link, 44 px
++--------------------------------------------------+
+| Overview  Transactions  Contracts  Household     |  bottom bar, 4 items
 +--------------------------------------------------+
 ```
 
-**Desktop (1280 px)** and **tablet (768 px)**: the same stack, centred in a column 560 px wide, vertically centred in the viewport. The header keeps the wordmark on the left and "Sign in" on the right. Lead text is `text-lead`. No other elements.
+**Desktop (1280 px)** and **tablet (768 px)**: the same block, in a column 560 px wide, centred horizontally and vertically in the main content area. The sidebar (1280 px) or rail (768 px) stays visible. On `/transactions/import` the block sits under the h1 "Upload a file" and the lead, and it is not vertically centred.
 
 **Drag-and-drop state:** the prompt box gets a 2 px `--warm` dashed border and the text "Release to choose this file". The dashed border and the words carry the state, not the colour alone.
 
@@ -1161,9 +1213,10 @@ No structural change in this ticket. They keep the layout in `app-shell.md` 7 an
 
 | Element | Text |
 |---|---|
-| Header link | Sign in |
-| H1 | See where your money goes. |
-| Lead | Upload a file of your bank transactions and get a simple report of your earnings and expenses. |
+| H2 on Overview | Start with your transactions |
+| Lead on Overview | Upload a bank file and we will sort it for you, or add one item by hand. |
+| H1 on `/transactions/import` | Upload a file |
+| Lead on `/transactions/import` | Add transactions from your bank. We sort them, and you check them before anything is saved. |
 | Prompt | Drop a file here, or |
 | Button | Choose file |
 | Format hint | CSV or Excel (.xlsx), up to 2 MB |
@@ -1178,20 +1231,19 @@ No structural change in this ticket. They keep the layout in `app-shell.md` 7 an
 | Privacy line | Processed in memory and not stored. It is saved only if you choose to. |
 | Help disclosure | How to export from your bank |
 | Help text | Most banks let you download transactions from your account page, often under Export, Download or Statements. Choose CSV or Excel as the format, and pick the period you want, up to 12 months. Your bank may use different wording. |
+| Text link (Overview only) | Add one item by hand |
 
 **Rules**
 - The file input is labelled "Choose a CSV or Excel file" and has `accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"`.
-- Client checks before any upload: extension `.csv` or `.xlsx`, size 2 MB or less, not empty. Other types show error E2 at once and nothing is sent. The server checks the content again, not only the name.
+- Client checks before any upload: extension `.csv` or `.xlsx`, size 2 MB or less, not empty. Other types show E2 at once and nothing is sent. The server checks the content again, not only the name.
 - **The consent box starts unticked on every visit, every time.** It is never remembered, including after a save. Analyse stays disabled until both the file and the box are ready. The consent flag is sent only with the analyse request (`ai_consent: true`).
+- The analyse request goes to the signed-in route for the Personal space (16.1). The Personal space id comes from `GET /api/v1/me`.
 - Choosing a second file replaces the first. "Remove" clears it.
 - Keyboard: Tab to "Choose file" (Enter opens the picker), Tab to the checkbox (Space ticks), Tab to "Analyse transactions".
 - The drop zone itself is not focusable, so it does not trap focus. Dragging is never required.
+- Once the analysis succeeds, the report (11.6) replaces the prompt on the same page.
 
-**States:** empty, file chosen (consent unticked), ready (file and consent), busy (analysing, 11.4), error (11.5), returning with a pending report (11.7 and 11.8).
-
-### 11.3 Consent
-
-Consent is on the landing page, on the same screen as the file. It is not a separate step (import.md 5.2 had one). The rules from import.md I3 still hold: unticked, required, sent only with the request. See section 11.11 for the change.
+**States:** empty, file chosen (consent unticked), ready (file and consent), busy (11.4), error (11.5), report (11.6, replaces the prompt).
 
 ### 11.4 Analysing
 
@@ -1201,7 +1253,7 @@ Consent is on the landing page, on the same screen as the file. It is not a sepa
 
 ```
 +--------------------------------------------------+
-| HemFin                                  Sign in  |
+| HemFin                 [Personal v]      ( RS )  |  shell, as on every page
 +--------------------------------------------------+
 |                                                  |
 |                    ( spinner 32 px )             |  ring with a warm arc
@@ -1218,9 +1270,11 @@ Consent is on the landing page, on the same screen as the file. It is not a sepa
 |                  [ Cancel ]                      |  secondary, 44 px
 |                                                  |
 +--------------------------------------------------+
+| Overview  Transactions  Contracts  Household     |
++--------------------------------------------------+
 ```
 
-**Stage lines (timed):**
+**Stage lines (timed, not real progress):**
 
 | Time from start | Line shown |
 |---|---|
@@ -1229,15 +1283,15 @@ Consent is on the landing page, on the same screen as the file. It is not a sepa
 | 8 s | Grouping into categories |
 | 12 s | Preparing your report |
 
-After 12 s the last line stays on screen until the response comes. The lines never loop back. The "not real progress" note stays visible the whole time.
+After 12 s the last line stays on screen until the response comes. The lines never loop back. The timer note stays visible the whole time. The code must carry a comment that the lines are timed and are not progress.
 
 **Rules**
 - The status region announces only when the line changes, not on every tick, and the heading is not repeated.
 - Focus moves to the h2 when the state starts.
-- Cancel aborts the request and returns to S2 with the file still chosen, so Analyse can be pressed again. Nothing is saved, so no confirmation.
+- Cancel aborts the request and returns to 11.3 with the file still chosen, so Analyse can be pressed again. Nothing is saved, so no confirmation.
+- The shell stays visible, so the user can leave the page. Leaving aborts the request and drops the file, with no warning, because nothing is saved. Q24 asks whether that is right.
 - Client timeout: 90 s. Past that, show E6 (network or timeout).
 - Under reduced motion the spinner is a static ring with a half arc and the status line is unchanged.
-- The page has no close, back or menu controls while analysing. Cancel is the only exit.
 
 **Copy**
 
@@ -1251,45 +1305,48 @@ After 12 s the last line stays on screen until the response comes. The lines nev
 
 ### 11.5 Errors
 
-Errors replace the analysing state and return to the landing page with the file still chosen, unless the file itself is the problem. Each error is a blocking panel (9.10) above the consent box, with one action that fixes it.
+Errors replace the analysing state and return to the upload prompt, with the file still chosen unless the file itself is the problem. Each error is a blocking panel (9.10) above the consent box, with one action that fixes it.
 
 | # | Trigger | Title | Body | Action | Keeps the file |
 |---|---|---|---|---|---|
-| E1 | Unreadable file (422, `unreadable_layout`, `no_rows`, `low_parse_rate`, `bad_encoding`) | We couldn't read this file | We could not find a list of transactions in it. Check that it is the export from your bank, with one row per transaction. | Choose another file (primary) | No |
+| E1 | Unreadable file (422, `unreadable_layout`, `no_rows`, `low_parse_rate`, `bad_encoding`, `too_many_rows`) | We couldn't read this file | We could not find a list of transactions in it. Check that it is the export from your bank, with one row per transaction. | Choose another file (primary) | No |
 | E2 | Unsupported format (client check, or 415 `not_supported_format`) | This file type is not supported yet | CSV or Excel (.xlsx) is supported for now. Export your transactions as one of these and try again. | Choose another file | No |
 | E3 | Excel cannot be opened (422 `unreadable_excel`) | We couldn't open this Excel file | If the file has a password, save a copy without it and try again. | Choose another file | No |
 | E4 | Too large (client check, or 413 `file_too_large`) | This file is too large | The limit is 2 MB. Export a shorter period, such as 3 months, and try again. | Choose another file | No |
-| E5 | Too many requests (429, `rate_limited`) | Please wait a little | You have made several analyses in a short time. Try again in {n} minutes. Your file was not sent. | "Analyse transactions" is disabled until the time passes, then enabled. The file stays. | Yes |
+| E5 | Too many requests for this account (429, `rate_limited`) | Please wait a little | You can analyse up to 5 files an hour. Try again in {n} minutes. Your file was not sent. | "Analyse transactions" is disabled until the time passes, then enabled. The file stays. | Yes |
 | E6 | Network error or timeout | We could not reach the server | Check your connection and try again. Your file was not saved. | Try again (keeps the file) | Yes |
 | E7 | Service busy (503, `ai_unavailable`) | The analysis service is busy | Your file was not sent. Try again in a few minutes. | Try again (keeps the file) | Yes |
+| E8 | Session ended (401) | Your session has ended | Sign in again to continue. Your file was not sent. | Continue with Google (primary) | No |
 
 Rules:
 - Minutes for E5 are rounded up from `Retry-After`. If the header is missing: "Try again later." and the button stays enabled.
 - E2 is never sent to the server. Only the client check and the server's content check produce E2 for a renamed file.
-- No error copy names a key, a service configuration or a status code.
+- No error copy names a key, a service configuration, an IP address or a status code.
 - Errors are `role="alert"`. Focus moves to the title.
 - "Choose another file" clears the file. "Try again" keeps it.
+- E8 ends the session. The report is in memory only, so it cannot be kept through sign-in. The user uploads the file again after signing in.
 
-**No transactions found (a special case of E1):** when the analysis works but the file has no income or expense rows, show the report with both columns empty and the text "We found no transactions in this file." Save is not offered.
+**No transactions found (a special case of E1):** when the analysis works but the file has no earnings or expense rows, show the report with both columns empty and the text "We found no transactions in this file." The approval step is not offered.
 
 ### 11.6 Report
 
-**Purpose.** Show, in one screen, where the money came from and where it went. Group by category. Let the user open a category to see the biggest places.
+**Purpose.** Show, in one screen, where the money came from and where it went. Group by category. Let the user open a category to see the biggest places. The approval step (11.7) sits below it.
 
 **Phone (375 px), stacked, Earnings first**
 
 ```
 +--------------------------------------------------+
-| HemFin                                  Sign in  |
+| HemFin                 [Personal v]      ( RS )  |
 +--------------------------------------------------+
-|  Your report                                     |  h1 serif
+|  Overview                                        |  h1 (on /transactions/import: "Upload a file")
+|  Your report                                     |  h2 serif
 |                                                  |
 |  Period covered  Jan 2026 to Oct 2026 (10 months)|  header strip: label + value, text-small
 |  Transactions    226 · 202 expenses · 24 earnings|
 |  Amounts in SEK                                  |
 |                                                  |
 |  +--------------------------------------------+  |  card 1: Earnings
-|  | Earnings                                   |  |  h2 serif
+|  | Earnings                                   |  |  h3
 |  | +31 400,00 kr                              |  |  total, text-money-lg
 |  | Total earnings, 24 transactions            |  |  text-small muted
 |  |--------------------------------------------|  |
@@ -1300,7 +1357,7 @@ Rules:
 |  +--------------------------------------------+  |
 |                                                  |
 |  +--------------------------------------------+  |  card 2: Expenses
-|  | Expenses                                   |  |
+|  | Expenses                                   |  |  h3
 |  | 48 210,00 kr                               |  |
 |  | Total expenses, 202 transactions           |  |
 |  |--------------------------------------------|  |
@@ -1313,18 +1370,7 @@ Rules:
 |  | [ Show all 9 categories                 ]  |  |  ghost, 44 px
 |  +--------------------------------------------+  |
 |                                                  |
-|  +--------------------------------------------+  |  save panel (11.7)
-|  | Save this and get suggestions on cost      |  |
-|  | savings and earnings.                      |  |
-|  | Create an account to keep these records.   |  |
-|  | You can edit or delete them any time.      |  |
-|  |                                            |  |
-|  | [ Continue with Google                  ]  |  |  primary, full width
-|  | [ No thanks, start over                 ]  |  |  secondary, full width
-|  | Your report stays in your browser until    |  |  text-small muted
-|  | you save it or close the tab.              |  |
-|  +--------------------------------------------+  |
-|                                                  |
+|  [ Approval step, 11.7, below the report ]       |
 +--------------------------------------------------+
 ```
 
@@ -1332,41 +1378,43 @@ Rules:
 
 ```
 +------------------------------------------------------------------------------+
-| HemFin                                                            Sign in    |
-+------------------------------------------------------------------------------+
-|  Your report                                                                 |
-|  Period covered  Jan 2026 to Oct 2026 (10 months)                            |
-|  Transactions    226 · 202 expenses · 24 earnings          Amounts in SEK    |
-|                                                                              |
-|  +-----------------------------------+  +-----------------------------------+ |
-|  | Earnings                          |  | Expenses                          | |
-|  | +31 400,00 kr                     |  | 48 210,00 kr                      | |
-|  | Total earnings, 24 transactions   |  | Total expenses, 202 transactions  | |
-|  |-----------------------------------|  |-----------------------------------| |
-|  | > Salary              91 %        |  | > Groceries           22 %        | |
-|  |                  28 500,00 kr     |  |                   10 610,00 kr    | |
-|  | > Other earnings       9 %        |  | > Housing             27 %        | |
-|  |                   2 900,00 kr     |  |                   13 004,00 kr    | |
-|  |                                   |  | > Medical              ...        | |
-|  | (no more rows)                    |  | [ Show all 9 categories ]         | |
-|  +-----------------------------------+  +-----------------------------------+ |
-|                                                                              |
-|  [ Save panel, 11.7: text left, buttons right at md and up ]                 |
+| Sidebar or rail          |  Overview                                         |
+|                          |  Your report                                      |
+|                          |  Period covered  Jan 2026 to Oct 2026 (10 months) |
+|                          |  Transactions    226 · 202 expenses · 24 earnings |
+|                          |  Amounts in SEK                                   |
+|                          |                                                   |
+|                          |  +-----------------------+ +-------------------+  |
+|                          |  | Earnings              | | Expenses          |  |
+|                          |  | +31 400,00 kr         | | 48 210,00 kr      |  |
+|                          |  | Total earnings, 24    | | Total expenses,   |  |
+|                          |  |   transactions        | |   202 transactions|  |
+|                          |  |-----------------------| |-------------------|  |
+|                          |  | > Salary       91 %   | | > Groceries  22 % |  |
+|                          |  |        28 500,00 kr   | |      10 610,00 kr |  |
+|                          |  | > Other earnings 9 % | | > Housing    27 %  |  |
+|                          |  |        2 900,00 kr    | |      13 004,00 kr |  |
+|                          |  | (no more rows)        | | [ Show all 9 ]    |  |
+|                          |  +-----------------------+ +-------------------+  |
+|                          |                                                   |
+|                          |  [ Approval step, 11.7: full width, below ]       |
 +------------------------------------------------------------------------------+
 ```
 
 **Column rules**
-- Left column is Earnings and right column is Expenses on tablet and desktop. On phone, Earnings is first, stacked above Expenses.
+- Left column is Earnings and right column is Expenses from 768 px up. On phone, Earnings is first, stacked above Expenses.
+- The report title is h2 "Your report". Each column is h3 ("Earnings", "Expenses"). Each category name is inside its row button, as h4.
 - Each column has its total at the top, as `text-money-lg`, with a caption "Total earnings, n transactions" or "Total expenses, n transactions". Earnings totals show "+" (sign and label, per `design-system.md` 2.5). Expenses totals show no sign.
 - Below the total, categories are sorted biggest first (the API sorts; the UI does not re-sort). Show the first six. A ghost button "Show all {n} categories" expands the rest. For fewer than seven, no button.
 - Each category is a row button (56 px tall, chevron at the end, `aria-expanded`). The row shows the name (`text-body-strong`), the share as text ("22 %") in `text-small` muted under it, and the amount on the right (`text-money`).
-- Expanded: a list of up to ten places (the cleaned merchant name, count and amount), biggest first. If the category has more than ten, a line "And {n} more places" (text, not a button).
+- Expanded: a list of up to ten places (the cleaned merchant name, count and amount), biggest first. If the category has more places than are shown, a line "And {n} more places" (text, not a button).
 - Shares are computed by the API as a share of the column total and shown with `Intl.NumberFormat("sv-SE", { style: "percent", maximumFractionDigits: 0 })`. A share under 1 percent is shown as "<1 %".
 - An empty column shows the text "No earnings found in this file." or "No expenses found in this file." inside the column, `text-small` muted, with no button.
+- The report is in memory only. It is not in the URL or in browser storage.
 
 **Categories (closed list, Q6)**
 
-| Column | Category id | Display name | Examples |
+| Column | Category key | Display name | Examples |
 |---|---|---|---|
 | Expenses | `groceries` | Grocery shopping | Supermarkets, grocers |
 | Expenses | `medical` | Medical | Pharmacy, clinic, dentist |
@@ -1386,175 +1434,175 @@ Rules:
 | Earnings | `refunds` | Refunds | Money returned by a shop or a bank (Q5) |
 | Earnings | `other_income` | Other earnings | Anything the AI cannot place |
 
-Category names are sentence case. The examples column is for the designer and the engineer, and is not shown to the user.
+Category names are sentence case. The examples column is for the designer and the engineer, and is not shown to the user. The key is the API's name for the group (16.1).
 
-### 11.7 Save prompt
+### 11.7 Approval step: "Save these to your account"
 
-**Purpose.** Offer to keep the report and say what an account adds, without pressure. The user decides with one tap.
+**Purpose.** Let the user check the report and approve it. Nothing is saved until they press the primary button. Approval creates the records in the Personal space, with the recurring payments and income sources that were found, ticked by default.
 
-**Copy (exact)**
+**Phone (375 px), below the report**
+
+```
++--------------------------------------------------+
+|  +--------------------------------------------+  |  panel, 1 px --border, rounded 20 px
+|  | Check before you save                      |  |  h2 serif
+|  | Nothing is saved until you press the       |  |  text-body muted
+|  | button below.                              |  |
+|  |                                            |  |
+|  | [Lock] Saves to Personal                   |  |  badge, icon and text
+|  | 214 expenses · 12 earnings entries ·       |  |  breakdown, text-small
+|  | 3 contracts · 1 income source              |  |
+|  |                                            |  |
+|  | [x] Also add 3 recurring payments as       |  |  checkbox row, ticked, 44 px
+|  |     contracts                              |  |
+|  | [x] Also add 1 income source               |  |  checkbox row, only when the count is over 0
+|  |                                            |  |
+|  | > Review the recurring payments            |  |  disclosure, 44 px
+|  | > Review transactions (226)                |  |  disclosure, 11.8
+|  | > Skipped rows (14)                        |  |  disclosure, only if over 0
+|  |                                            |  |
+|  | [ Save these to your account            ]  |  |  primary, full width
+|  | [ Discard                               ]  |  |  secondary, full width
+|  | You can edit or delete any of these later. |  |  text-small muted
+|  +--------------------------------------------+  |
++--------------------------------------------------+
+```
+
+**Tablet (768 px) and desktop (1280 px):** the panel is full width of the report (max 960 px), below the two columns. Text on the left, "Discard" and the primary button on the right.
+
+**Copy**
 
 | Element | Text |
 |---|---|
-| Heading (h2) | Save this report |
-| Lead | Save this and get suggestions on cost savings and earnings. |
-| Second line | Create an account to keep these records. You can edit or delete them any time. |
-| Primary button | Continue with Google |
-| Secondary button | No thanks, start over |
-| Under secondary | Nothing is stored if you start over. |
-| Persistence note | Your report stays in your browser until you save it or close the tab. |
+| Heading (h2) | Check before you save |
+| Lead | Nothing is saved until you press the button below. |
+| Destination badge | Saves to Personal |
+| Breakdown | {n} expenses · {m} earnings entries · {k} contracts · {j} income sources. Zero counts are left out. |
+| Checkbox (contracts) | Also add {n} recurring payments as contracts |
+| Checkbox (income sources) | Also add {n} income sources |
+| Checkbox help | Ticked means we track them. You can change them later on Contracts or in Settings. |
+| Disclosure | Review the recurring payments (11.8) |
+| Disclosure | Review transactions ({n}) (11.8) |
+| Disclosure | Skipped rows ({n}) (11.8) |
+| Primary button | Save these to your account |
+| Secondary button | Discard |
+| Note | You can edit or delete any of these later. Look for the Imported tag. |
+| Nothing selected | Nothing is selected. Tick at least one transaction or recurring payment to save. |
 
 **Rules**
-- The primary button starts Google sign-in (Supabase OAuth, the existing flow in `auth-flows.md`). The button keeps Google's own branding (logo and label).
-- "No thanks, start over" clears the stored report (11.8), clears the report from the screen, and returns to S0 with the upload prompt empty. No confirmation dialog: nothing is stored, and the file must be chosen again anyway. Q17 asks the PM to confirm this.
-- The save panel is one panel, not a modal, and it is below the report on all widths. It is not repeated at the top.
-- Too-large report (over 4 MB as JSON, see 11.8): the Google button is disabled and the lead says "This report is too large to keep through sign-in. Upload a shorter period to save it." The start-over button stays.
-- The lead sentence promises suggestions. Q2 asks the PM to confirm that copy, because suggestions depend on Phase 7.
+- The primary button sends the save (16.2). It is disabled when nothing is selected, and the "Nothing is selected" line is linked to it with `aria-describedby`.
+- The counts in the breakdown are the exact numbers that will be created. The browser does not add up money (import.md I9).
+- **Busy.** The button reads "Saving…" at the same width, sets `aria-busy` and ignores a second press. "Discard" is disabled while saving. The spinner is static under reduced motion.
+- **Done.** The report is replaced by the Done state: h2 serif "Imported", the line "Added to Personal: {n} transactions, {m} contracts, {k} income sources." (zero counts left out), and the note "You can edit or delete any of these later. Look for the Imported tag." Buttons: "Go to Transactions" (primary) and "Back to Overview" (text link, 44 px). The Overview figures reload.
+- **Failure.** A blocking panel above the approval panel (`role="alert"`). Title "We could not save the import". Body "Nothing was added. Try again. Your choices are still here." Action "Try again", with the same `import_id`, so a retry cannot duplicate.
+- **Session ended on save (401).** Title "Your session has ended", body "Nothing was added. Sign in again and upload the file to continue." Action "Continue with Google". The report is lost, as in E8.
+- **Discard always asks first.** It opens an alertdialog, even when nothing was changed. Title "Discard this file?", body "Nothing has been saved. The file and your review are removed from this screen.", confirm "Discard" (destructive style), cancel "Keep reviewing". Confirming returns to the upload prompt, empty, and moves focus to its h1. This follows `import.md` 5.5 and the destructive-action rule.
+- No other save or discard paths exist. The report has no "Start over" button outside this panel.
 
-### 11.8 Holding the report across the Google redirect
+### 11.8 Review transactions (disclosure in the approval step)
 
-Sign-in redirects the browser away from HemFin, so the in-memory report would be lost. The report is kept in `sessionStorage` for this purpose only.
+**Purpose.** Let the user change the rows before they save: include or leave out a row, and change its category. This is the per-row review from `import.md` 5.4.4 and 5.4.5, kept as one disclosure under the approval step.
 
-| Rule | Detail |
-|---|---|
-| Key | `hemfin.report.v1` |
-| Holds | The report as returned by the analyse call (totals, categories, places and the cleaned rows with categories). **Never the file, never the raw CSV or Excel content, never a token.** |
-| Written | When the report is shown (S4). Replaced when a new file is analysed |
-| Expiry | 15 minutes after the report was created (`expires_at` stored in the value). Expired values are removed on the next read, silently |
-| Cleared | After a successful save. On "No thanks, start over". On expiry. When the user chooses another file. When the tab closes (sessionStorage behaviour) |
-| Size limit | If the serialised value is over 4 MB, it is not stored and the save panel shows the too-large message (11.7) |
-| Validation | On every read, the value must match schema version 1. Anything else is cleared and the landing page shows as empty |
-| Redirect | `signInWithOAuth` with `redirectTo` set to `/auth/callback?next=` followed by the URL-encoded `/dashboard?saved=1`. The same tab returns to HemFin, so sessionStorage is still there |
-| Cancelled sign-in | If Google returns an error, the user lands on `/sign-in` with the report still stored. Returning to `/` shows the report again with the save panel and the notice "Sign-in was cancelled. Your report is still here." |
-| Reload in the same tab | Within the 15 minutes, `/` shows the report again with the save panel |
-| New tab | Nothing. The report is not in the new tab (accepted, Q16) |
-
-The stored value is a JSON object: `{ "v": 1, "analysis_id": "<uuid>", "created_at": "<iso>", "expires_at": "<iso>", "report": { ... } }`. The `analysis_id` is the idempotency key for the save (section 16).
-
-**Copy for the notices**
-
-| Situation | Text |
-|---|---|
-| Stored and visible | Your report stays in your browser until you save it or close the tab. |
-| Cancelled sign-in | Sign-in was cancelled. Your report is still here. |
-| Expired on return | Your report has expired and was not saved. Upload the file again to see it. |
-
-### 11.9 After sign-in: "Saving your data" and the Overview
-
-**Route:** `/dashboard?saved=1`. The query has no data in it.
-
-**Steps**
-1. The Overview loads for the signed-in user. The personal space is the active space after sign-in (the cookie is set to the personal space if no other space was saved).
-2. If `saved=1` and a valid stored report exists, the Overview shows the saving panel at the top, above the figures. The rest of the Overview shows skeletons.
-3. The client sends the save request (section 16) with the personal space id from `/me`, the `analysis_id` as the idempotency key, and the report rows.
-4. On success: the stored report is cleared, the panel is replaced by the notice below, and the Overview figures reload.
-
-**Saving panel (phone 375 px)**
+**Phone (375 px), disclosure open**
 
 ```
-+--------------------------------------------------+
-|  +--------------------------------------------+  |
-|  | ( spinner 32 px )                          |  |
-|  | Saving your data                           |  |  h2 serif
-|  | Adding your report to your personal space. |  |  text-body muted
-|  | This takes a moment.                       |  |
+|  v Review transactions (226)                     |  disclosure, 44 px, aria-expanded
+|  Totals cover the whole file. Changes here       |  text-small muted
+|  update the counts above.                        |
+|                                                  |
+|  +--------------------------------------------+  |  row card (phone)
+|  | [x] Import this transaction                |  |  CheckboxRow, 44 px
+|  | Grocery store, Kungsholmen                 |  |  cleaned name, h4, clamped to 2 lines
+|  | In your file: ICA MAXI 4431 STHLM          |  |  text-small muted
+|  | [Icon] Possible duplicate                  |  |  attention tag, icon and text
+|  | 12 Nov 2026 · Expense           654,00 kr  |  |  amount right, nowrap
+|  | [ Grocery shopping               v ]       |  |  CategorySelect, full width, 44 px
 |  +--------------------------------------------+  |
 |                                                  |
-|  This month (skeleton)                           |
+|  Showing 25 of 226.                              |
+|  [ Show 25 more rows (201 left)            ]     |  outline, 44 px
 +--------------------------------------------------+
 ```
 
-**Success notice (dismissible, `role="status"`)**
+**Rules**
+- Rows are the same at every width (M6): cards on phone, a simple grid of rows (date, description with tags, category, amount) from 768 px up. No table markup.
+- The first 25 rows are shown, newest first. "Show 25 more rows" uses the rows already in memory, so it needs no request.
+- Each row has a "Import this transaction" checkbox (phone) or a checkbox labelled "Include {description}, {date}" (wider screens, label visually hidden). It is ticked by default, except the rows below.
+- **Tags** are icon plus text. They are never colour alone.
 
-```
-|  [CircleCheck] Saved. You can edit or delete these records any time.   Dismiss |
-```
+| Tag | Icon | Default | What the user does |
+|---|---|---|---|
+| Category to check | `CircleHelp` | Included, category "Other" | Chooses a category |
+| Possible duplicate (inside the file) | `Copy` | Included | Keeps it, or unticks it |
+| Possible transfer between own accounts | `ArrowLeftRight` | Not included | Ticks it to include it |
+| Not imported | `CircleX` | Shown when excluded | Ticks it to include it |
 
-- Copy: "Saved. You can edit or delete these records any time." The "Dismiss" text button is 44 px.
-- The notice stays until dismissed. It is not a toast, because it explains what changed.
+- Possible duplicates and possible transfers are tags on the row. There is no separate "Needs your attention" tab (import.md 5.4.5 tabs are removed).
+- **Skipped rows** (a disclosure, collapsed by default, 44 px) list the reasons with a count each, then up to 20 rows with their row number and the reason. Skipped rows are never saved and cannot be ticked (import.md I11). The note under the list says "Skipped rows are not imported."
 
-**Failure (`role="alert"`)**
-
-- Title: "We could not save your data"
-- Body: "Nothing was lost. Your report is still here for 15 minutes."
-- Buttons: "Try again" (primary, same idempotency key, so a retry cannot duplicate) and "Start over" (secondary, clears the stored report).
-
-**Expired on return.** The Overview shows an info notice: "Your report has expired and was not saved. Upload the file again to see it." with a text link "Upload a file" to `/transactions/import`.
-
-**Records after save.** Saved transactions carry the Imported tag (section 12). Contracts from recurring payments are not created by the public path (the save prompt does not offer them). The user can add contracts later.
-
-### 11.10 Copy: post-sign-in states
-
-| State | Text |
+| Reason code | Copy |
 |---|---|
-| Saving title | Saving your data |
-| Saving body | Adding your report to your personal space. This takes a moment. |
-| Saved notice | Saved. You can edit or delete these records any time. |
-| Failure title | We could not save your data |
-| Failure body | Nothing was lost. Your report is still here for 15 minutes. |
-| Expired | Your report has expired and was not saved. Upload the file again to see it. |
+| `duplicate_existing` | Already in HemFin. A record with the same date, amount and description exists. |
+| `zero_amount` | The amount is zero. |
+| `unreadable_row` | This row could not be read. Its date or amount is missing or not valid. |
 
-### 11.11 Logged-in import (minimal) and what changes from import.md
+- Changing a category or unticking a row updates the breakdown and the counts in 11.7 at once. The breakdown line is `aria-live="polite"`, so it is read once after a change.
+- The amount is shown as an absolute value. The file's sign becomes the word "Expense" or "Earnings" in the meta line (import.md 5.4.5).
+- Focus order: the disclosure, the row checkboxes and category selects in reading order, "Show 25 more rows", then the approval buttons.
 
-Signed-in users keep an import path for later files. It uses the same upload, consent, analysing, errors and report pieces as the public journey, inside the shell.
+### 11.9 Entry points and the signed-in flow
+
+**What collapses.** HEM-030 had separate import screens: a choose-file screen, an allow-AI screen, a four-step stepper, an overview for approval, a reject alert and a done step, each on its own route. This spec makes them one flow with three visible states on one page: upload prompt, analysing, report with the approval step. The mapping is:
+
+| import.md screen | Now |
+|---|---|
+| 5.1 Choose file, 5.2 Allow AI reading | The upload prompt with its consent (11.3) |
+| 5.3 Reading your file | The analysing state (11.4) |
+| 5.4 Overview for approval | The report (11.6) and the approval step (11.7). The per-row review is the disclosure "Review transactions" (11.8) |
+| 5.5 Reject alert | "Discard" with its confirm (11.7) |
+| 5.6 Done | The Done state in the approval step (11.7) |
 
 **Entry points**
-- Transactions: "Upload a file" (secondary button), on every width.
-- Overview empty state: "Upload a file" (primary).
+- Overview, when the Personal space has no expenses and no earnings: the upload prompt (11.3), primary.
+- Transactions: "Upload a file" (secondary button, every width).
 - Transactions empty state: "Upload a file" (primary).
+- `/transactions/import` renders the same flow inside the shell, with the h1 "Upload a file". Signed-out visitors who open it go to sign-in first.
+- Not a bottom-bar or sidebar item (import.md I7). Not in the account menu.
 
-**Screen: `/transactions/import`**
-- H1 "Upload a file". Description (`text-lead` muted): "Add transactions from your bank. We sort them, and you check them before anything is saved."
-- The same prompt box, checkbox, button and privacy line as 11.2.
-- Analysing and error states: 11.4 and 11.5.
-- Report: 11.6, inside the shell (max 960 px, two columns from 768 px).
-- Below the report, the save panel for a signed-in user (replaces 11.7):
-
-| Element | Text |
-|---|---|
-| Heading (h2) | Add to Personal |
-| Primary button | Add {n} transactions |
-| Recurring checkbox | Also add {n} recurring payments as contracts (ticked by default) |
-| Disclosure | Review the recurring payments |
-| Disclosure | Review transactions ({n}) |
-| Secondary | Cancel |
-| Note | You can edit or delete any of these later. Look for the Imported tag. |
-
-- "Review transactions" is a disclosure. It opens the row list with a checkbox per row and a category select per row. Possible duplicates and possible transfers are shown as tags, not in a separate panel. Rows that are not imported are listed with the tag "Not imported". Skipped rows are a disclosure "Skipped rows ({n})" with the reasons from `import.md` 5.4.4.
-- "Cancel": opens an alertdialog only if the user changed a row. Title "Discard this file?", body "Nothing has been saved.", confirm "Discard", cancel "Keep reviewing". Without changes it goes straight back to the upload prompt.
-- Save failure: a blocking panel above the save panel. Title "We could not save the import", body "Nothing was added. Try again. Your choices are still here." Action "Try again" (same idempotency key).
-- Done state: the report is replaced by "Imported" (h2 serif), the line "Added to Personal: {n} transactions, {m} recurring payments." and the note "You can edit or delete any of these later. Look for the Imported tag." Buttons: "Go to Transactions" (primary) and "Back to Overview" (text link).
+**Rules**
+- One flow, one set of components. Both routes render the same component with the same states.
+- The flow is for the Personal space only (Q21).
+- After Done, "Go to Transactions" and "Back to Overview" are the next steps. The Overview empty state is replaced by the figures.
 
 **What changes from `import.md`**
 
 | import.md | Change in this ticket | Why |
 |---|---|---|
-| 3.1 Dashboard import card for new users | Replaced by the one empty-state panel on Overview (10.1) | One primary action per screen (M5) |
+| 3.1 Dashboard import card for new users | Replaced by the upload prompt on Overview (11.3) | One primary action per screen (M5) |
 | 3.2 Header action "Import from CSV" on the dashboard | Removed from Overview. Upload a file is on Transactions | M5, M9 |
 | 3.3 Dismissible first-run banner | Removed | Noise on every page |
 | 3.4 Links from the expense and income empty states | Replaced by the Transactions empty state (10.2) | Expenses and income are merged (M2) |
 | I1 No column mapping | Kept | |
-| I2 Nothing saved before approve; the review never in browser storage | **Changed for the public path only.** The report (not the file) is in sessionStorage for the Google redirect, for 15 minutes (11.8). The logged-in path keeps memory only | Needed for the sign-in redirect. Q1 needs PM and privacy sign-off |
-| I3 Consent unticked every time, required | Kept. Consent is on the same screen as the file, not a separate step | Fewer screens. The requirement is unchanged |
+| I2 Nothing saved before approve; the review never in browser storage | Kept for every path. Nothing is saved until "Save these to your account". The report is in memory only, and a reload drops it | Owner's decision: analysis is signed-in only, so no browser storage is needed |
+| I3 Consent unticked every time, required | Kept. Consent sits on the upload prompt, on the same screen as the file | Fewer screens. The requirement is unchanged |
 | I4 File held in memory, never stored, never in a URL | Kept | |
 | I5 Imported tag with icon and text | Kept | |
-| I6 Overview and done both say records can be edited or deleted later | Kept (11.9 and 11.11) | |
-| I7 Import is not a nav item | Kept. Also not in the More sheet, because More is removed | import.md Q4 is answered: not in More, reached from Transactions |
-| I8 Recurring payments and income sources ticked by default | Kept as one checkbox "Also add {n} recurring payments as contracts" plus a disclosure. Income sources are not offered from import in this ticket | Progressive disclosure |
-| I9 Counts on the button, totals for the whole file | Kept. The button shows the count of transactions | |
+| I6 Overview and done both say records can be edited or deleted later | Kept (11.7) | |
+| I7 Import is not a nav item | Kept. Reached from Overview and Transactions | |
+| I8 Recurring payments and income sources ticked by default | **Changed.** Both are offered as ticked checkboxes in the approval step (11.7). Earlier the income sources were left out of this flow | Owner's decision, as in import.md. Q23 |
+| I9 Counts on the button, totals for the whole file | Kept. The save button's breakdown shows the exact counts | |
 | I10 Transfers excluded by default | Kept. Shown as a tag "Possible transfer" inside "Review transactions" | |
 | I11 Duplicates of existing records skipped | Kept | |
 | I12 422 means choose another file; network means try again | Kept | |
-| Stepper (4 steps) | **Removed.** Three visible states on one screen: upload, analysing, report | Stepper is four labels for a three-screen flow |
-| Step 2 "Allow AI reading" screen | Merged into the upload screen (11.2) | |
-| Step 3 overview with five parts (totals, categories, proposals, attention, sample list) | Reduced to the two-column report, one checkbox for recurring payments, and two disclosures ("Review" and "Skipped rows") | Calm. The detail is still reachable |
-| Totals card (Months covered, Expenses, Income) | Replaced by the header strip and column totals (11.6) | One source of totals |
+| Stepper (4 steps) | Removed. Three visible states on one page | Stepper is four labels for a three-state flow |
+| Step 3 overview with five parts | Reduced to the two-column report, the approval step, and two disclosures ("Review transactions" and "Skipped rows") | Calm. The detail is still reachable |
 | Tabs "All rows" and "Needs your attention" | Removed. Tags show attention per row | Two tabs was one too many |
-| Step 4 done with four links | Replaced by one card and two links (above) | |
-| Reject alert "Discard import" | Replaced by "Cancel", with a confirm only if rows changed | |
-| Limits: CSV only, 2 MB, 5,000 rows | CSV and `.xlsx`, 2 MB, 5,000 rows | Owner asked for Excel. XLSX was out of scope in import.md section 1 |
+| Totals card (Months covered, Expenses, Income) | Replaced by the header strip and column totals (11.6) | One source of totals |
+| Reject alert "Discard import" | Replaced by "Discard", always with a confirm (11.7) | Destructive action rule; import.md 5.5 |
+| Step 4 done with four links | Replaced by one panel and two links (11.7) | |
 | Button "Analyse file" | "Analyse transactions" | Owner's wording |
 | Page title "Import from CSV" | "Upload a file" | Plain and format-neutral |
+| Limits: CSV only, 2 MB, 5,000 rows | CSV and `.xlsx`, 2 MB, 5,000 rows | Owner asked for Excel. XLSX was out of scope in import.md section 1 |
 
 ---
 
@@ -1571,7 +1619,7 @@ Signed-in users keep an import path for later files. It uses the same upload, co
 
 | Screen | Loading | Empty | Error | Partial | Success |
 |---|---|---|---|---|---|
-| Overview | Skeleton figures and rows | Panel with "Upload a file" (10.1) | Inline alert with "Try again", page stays usable | n/a | Figures and "Coming up" |
+| Overview | Skeleton figures and rows | Upload prompt (11.3) in the Personal space. Household: the household empty state (10.4) | Inline alert with "Try again", page stays usable | n/a | Figures and "Coming up" |
 | Transactions | Skeleton rows (5) | "No transactions yet" with Upload a file (10.2) | Inline alert with "Try again" above the list | Filtered empty with "Clear filters" | Rows |
 | Transaction sheet | Fields disabled, primary shows spinner | n/a | Field errors and a blocking panel for save failures | n/a | Sheet closes, row updates, toast "Transaction saved" |
 | Contracts | Skeleton rows | "No contracts yet" with Add a contract | Inline alert | n/a | List |
@@ -1579,12 +1627,13 @@ Signed-in users keep an import path for later files. It uses the same upload, co
 | Household | Skeleton rows | "Share with your family" (list) or "Only you are here for now" (household) | Inline alert | n/a | Members list |
 | Profile | Skeleton fields | n/a | Inline alert with "Try again" | n/a | "Profile saved" toast |
 | Settings | Skeleton rows | n/a | Inline alert | n/a | Theme switch applies at once |
-| Landing (`/`) | n/a (static) | Upload prompt (11.2) | E1 to E7 (11.5) | n/a | Report (11.6) |
-| Analysing (11.4) | This screen | n/a | E5 to E7 | n/a | Report |
-| Report (11.6) | n/a | Columns with "No earnings found" or "No expenses found" | E1 for an unreadable file | One column empty | Report with save panel |
-| Save panel (11.7) | n/a | n/a | Too-large message | n/a | Moves to S6 (Google) |
-| Saving (11.9) | Saving panel | n/a | Failure panel with Try again | n/a | Saved notice |
-| Import (11.11) | Analysing (11.4) | Upload prompt | E1 to E7 and the save failure | Skipped rows disclosure | Done |
+| Signed-out landing (`/`) | n/a (static) | n/a | Google error, shown on `/sign-in` (auth-flows.md) | n/a | Overview (after Google) |
+| Upload prompt (11.3) | n/a | Empty prompt, consent unticked | E2 and E4 at the client; E1, E5 to E8 from the server (11.5) | n/a | Report replaces the prompt (11.6) |
+| Analysing (11.4) | Timed stage lines | n/a | E1, E5 to E8 | n/a | Report |
+| Report (11.6) | n/a | "No earnings found in this file." or "No expenses found in this file." in a column. Whole file empty: "We found no transactions in this file." | n/a | One column empty | Approval step visible |
+| Approval step (11.7) | Saving: button "Saving…", aria-busy | Nothing selected: save disabled | Save failure panel with Try again; 401 panel | n/a | Done: "Imported" |
+| Review transactions (11.8) | n/a | n/a | n/a | Skipped rows disclosure | n/a |
+| Discard confirm (11.7) | n/a | n/a | n/a | n/a | Upload prompt, empty |
 
 ---
 
@@ -1594,16 +1643,17 @@ Signed-in users keep an import path for later files. It uses the same upload, co
 |---|---|---|---|
 | Shell | Top bar 56 px, bottom bar 4 slots | Collapsed rail 64 px, no top bar | Sidebar 240 px expanded, no top bar |
 | Overview | One column, two figures side by side, rows full width | Main column 672 px, figures side by side | Main column 672 px beside the sidebar |
+| Upload prompt (11.3) | Full width with 20 px gutters, title above | 560 px column, centred in the main area | Same as 768 |
 | Transactions | One column, "Add" full width, "Upload a file" below it | Header actions on the right of the title | Same as 768 |
 | Transaction sheet | Bottom sheet, full width fields | Centred dialog 480 px | Same as 768 |
 | Contracts and detail | One column, rows | 672 px column | Same as 768 |
 | Household | One column, invite full width | 672 px column | Same as 768 |
 | Profile and Settings | One column, Save full width | 672 px column, Save auto width | Same as 768 |
-| Landing (`/`) | Prompt at the top, full width with 20 px gutters | Prompt centred, 560 px wide, vertically centred | Same as 768, with the header at 64 px |
+| Signed-out landing (`/`) | Name, sentence and button in a column, full width with 20 px gutters, centred vertically | 420 px column, centred in the viewport | Same as 768, with the header at 64 px if one is shown |
 | Analysing | Centred column | Centred column | Centred column |
-| Report | Earnings then Expenses, stacked, save panel below | Two columns (Earnings left, Expenses right), 960 px max | Same as 768 |
-| Saving | Panel above the figures | Same | Same |
-| Import review | Stacked report, "Review transactions" below | Two columns for the report, review below | Same |
+| Report and approval step | Earnings then Expenses, stacked, approval panel below | Two columns (Earnings left, Expenses right), 960 px max, approval panel full width below | Same as 768 |
+| Review transactions (11.8) | Cards, one column | Rows, in the 672 px column | Same as 768 |
+| Done | One column | One column | One column |
 
 Rules:
 - No horizontal scroll at 375, 768 or 1280 px. Long names truncate with an ellipsis inside `min-w-0`.
@@ -1616,44 +1666,54 @@ Rules:
 
 - **Contrast:** section 5.3. Every text pair above was measured.
 - **Tap targets:** 44 × 44 px on every button, link, row, checkbox, segment, disclosure and icon button, including the close button on sheets, the avatar, the collapse control, and "Dismiss".
-- **Focus:** 2 px `--ring` outline with a 2 px offset on `:focus-visible`. Focus moves to the h2 when a state starts (analysing, saving, done) and to the h1 after a reset (landing after "start over").
+- **Focus:** 2 px `--ring` outline with a 2 px offset on `:focus-visible`. Focus moves to the h2 when a state starts (analysing, saving, done) and to the h1 after Discard (the upload prompt, empty).
 - **Labels:** every input has a visible label above it. The file input is labelled "Choose a CSV or Excel file". Icon-only buttons have an `aria-label`. The row button for a category is named by the category and its amount.
-- **Headings:** one h1 per page in serif. Report columns are h2 (Earnings, Expenses). Categories are h3 inside each button's name. Dialog titles are h2.
-- **Live regions:** the analysing stage (`role="status"`, polite, changes only on a new line). Saved and dismissed notices (`role="status"`). Errors (`role="alert"`).
-- **Semantics:** the segmented switch is a radio group. The category rows are buttons with `aria-expanded`. Lists are `ul` and `li`, not tables.
+- **Headings:** one h1 per page in serif (Overview, Transactions, "Upload a file"). The report title is h2 "Your report". Columns are h3 ("Earnings", "Expenses"). Category names are h4 inside each row button. The approval heading is h2. Dialog titles are h2.
+- **Live regions:** the analysing stage (`role="status"`, polite, changes only on a new line). The approval breakdown (`aria-live="polite"`, read once after a change). Saved notices (`role="status"`). Errors (`role="alert"`).
+- **Semantics:** the segmented switch on Transactions is a radio group. The category rows are buttons with `aria-expanded`. Lists are `ul` and `li`, not tables. Tags are text with an icon.
 - **Status by text and icon:** earnings show "+", spending has no sign, and each total has a caption. Warning states show a clock icon and words. The Imported tag has an icon and text.
 - **Motion:** spinner is static under reduced motion. Sheets and dialogs fade. No skeleton pulse under reduced motion.
 - **Language:** `lang` is set on the page. Numbers, dates and money use `Intl` with the locale (sv-SE by default). The copy is plain English, short sentences.
-- **Keyboard path, landing:** Tab to Choose file, Enter opens the picker. Tab to the checkbox, Space ticks. Tab to Analyse. Escape cancels a sheet only.
-- **Keyboard path, report:** Tab through the Earnings rows and the Expenses rows in reading order. Enter or Space expands a row. Then the save panel buttons.
+- **Keyboard path, landing:** Tab to "Continue with Google" and Enter starts sign-in.
+- **Keyboard path, upload prompt:** Tab to Choose file, Enter opens the picker. Tab to the checkbox, Space ticks. Tab to Analyse. Escape cancels a sheet only.
+- **Keyboard path, report and approval:** Tab through the Earnings rows and the Expenses rows in reading order. Enter or Space expands a row. Then the approval checkboxes, the disclosures, and the approval buttons (Save these to your account, then Discard).
 - **Sidebar:** the collapse control names its action and sets `aria-expanded`. Collapsed items have tooltips with the full label.
 
 ---
 
-## 16. API fields beyond import.md section 11
+## 16. API fields for the signed-in flow
 
-Section 11 of `import.md` is the baseline (analyse, commit, dashboard, records). This section lists what the minimal UI and the public journey need on top of it. Names follow the API's snake_case convention. Money is `{amount, currency}` with `amount` a decimal string.
+Section 11 of `import.md` is the baseline (analyse, commit, dashboard, records). This section lists what the signed-in flow needs on top of it. Names follow the API's snake_case convention. Money is `{amount, currency}` with `amount` a decimal string.
 
-### 16.1 Public analyse (new, no auth)
+The public analyse route in the earlier draft of this section is withdrawn (2026-12-20). There is no public route, no `analysis_id`, no per-IP limit, no Turnstile token, no global daily cap and no `commit-analysis` route. The flow uses the existing HEM-029 routes, which carry the same checks as every other finance route.
 
-`POST /api/v1/public/analyses` (name for the PM to confirm). No space, no login.
+### 16.1 Analyse (authenticated, HEM-029 route, extended)
+
+`POST /api/v1/spaces/{space_id}/imports/analyze` (HEM-029, `require_space_member()`). The web sends the Personal space id from `GET /api/v1/me`. A non-member gets 404 (CLAUDE.md rule 1).
 
 Request: multipart with `file` (CSV or `.xlsx`) and `ai_consent` (boolean, must be `true`).
 
-| Field | Type | UI use | Notes |
+The response has the `import.md` 11.1 fields, plus the additions below. Where a name differs from the earlier draft, the table says so.
+
+| Field | Type | UI use | Status |
 |---|---|---|---|
-| `analysis_id` | UUID | Idempotency key for the save; the key of the stored report | Generated server-side. Not stored server-side |
-| `summary.months_covered` | `{count, from, to}` (`from` and `to` as `YYYY-MM`) | Header strip "Period covered" | Same shape as import.md 11.1, reused |
-| `summary.transactions.count` | int | Header strip "226" | New: the total of expense and income rows |
-| `summary.expenses` | `{count, total: Money}` | Column caption and total | Same shape as import.md 11.1, reused |
-| `summary.income` | `{count, total: Money}` | Column caption and total ("Earnings") | Same shape as import.md 11.1, reused. API name stays `income` (M13) |
-| `summary.categories[]` | `{id, name, count, total: Money, share, items[], items_truncated}` for **expenses** | Expenses column rows | Extends import.md 11.1. `share` is a fraction of the expense total as a decimal string, for example `"0.2200"` |
-| `summary.income_categories[]` | Same shape, for **earnings** | Earnings column rows | New. The earnings categories (section 11.6) |
-| `summary.categories[].items[]` | `{name, count, total: Money}` (cleaned place names), max 10 | Expanded row | New |
-| `summary.categories[].items_truncated` | bool | "And {n} more places" line | New. `n` comes from the category's `count` minus the shown items |
-| `rows[]` | As import.md 11.1, plus `category_id` from the closed list (11.6) | Held for the save, not displayed | Extends import.md 11.1. `kind` is `expense` or `income` |
-| `skipped[]` | `{row_number, reason_code}` | "Skipped rows" disclosure in the logged-in review | Same as import.md 11.1 and Q13 |
-| `warnings[]` | `{code}` (for example `sheet_chosen` when an Excel file has several sheets) | Shown as text-small under the header strip, if any | New, optional |
+| `import_id` | string (UUID) | Sent back on save. It is the idempotency key | import.md 11.1 (Q12 asks that it is in the response; it is) |
+| `summary.months_covered` | `{count, from, to}` (`from` and `to` as `YYYY-MM`) | Header strip "Period covered" | Reused, import.md 11.1 |
+| `summary.transactions.count` | int | Header strip "226" | New: the total of expense and earnings rows |
+| `summary.expenses` | `{count, total: Money}` | Expenses column caption and total | Reused, import.md 11.1. Counts come from `count` |
+| `summary.income` | `{count, total: Money}` | Earnings column caption and total | Reused, import.md 11.1. API name stays `income` (M13) |
+| `summary.categories[]` | Expense groups: `{key, name, count, total: Money, share, items[], items_truncated, places_count}` | Expenses column rows | Extends import.md 11.1 `summary.categories[]`. `id` is now `key`, as HEM-033 names it |
+| `summary.income_categories[]` | Earnings groups, same shape | Earnings column rows | New. The earnings groups of 11.6 |
+| `summary.categories[].items[]` and `summary.income_categories[].items[]` | `{name, count, total: Money}`: cleaned place names, biggest first, at most 10 | Expanded row | New |
+| `items_truncated` | bool | "And {n} more places" line | New. True when the group has more places than `items[]` shows |
+| `places_count` | int | `n` in "And {n} more places" = `places_count` minus the items shown | New. Needed because `count` counts transactions, not places |
+| `share` | decimal string, a fraction of the column total | Shown as a whole percent, "<1 %" under 1 percent | Reused, import.md 11.1. For example `"0.2200"` |
+| `proposed_contracts[]` | `{proposal_id, name, amount: Money, frequency, occurrences, last_date, next_date}` | Approval step checkbox and disclosure | Reused, import.md 11.1 |
+| `proposed_income_sources[]` | `{proposal_id, name, amount: Money, frequency, occurrences, last_date}` | Approval step checkbox and disclosure | Reused, import.md 11.1 |
+| `rows[]` | `{row_id, date, description, original_description, amount, currency, kind, category_id, flags[], included_by_default}`. `category_id` is a group key | Held in memory for the save. Shown in "Review transactions" | Reused, import.md 11.1. Carries the group key |
+| `rows[].kind` | `expense` or `income` | Amount meta word | Reused |
+| `skipped[]` | `{row_number, reason_code}` | "Skipped rows" disclosure (11.8) | Reused, import.md 11.1 |
+| `warnings[]` | `{code}`, for example `sheet_chosen` when an Excel file has several sheets | Text-small under the header strip, if any | New, optional |
 
 Response headers: `Cache-Control: no-store`. The response is not logged (no file content, no rows, no descriptions in logs).
 
@@ -1666,28 +1726,29 @@ Error problem codes (RFC 7807 `type` suffixes):
 | `file_too_large` | 413 | Over 2 MB (E4) |
 | `unreadable_excel` | 422 | Corrupt or password-protected `.xlsx` (E3) |
 | `unreadable_layout`, `no_rows`, `low_parse_rate`, `bad_encoding`, `too_many_rows` | 422 | As import.md 6.2 and 6.3 (E1) |
-| `rate_limited` | 429 | E5. With `Retry-After` in seconds |
+| `rate_limited` | 429 | E5, per account. With `Retry-After` in seconds |
 | `ai_unavailable` | 503 | E7. With `Retry-After` when known |
+| (authentication) | 401 | E8. The session ended. Produced by the existing auth dependency |
 
 Timeouts: the server returns 504 after its own limit (under 90 s), so the client's E6 path is used.
 
-### 16.2 Save (authenticated, existing commit, changed fields)
+### 16.2 Save (authenticated, existing HEM-029 commit, unchanged)
 
-`POST /api/v1/spaces/{personal_space_id}/imports/commit` (HEM-029). The personal space id comes from `GET /api/v1/me`. Every finance route stays under `/spaces/{space_id}` (CLAUDE.md rule 1).
+`POST /api/v1/spaces/{personal_space_id}/imports/commit` (HEM-029). The route, the request and the response are the ones in import.md 11.2 and 11.3. Nothing is added for this flow.
 
 | Field | Type | Source | Notes |
 |---|---|---|---|
-| `idempotency_key` | UUID | `analysis_id` from the stored report | **New.** For the public path the server has no `import_id`, so the commit is keyed by the client's analysis id. Retries with the same key do not create duplicates |
-| `rows` | array | The stored report's rows | Required when nothing is stored server-side. The server re-validates them (import.md 11.2) |
-| `row_ids` | array | All rows, or the rows the user kept ticked (logged-in review) | As import.md 11.2 |
-| `category_overrides` | array | Logged-in review only | As import.md 11.2 |
-| `accepted_proposals` | array | Logged-in review (the recurring checkbox) | As import.md 11.2 |
+| `import_id` | string | From the analyse response | Idempotency key. A retry with the same `import_id` does not create duplicates (HEM-029) |
+| `rows` | array | The report's rows, held in memory | Required, because the server keeps nothing between analyse and commit. The server re-validates every row (HEM-029) |
+| `row_ids` | array | The rows the user left ticked (11.8) | As import.md 11.2 |
+| `category_overrides` | array | `{row_id, category_id}` for each changed row (11.8) | As import.md 11.2 |
+| `accepted_proposals` | array | `proposal_id`s the user kept ticked (11.7) | As import.md 11.2. Covers contracts and income sources |
 
-**Category mapping (new).** The analysis `category_id` values (11.6) must map to the space's own categories when saving. The API returns the mapping: `GET /api/v1/categories` (already exists, HEM-018) plus a mapping table in the commit service. Q6 decides where the mapping lives.
+**Category mapping.** The group keys (11.6) must map to the space's own categories when saving. Q6 decides where the mapping lives. The commit service keeps the analysis name on the record when there is no close match.
 
 ### 16.3 Commit response and dashboard (reused)
 
-- Commit: `created.expenses`, `created.income_entries`, `created.contracts`, `created.income_sources` (import.md 11.3). Used for "Added to Personal: ...".
+- Commit: `created.expenses`, `created.income_entries`, `created.contracts`, `created.income_sources` (import.md 11.3). Used for the Done line "Added to Personal: ...".
 - Dashboard: `has_expenses_or_income` (import.md Q5, needed to choose the Overview empty state in 10.1). `this_month` spent and earnings, as HEM-023 already returns.
 
 ### 16.4 Records (reused)
@@ -1699,37 +1760,39 @@ Timeouts: the server returns 504 after its own limit (under 90 s), so the client
 
 | Area | New | Changed | Reused |
 |---|---|---|---|
-| Public analyse | endpoint, `analysis_id`, earnings categories, items, `warnings`, error codes, `Cache-Control: no-store` | rows carry `category_id` | months, totals, skipped rows |
-| Save | `idempotency_key`, rows on commit, category mapping | none | counts, created ids |
-| Dashboard | none (uses `has_expenses_or_income`) | none | this month |
+| Analyse (HEM-029 route) | `summary.transactions.count`, `summary.income_categories[]`, `items[]`, `items_truncated`, `places_count`, `warnings[]` | Group `id` becomes `key`. Rows carry the group key | `import_id`, months, totals, counts, shares, proposals, rows, skipped rows, 422, 413, 415, 429, 503 |
+| Save (HEM-029 commit) | none | none | Route, request and response (import.md 11.2 and 11.3). Category mapping (Q6) |
+| Dashboard | none (uses `has_expenses_or_income`) | none | This month |
 | Records | none | none | `source`, `contract_id` filter |
+| Withdrawn with the public route | Public analyse route, `analysis_id`, per-IP limit, Turnstile, global daily cap, kill switch, `commit-analysis` route | n/a | n/a |
 
 ---
 
 ## 17. Open questions for the PM
 
+Withdrawn on 2026-12-20 with the public journey: **Q1** (report in sessionStorage), **Q2** (suggestions promise), **Q3** (anonymous abuse and cost), **Q16** (save with email, new-tab loss) and **Q17** (start over without confirmation). They are removed from the table. Their numbers are not reused, so older references stay easy to follow.
+
 | # | Question | Designer's recommendation |
 |---|---|---|
-| Q1 | **Privacy of the report in the browser.** The report holds categories, merchant names and amounts, and it sits in `sessionStorage` across the Google redirect for up to 15 minutes. `import.md` I2 says the review is never in browser storage. | Accept it for the public path with PM and privacy sign-off, and document it in the privacy notice. The alternative, a popup sign-in, avoids storage but fails on phones, where popups are blocked. |
-| Q2 | **Suggestions promise.** The save copy says "Save this and get suggestions on cost savings and earnings." The Savings Agent is Phase 7 (not started). | Either (a) ship a small rules-based set of suggestions with the save (for example "two subscriptions look the same"), or (b) change the copy to "Save this to keep it. Suggestions come later." Recommend (b) until Phase 7. The copy must not promise what the app does not do. |
-| Q3 | **Cost and abuse of an anonymous AI endpoint.** Anyone can send a file to the AI without an account. | Add a bot check (for example Cloudflare Turnstile, free) on the analyse request, a per-IP limit (E5), a global daily budget with a kill switch flag, and a size cap of 2 MB. Needs a PM decision before launch. |
-| Q4 | **Consent and privacy notice.** The consent text is DRAFT. The landing page has no privacy notice link, because the footer is omitted. GDPR needs a notice before real users upload. | PM and legal review of 11.2 copy. Add a "Privacy" text link to the footer of `/` once the notice exists. Until then the privacy line is the only notice. |
+| Q4 | **Consent and privacy notice.** The consent text is DRAFT. The landing page at `/` has no privacy link. GDPR needs a notice before real users upload. | PM and legal review of 11.3 copy. Add a "Privacy" text link to the footer of `/` once the notice exists. Until then the privacy line on the upload prompt is the only notice. |
 | Q5 | **Refunds.** A shop refund is a positive amount. Should it count as earnings (as shown here, category "Refunds") or reduce expenses? | Count it as earnings under "Refunds", because it is simpler and keeps both columns true to the file's signs. Revisit if the totals look wrong to testers. |
 | Q6 | **Category list and mapping.** The closed list (11.6) is new. Saved records must map to the space's existing categories (finance.md 3.4). | Approve the list. Map each analysis category to the nearest seeded category in the commit service, and keep the analysis name on the record when there is no close match. |
 | Q7 | **"Earnings" versus "Income".** The UI uses Earnings everywhere (M13). The API and the database keep `income`. | Approve. A glossary line in the engineering notes is enough. Swedish copy later. |
 | Q8 | **Transactions and the two endpoints.** The merged list needs expenses and income together, sorted by date. | Either a new read endpoint `GET /spaces/{id}/transactions` that merges both (recommended), or two calls merged in the client. The merge needs a page size and cursor, so the server option is cleaner. Cursor pagination is required (CLAUDE.md rule 5). |
 | Q9 | **Notifications bell removed.** `notifications.md` section 3 puts a bell in the top bar. M4 removes it until HEM-027 ships, then adds an Overview card. | Approve M4. If the PM prefers the bell, show it only when there are unread items, never with a zero count. |
 | Q10 | **Merge of Expenses and Income (M2).** It changes HEM-022 screens and their tests. | Approve. Keep the old routes as redirects (10.2). The HEM-022 Playwright tests need new selectors. |
-| Q11 | **Import review is reduced.** The sample list, the tabs and the totals card are cut to disclosures (11.11). HEM-030 was specified with them. | Approve. Per-row control stays one tap away under "Review transactions". |
+| Q11 | **Import review is collapsed.** HEM-030's separate review screens (import.md 5.4 to 5.6) become one flow: the report with the approval step (11.6 and 11.7). The sample list, tabs and totals card are cut to the "Review transactions" disclosure (11.8). | Approve. Per-row control stays one tap away under "Review transactions". |
 | Q12 | **Default locale for money.** The design uses `sv-SE` by default and the profile locale overrides it. | Approve. The owner's report example uses Swedish formatting. |
 | Q13 | **No desktop top bar.** The sidebar carries the space switcher and the account button (M9). | Approve. It keeps one chrome element per breakpoint. |
 | Q14 | **Sidebar defaults.** Collapsed at 768 to 1279 px, expanded at 1280 px and up, state in the `hemfin-sidebar` cookie. | Approve. |
-| Q15 | **Sign-in page.** Keep the email form on the page, or move it behind "Use email instead"? | Move it behind a disclosure, with Google first. The public save path is Google-only (Q16), so the sign-in page can match it. Decide before the sign-in ticket. |
-| Q16 | **Google only for the save, and a new tab loses the report.** Should the save prompt also offer email sign-up? | Google only for now, as the owner asked. The new-tab loss is accepted; the copy says the report stays in the tab. |
-| Q17 | **"No thanks, start over" with no confirmation.** Nothing is stored, but a 10-minute analysis is lost. | Approve no confirmation, because nothing is stored and the file is quick to choose again. If the PM wants one, use a plain alertdialog with "Start over" and "Keep report". |
+| Q15 | **Sign-in page.** Keep the email form on the page, or move it behind "Use email instead"? | Move it behind a disclosure, with Google first. Sign-in is Google-only (HEM-031), so the sign-in page can match the landing page. Decide before the sign-in ticket. |
 | Q18 | **Delete account hidden.** Profile's disabled "Delete account" is hidden (10.5). GDPR requires a deletion route in Phase 10. | Approve hiding it. Track it in Phase 10 so it is not forgotten. |
 | Q19 | **Font licensing and loading.** Source Serif 4 and Inter are both OFL, loaded through `next/font`. | Approve. No extra cost, no third-party script. |
 | Q20 | **Icon stroke 1.75 and the new tokens.** The design-system values change. | Approve. `design-system.md` is updated when the web tickets land. |
+| Q21 | **Household space and the save target.** The owner asked for approval to save into the Personal space. Should the upload prompt appear in a household Overview? | Show the prompt on the Personal Overview and on Transactions in Personal only. A household shows its normal empty state (10.4). Add upload to households later as a separate decision, with a space choice in the approval step. |
+| Q22 | **Limits for signed-in analysis.** The per-account limit (5 files an hour, import.md 6.4) and AI cost now sit behind sign-in. The anonymous controls are withdrawn. | Keep the HEM-029 limit (5 an hour) and add no daily cap for the POC. The PM confirms the numbers before launch. |
+| Q23 | **Income sources in the approval step.** The owner asked for proposed income sources. Earlier drafts left them out of this flow. | Offer them as a ticked checkbox, as in 11.7. If the PM prefers, drop the checkbox and add income sources in Settings only. |
+| Q24 | **Leaving during analysis.** Leaving the page during analysing drops the file and the request, with no warning. | No warning. Nothing is saved and the file is quick to choose again. Revisit if testers lose work. |
 
 ---
 
@@ -1744,12 +1807,19 @@ Timeouts: the server returns 504 after its own limit (under 90 s), so the client
 - [ ] Every text pair in section 5.3 is at least its listed ratio in both themes.
 - [ ] Shadows are removed from cards, popovers and dialogs.
 - [ ] Every list is a row list. No table markup on the minimal screens.
-- [ ] The landing page at `/` shows only the upload surface, the consent box and the privacy line. The API status badge is gone.
-- [ ] The consent box is unticked on every visit and is sent only with the analyse request.
+- [ ] Signed out, `/` shows only the name, the one sentence and the "Continue with Google" button. No upload, no API status badge, no sign-in link.
+- [ ] Signed in, `/` redirects to `/dashboard`.
+- [ ] The upload prompt shows on the Personal Overview when there are no expenses and no earnings, and on Transactions "Upload a file". It does not show in a household space (Q21).
+- [ ] The consent box is unticked on every visit and is sent only with the analyse request (`ai_consent: true`).
+- [ ] The analyse and save calls use the HEM-029 routes. No request is made to a public or unauthenticated analysis route.
+- [ ] The analysing stage lines are timed, and the code comment says they are not real progress.
 - [ ] The report has Earnings left and Expenses right at 768 and up, and Earnings first when stacked on phone.
-- [ ] Each category row is a button with `aria-expanded`, shows its share and amount, and sorts biggest first.
+- [ ] Each category row is a button with `aria-expanded`, shows its share and amount, sorts biggest first, and shows at most 10 places with "And {n} more places" when there are more.
 - [ ] Money uses `Intl.NumberFormat` with `sv-SE` and the SEK currency. Expenses show no sign. Earnings show "+".
-- [ ] The save panel copy matches section 11.7, and "No thanks, start over" clears the stored report.
-- [ ] The stored report is in `sessionStorage` only, never the file, and it expires after 15 minutes and is cleared after a save or a start over.
-- [ ] The post-sign-in state shows "Saving your data", then the Overview with the saved note.
-- [ ] Copy matches the tables. DRAFT copy (consent and suggestions promise) is marked for PM and legal review (Q2, Q4).
+- [ ] Nothing is saved before "Save these to your account". Discard asks for confirmation and saves nothing.
+- [ ] Save sends the HEM-029 commit with `import_id`. A retry with the same `import_id` does not duplicate.
+- [ ] No `sessionStorage`, `localStorage`, cookie or URL holds the file or the report. A reload drops the report (Playwright checks this).
+- [ ] The shipped app has no `saved=1` query, no "Saving your data" route, no `hemfin.report.v1` key and no suggestions copy.
+- [ ] Created records carry the Imported tag, and edit and delete work on them.
+- [ ] Errors E1 to E8 match the copy in 11.5. No error copy mentions an IP address, a limit per address or Turnstile.
+- [ ] DRAFT copy (the consent text) is marked for PM and legal review (Q4).

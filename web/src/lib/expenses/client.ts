@@ -1,20 +1,6 @@
 import type { ExpenseResponse } from "@/lib/api";
 import { call } from "@/lib/finance/client";
-import { expenseFiltersToQuery, type ExpenseFilters, type ExpensePayload } from "./expenses";
-
-export interface ExpensePage {
-  items: ExpenseResponse[];
-  next_cursor?: string | null;
-}
-
-/** One page of a space's expenses, newest first (cursor pagination). */
-export function listExpenses(spaceId: string, cursor: string | undefined, filters: ExpenseFilters) {
-  return call<ExpensePage>((api) =>
-    api.GET("/api/v1/spaces/{space_id}/expenses", {
-      params: { path: { space_id: spaceId }, query: { ...expenseFiltersToQuery(filters), limit: 25, cursor } },
-    }),
-  );
-}
+import type { ExpensePayload } from "./expenses";
 
 export function createExpense(spaceId: string, body: ExpensePayload) {
   return call<ExpenseResponse>((api) =>

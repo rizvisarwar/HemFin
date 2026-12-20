@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useFormat } from "@/components/format-provider";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
-import { DeleteButton, memberLabel, PendingFormDialog, useToday, type ReferenceData } from "@/components/finance/finance-parts";
+import { DeleteButton, ImportedNote, memberLabel, PendingFormDialog, useToday, type ReferenceData } from "@/components/finance/finance-parts";
 import { useFormState } from "@/components/finance/use-form-state";
 import { AmountInput } from "@/components/ui/amount-input";
 import { AppliesToSelect } from "@/components/ui/applies-to-select";
@@ -19,7 +18,7 @@ import type { IncomeEntryResponse } from "@/lib/api";
 import { amountToInput } from "@/lib/finance/amount";
 import { DESCRIPTION_MAX, todayIso } from "@/lib/finance/common";
 import { createEntry, deleteEntry, updateEntry } from "@/lib/income/client";
-import { sourceOptionLabel, validateEntry, type EntryFormField, type EntryFormValues } from "@/lib/income/income";
+import { sourceOptionLabel, validateEntry, type EntryDraft, type EntryFormField, type EntryFormValues } from "@/lib/income/income";
 
 const FIELDS: EntryFormField[] = ["amount", "received_on", "source_id", "description", "member_user_id"];
 const FORM_ID = "entry-form";
@@ -29,7 +28,9 @@ export interface EntryFormDialogProps {
   onOpenChange: (open: boolean) => void;
   spaceId: string;
   /** The entry being edited, or null to add one. */
-  entry: IncomeEntryResponse | null;
+  entry: EntryDraft | null;
+  /** The record came from a bank file: a note says so (minimal-ui.md 12). */
+  imported?: boolean;
   /** The members and the income sources. The form waits for them. */
   reference: ReferenceData;
   onSaved: (entry: IncomeEntryResponse) => void;
@@ -38,7 +39,7 @@ export interface EntryFormDialogProps {
   finalFocus?: () => HTMLElement | null;
 }
 
-/** Add or edit a received payment in a dialog (finance.md 6.2). Mount it under a new `key` each time it opens. */
+/** Add or edit earnings (income in the API) in a dialog (finance.md 6.2). Mount it under a new `key` each time it opens. */
 export function EntryFormDialog(props: EntryFormDialogProps) {
   const { reference } = props;
   if (reference.status !== "ready") {
@@ -46,7 +47,7 @@ export function EntryFormDialog(props: EntryFormDialogProps) {
       <PendingFormDialog
         open={props.open}
         onOpenChange={props.onOpenChange}
-        title={props.entry ? "Edit income" : "Add income"}
+        title={props.entry ? "Edit earnings" : "Add earnings"}
         status={reference.status}
         onRetry={reference.retry}
       />
@@ -55,10 +56,9 @@ export function EntryFormDialog(props: EntryFormDialogProps) {
   return <LoadedEntryForm {...props} />;
 }
 
-function LoadedEntryForm({ open, onOpenChange, spaceId, entry, reference, onSaved, onDeleted, finalFocus }: EntryFormDialogProps) {
+function LoadedEntryForm({ open, onOpenChange, spaceId, entry, imported, reference, onSaved, onDeleted, finalFocus }: EntryFormDialogProps) {
   const space = useActiveSpace();
   const household = space.type === "household";
-  const { calendarDate, money } = useFormat();
   const today = useToday();
 
   const f = useFormState<EntryFormValues>(() => initialValues(entry), FIELDS, FORM_ID);
@@ -93,21 +93,22 @@ function LoadedEntryForm({ open, onOpenChange, spaceId, entry, reference, onSave
       busy={busy}
       initialFocus={() => document.getElementById("amount")}
       finalFocus={finalFocus}
-      title={editing ? "Edit income" : "Add income"}
+      title={editing ? "Edit earnings" : "Add earnings"}
       headerExtra={<SpaceBadge type={space.type} label={space.name} />}
       footer={
         <>
           <Button type="submit" form={FORM_ID} disabled={busy} aria-busy={busy || undefined} data-testid="save-entry">
-            {busy ? "Saving…" : "Save income"}
+            {busy ? "Saving…" : "Save earnings"}
           </Button>
           <Button type="button" variant="ghost" onClick={requestClose} disabled={busy}>
             Cancel
           </Button>
-          {editing ? <DeleteButton label="Delete income" disabled={busy} onClick={() => setAsk(true)} /> : null}
+          {editing ? <DeleteButton label="Delete transaction" disabled={busy} onClick={() => setAsk(true)} /> : null}
         </>
       }
     >
       <form id={FORM_ID} method="post" noValidate onSubmit={submit} aria-busy={busy || undefined} className="space-y-4" data-testid={FORM_ID}>
+        {imported ? <ImportedNote /> : null}
         <FormMessage kind="error">{formError}</FormMessage>
 
         <AmountInput
@@ -164,15 +165,15 @@ function LoadedEntryForm({ open, onOpenChange, spaceId, entry, reference, onSave
         <ConfirmDialog
           open={ask}
           onOpenChange={setAsk}
-          title="Delete this income?"
-          description={`${money(entry.amount, { currency: entry.currency })} from ${calendarDate(entry.received_on)}. It cannot be undone.`}
-          confirmLabel="Delete income"
+          title="Delete this transaction?"
+          description="It is removed from your totals. You cannot undo this."
+          confirmLabel="Delete transaction"
           busyLabel="Deleting…"
-          dismissLabel="Keep income"
+          dismissLabel="Keep transaction"
           destructive
           onConfirm={async () => {
             const res = await deleteEntry(spaceId, entry.id);
-            if (!res.ok) return res.problem.form ?? "We could not delete this income. Try again.";
+            if (!res.ok) return res.problem.form ?? "We could not delete this transaction. Try again.";
             onDeleted();
             return undefined;
           }}
@@ -182,7 +183,7 @@ function LoadedEntryForm({ open, onOpenChange, spaceId, entry, reference, onSave
       <DiscardDialog
         open={discard}
         onOpenChange={f.setDiscard}
-        description="Your changes to this income are not saved."
+        description="Your changes to this transaction are not saved."
         onDiscard={() => {
           f.setDiscard(false);
           onOpenChange(false);
@@ -192,7 +193,7 @@ function LoadedEntryForm({ open, onOpenChange, spaceId, entry, reference, onSave
   );
 }
 
-function initialValues(e: IncomeEntryResponse | null): EntryFormValues {
+function initialValues(e: EntryDraft | null): EntryFormValues {
   if (!e) return { amount: "", received_on: todayIso(), source_id: "", description: "", member_user_id: "" };
   return {
     amount: amountToInput(e.amount),

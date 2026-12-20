@@ -67,9 +67,10 @@ test("dev server renders pages without prerender errors or the error overlay", a
   await page.goto(household("settings"));
   await expect(page.getByRole("heading", { level: 2, name: "Household name" })).toBeVisible();
 
-  // The landing page badge is the streamed ApiStatus result (the mock's /health is unhealthy on purpose).
+  // A signed-in visitor to the landing page is sent to Overview.
   await page.goto("/");
-  await expect(page.locator('[data-testid="api-status"][data-status="offline"]')).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 
   const log = readFileSync("test-results/dev-server.log", "utf8");
   const bad = log.split("\n").filter((line) => SERVER_ERROR.test(line));

@@ -1,21 +1,25 @@
-"""bank CSV import: source column on four tables, import_batches (idempotency)
+"""bank CSV import: source on contracts and income_sources, import_batches (idempotency)
 
-Revision ID: 0010
-Revises: 0009
-Create Date: 2026-12-09
+Revision ID: 0011
+Revises: 0010
+Create Date: 2026-12-21
+
+`source` on expenses and income_entries (and the Transactions indexes) came with revision 0010
+(HEM-036). This revision is additive on top of it: the same column definition and
+`ck_<table>_source` constraint name, for the two tables that 0010 does not cover.
 """
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0010"
-down_revision = "0009"
+revision = "0011"
+down_revision = "0010"
 branch_labels = None
 depends_on = None
 
 S = "app"
-_TABLES = ("contracts", "expenses", "income_sources", "income_entries")
+_TABLES = ("contracts", "income_sources")
 
 
 def upgrade() -> None:

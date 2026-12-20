@@ -3,47 +3,17 @@
  * browser never adds money up (F10).
  */
 import { parseAmount } from "../finance/amount.ts";
-import { appliesToQuery, futureDateError, rangeError } from "../finance/common.ts";
+import type { components } from "@hemfin/api-client";
+import { futureDateError } from "../finance/common.ts";
 
-// ---- List filters ------------------------------------------------------------------------------
-
-/** `applies` is `all` (no filter), `household` (the whole household) or a member's user id. */
-export interface ExpenseFilters {
-  from: string;
-  to: string;
-  /** A category key (`food.groceries`), a group key (`food`), or "" for all. */
-  category: string;
-  applies: string;
-  /** Set by the "Expenses for this contract" link; "" for none. */
-  contract_id: string;
-}
-
-export const DEFAULT_FILTERS: ExpenseFilters = { from: "", to: "", category: "", applies: "all", contract_id: "" };
-
-export const isDefaultFilters = (f: ExpenseFilters) =>
-  f.from === "" && f.to === "" && f.category === "" && f.applies === "all" && f.contract_id === "";
-
-/** The API query for a filter set. An invalid date range is not sent (the screen shows its message instead). */
-export function expenseFiltersToQuery(f: ExpenseFilters) {
-  const range = rangeError(f.from, f.to);
-  return {
-    from: !range && f.from ? f.from : undefined,
-    to: !range && f.to ? f.to : undefined,
-    category: f.category || undefined,
-    member_user_id: appliesToQuery(f.applies),
-    contract_id: f.contract_id || undefined,
-  };
-}
-
-/** How many filters are set (the contract chip counts too). */
-export function activeFilterCount(f: ExpenseFilters): number {
-  return [f.from, f.to, f.category, f.applies !== "all" ? "x" : "", f.contract_id].filter((v) => v !== "").length;
-}
-
-export function filterButtonLabel(f: ExpenseFilters): string {
-  const n = activeFilterCount(f);
-  return n === 0 ? "Filters" : `Filters: ${n} applied`;
-}
+/**
+ * What the expense form needs of a record it edits. The merged Transactions list carries these
+ * fields (an `ExpenseOut` has them too), so the form opens without another request.
+ */
+export type ExpenseDraft = Pick<
+  components["schemas"]["ExpenseOut"],
+  "id" | "amount" | "currency" | "category_id" | "spent_on" | "description" | "merchant" | "contract_id" | "member_user_id"
+>;
 
 // ---- Form --------------------------------------------------------------------------------------
 

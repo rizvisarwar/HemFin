@@ -1,20 +1,6 @@
 import type { IncomeEntryResponse, SourceResponse } from "@/lib/api";
 import { call, listAll } from "@/lib/finance/client";
-import { entryFiltersToQuery, type EntryFilters, type EntryPayload, type SourcePayload } from "./income";
-
-export interface EntryPage {
-  items: IncomeEntryResponse[];
-  next_cursor?: string | null;
-}
-
-/** One page of a space's income entries, newest first (cursor pagination). */
-export function listEntries(spaceId: string, cursor: string | undefined, filters: EntryFilters) {
-  return call<EntryPage>((api) =>
-    api.GET("/api/v1/spaces/{space_id}/income-entries", {
-      params: { path: { space_id: spaceId }, query: { ...entryFiltersToQuery(filters), limit: 25, cursor } },
-    }),
-  );
-}
+import type { EntryPayload, SourcePayload } from "./income";
 
 export function createEntry(spaceId: string, body: EntryPayload) {
   return call<IncomeEntryResponse>((api) =>

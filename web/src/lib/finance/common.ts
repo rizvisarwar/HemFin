@@ -1,6 +1,6 @@
 /**
  * Rules shared by the finance screens (contracts, expenses, income): calendar dates, the category
- * picker groups, the "Applies to" filter values and the month grouping of lists
+ * picker groups, the "Applies to" filter values and month titles
  * (docs/design/finance.md sections 3, 4.1, 5 and 6). Pure functions, no browser APIs.
  */
 
@@ -29,11 +29,6 @@ export const FUTURE_DATE_MESSAGE = "The date cannot be more than a day in the fu
 /** A record date may be at most one day ahead (finance.md 3.6, Q10). Returns the message, or undefined when fine. */
 export function futureDateError(date: string, today: string): string | undefined {
   return date !== "" && daysBetween(today, date) > 1 ? FUTURE_DATE_MESSAGE : undefined;
-}
-
-/** The From date must not be after the To date (finance.md 3.6). Either may be empty. */
-export function rangeError(from: string, to: string): string | undefined {
-  return from !== "" && to !== "" && from > to ? "The From date must be before the To date." : undefined;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,28 +100,7 @@ function rank(key: string): number {
   return i === -1 ? GROUP_ORDER.length : i;
 }
 
-// ---- Month groups ------------------------------------------------------------------------------
-
-export interface MonthGroup<T> {
-  /** "2026-11". */
-  key: string;
-  items: T[];
-}
-
-/**
- * Groups a newest-first list by calendar month, using the date string itself (no time zone, F10).
- * A month that continues on a later page stays one group, because the items arrive in order.
- */
-export function groupByMonth<T>(items: T[], dateOf: (item: T) => string): MonthGroup<T>[] {
-  const groups: MonthGroup<T>[] = [];
-  for (const item of items) {
-    const key = dateOf(item).slice(0, 7);
-    const last = groups[groups.length - 1];
-    if (last && last.key === key) last.items.push(item);
-    else groups.push({ key, items: [item] });
-  }
-  return groups;
-}
+// ---- Months ------------------------------------------------------------------------------------
 
 /** "November 2026" for a "2026-11" key, read in UTC so no time zone moves it. */
 export function monthTitle(key: string, locale = "en"): string {

@@ -42,8 +42,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 240_000,
       env: {
-        // Both point at the mock. The landing page API badge reads "offline" because the mock's
-        // /health is unhealthy on purpose.
+        // Both point at the mock.
         NEXT_PUBLIC_API_URL: MOCK,
         NEXT_PUBLIC_SUPABASE_URL: MOCK,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: "mock-anon-key-for-tests",

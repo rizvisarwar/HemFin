@@ -22,7 +22,6 @@ import { useListHeading } from "@/lib/hooks/use-list-heading";
 import { usePagedList } from "@/lib/hooks/use-paged-list";
 import { listSources } from "@/lib/income/client";
 import { SOURCE_TYPE_LABEL, type SourceType } from "@/lib/income/income";
-import { IncomeNav } from "./income-nav";
 import { SourceFormDialog } from "./source-form-dialog";
 
 /** The income sources of the active space (finance.md 6.3). Keyed by the space id, so a switch starts again. */
@@ -86,7 +85,7 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
   const empty = list.status === "ready" && items.length === 0;
   const addButton = (
     <Button type="button" disabled={!hydrated} onClick={() => openForm(null)} data-testid="add-source">
-      Add a source
+      Add an earnings source
     </Button>
   );
   const summary = (s: SourceResponse) =>
@@ -94,10 +93,14 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
 
   return (
     <>
-      <AppPageHeader title="Income" description="Money you receive, and where it comes from." primaryAction={empty ? undefined : addButton} />
-      <IncomeNav current="sources" />
+      <AppPageHeader
+        title="Earnings sources"
+        description="Recurring pay you track, such as a salary."
+        backLink={{ label: "Settings", href: "/settings" }}
+        primaryAction={empty ? undefined : addButton}
+      />
       <h2 ref={heading} tabIndex={-1} className="sr-only outline-none">
-        Your income sources
+        Your earnings sources
       </h2>
 
       <p className="sr-only" role="status" aria-live="polite" data-testid="result-count">
@@ -106,26 +109,26 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
 
       {list.status === "error" ? (
         <div data-testid="sources-error">
-          <FormMessage kind="error">We could not load your income sources just now.</FormMessage>
+          <FormMessage kind="error">We could not load your earnings sources just now.</FormMessage>
           <Button type="button" variant="outline" className="mt-3" onClick={refresh}>
             Retry
           </Button>
         </div>
       ) : list.status === "loading" ? (
-        <ListSkeleton label="Loading income sources" testId="sources-loading" />
+        <ListSkeleton label="Loading earnings sources" testId="sources-loading" />
       ) : empty ? (
         <EmptyState
           icon={Banknote}
           space="active"
-          title="No income sources yet"
-          description="Add a salary or a business so you can link the payments you receive."
-          primaryAction={{ label: "Add a source", onClick: () => openForm(null) }}
-          secondaryAction={{ label: "Record a one-off payment instead", href: "/income?new=1" }}
+          title="No earnings sources yet"
+          description="Add a salary or regular earnings to see them on your Overview."
+          primaryAction={{ label: "Add an earnings source", onClick: () => openForm(null) }}
+          secondaryAction={{ label: "Record a one-off earning instead", href: "/transactions?type=earnings&new=1" }}
         />
       ) : (
         <div data-testid="sources-list">
           <ResponsiveList
-            label="Income sources"
+            label="Earnings sources"
             rows={items}
             getRowKey={(s) => s.id}
             cardTestId="source-card"
@@ -147,7 +150,7 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
             )}
           />
           <DataTable
-            label="Income sources"
+            label="Earnings sources"
             rows={items}
             getRowKey={(s) => s.id}
             rowTestId="source-row"

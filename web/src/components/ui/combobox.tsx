@@ -215,7 +215,7 @@ export function Combobox({
           aria-label={listLabel}
           style={place.maxHeight !== undefined ? { maxHeight: Math.min(256, place.maxHeight) } : undefined}
           className={cn(
-            "absolute left-0 z-40 max-h-64 w-full min-w-[16rem] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover py-1 text-popover-foreground shadow-lg",
+            "absolute left-0 z-40 max-h-64 w-full min-w-[16rem] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover py-1 text-popover-foreground",
             popupPos,
             listClassName,
           )}
@@ -245,7 +245,7 @@ export function Combobox({
         // A message, not an option: it lives outside the listbox.
         <p
           data-testid="combobox-empty"
-          className={cn(popupPos, "absolute left-0 z-40 w-full min-w-[16rem] rounded-md border border-border bg-popover px-3 py-3 text-small text-muted-foreground shadow-lg")}
+          className={cn(popupPos, "absolute left-0 z-40 w-full min-w-[16rem] rounded-md border border-border bg-popover px-3 py-3 text-small text-muted-foreground")}
         >
           No match. Try another search.
         </p>

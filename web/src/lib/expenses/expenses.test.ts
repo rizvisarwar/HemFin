@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  activeFilterCount,
-  DEFAULT_FILTERS,
-  expenseFiltersToQuery,
-  filterButtonLabel,
-  isDefaultFilters,
   validateExpense,
   type ExpenseFormValues,
 } from "./expenses.ts";
@@ -20,37 +15,6 @@ const values: ExpenseFormValues = {
   contract_id: "",
   member_user_id: "",
 };
-
-describe("expense filters", () => {
-  it("the defaults send nothing", () => {
-    assert.deepEqual(expenseFiltersToQuery(DEFAULT_FILTERS), {
-      from: undefined,
-      to: undefined,
-      category: undefined,
-      member_user_id: undefined,
-      contract_id: undefined,
-    });
-    assert.equal(isDefaultFilters(DEFAULT_FILTERS), true);
-  });
-  it("maps the applies-to values to member_user_id", () => {
-    assert.equal(expenseFiltersToQuery({ ...DEFAULT_FILTERS, applies: "household" }).member_user_id, "none");
-    assert.equal(expenseFiltersToQuery({ ...DEFAULT_FILTERS, applies: "u1" }).member_user_id, "u1");
-  });
-  it("sends dates, category and contract", () => {
-    const q = expenseFiltersToQuery({ ...DEFAULT_FILTERS, from: "2026-11-01", to: "2026-11-30", category: "food", contract_id: "k1" });
-    assert.deepEqual([q.from, q.to, q.category, q.contract_id], ["2026-11-01", "2026-11-30", "food", "k1"]);
-  });
-  it("does not send a reversed range", () => {
-    const q = expenseFiltersToQuery({ ...DEFAULT_FILTERS, from: "2026-11-30", to: "2026-11-01" });
-    assert.equal(q.from, undefined);
-    assert.equal(q.to, undefined);
-  });
-  it("counts the filters in the button label", () => {
-    assert.equal(filterButtonLabel(DEFAULT_FILTERS), "Filters");
-    assert.equal(activeFilterCount({ ...DEFAULT_FILTERS, category: "food", applies: "household", contract_id: "k" }), 3);
-    assert.equal(filterButtonLabel({ ...DEFAULT_FILTERS, from: "2026-11-01" }), "Filters: 1 applied");
-  });
-});
 
 describe("validateExpense", () => {
   it("builds the payload: trimmed text, nulls for empty, the amount as a string", () => {

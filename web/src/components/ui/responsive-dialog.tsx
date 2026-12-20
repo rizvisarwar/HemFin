@@ -63,24 +63,24 @@ export function ResponsiveDialog({
       }}
     >
       <Portal>
-        <Backdrop className="fixed inset-0 z-50 bg-black/40 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Backdrop forceRender className="fixed inset-0 z-50 bg-foreground/20 transition-opacity dark:bg-black/60 duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Popup
           data-slot="responsive-dialog"
           initialFocus={initialFocus}
           finalFocus={finalFocus}
           className={cn(
-            "fixed z-50 flex max-h-[90dvh] flex-col bg-popover text-popover-foreground shadow-lg outline-none transition duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0",
+            "fixed z-50 flex max-h-[90dvh] flex-col bg-popover text-popover-foreground outline-none transition duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0",
             // Phone: bottom sheet.
-            "inset-x-0 bottom-0 rounded-t-xl border-t border-border data-ending-style:translate-y-8 data-starting-style:translate-y-8",
+            "inset-x-0 bottom-0 rounded-t-3xl border-t border-border data-ending-style:translate-y-8 data-starting-style:translate-y-8",
             // md and up: centred dialog.
-            "md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-[calc(100%-2rem)] md:max-w-md md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:border md:data-ending-style:translate-y-[-48%] md:data-starting-style:translate-y-[-48%]",
+            "md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-[calc(100%-2rem)] md:max-w-[30rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border md:data-ending-style:translate-y-[-48%] md:data-starting-style:translate-y-[-48%]",
             className,
           )}
         >
           <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border md:hidden" />
           <div className="flex items-start gap-2 px-4 pt-3 md:px-6 md:pt-5">
             <div className="min-w-0 flex-1">
-              <Title className="text-h3">{title}</Title>
+              <Title className="text-section-title">{title}</Title>
               {description ? (
                 <Description className="mt-1 text-balance text-body text-muted-foreground">{description}</Description>
               ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { FileInput } from "lucide-react";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/form-message";
@@ -245,5 +246,15 @@ export function RecordAmount({
     <span className="inline-flex shrink-0 flex-col items-end whitespace-nowrap text-right">
       <MoneyText amount={amount} currency={currency} signDisplay={signDisplay} size="md" />
     </span>
+  );
+}
+
+/** The note under the title of an edit dialog for a record that came from a bank file (minimal-ui.md 12). */
+export function ImportedNote() {
+  return (
+    <p className="flex items-center gap-2 text-small text-muted-foreground" data-testid="imported-note">
+      <FileInput aria-hidden="true" className="size-4 shrink-0" />
+      Imported from a bank file. You can change or delete it.
+    </p>
   );
 }
