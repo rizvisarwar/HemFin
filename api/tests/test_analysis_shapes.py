@@ -297,7 +297,10 @@ def test_the_child_gets_an_empty_environment_and_no_secrets(
     )
     text, _ = xlsx.run_sandboxed(b"x", command=[sys.executable, "-I", "-B", "-c", code])
     assert "DATABASE_URL" not in text and "ANTHROPIC" not in text
-    assert set(text.split(",")) - {""} <= {"SYSTEMROOT"}
+    assert set(text.split(",")) - {""} <= {
+        "SYSTEMROOT",
+        "LC_CTYPE",
+    }  # Python itself sets LC_CTYPE on Linux
 
 
 def test_the_child_module_does_not_load_the_web_stack_or_settings() -> None:

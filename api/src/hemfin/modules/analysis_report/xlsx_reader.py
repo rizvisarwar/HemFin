@@ -49,6 +49,7 @@ MAX_ZIP_ENTRIES = 500
 MAX_ENTRY_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_BYTES = 30 * 1024 * 1024
 MAX_XML_PART_BYTES = 8 * 1024 * 1024  # every XML part, whatever its name
+MAX_BINARY_PART_BYTES = 5 * 1024 * 1024  # images and printer settings: never opened, only read once
 MAX_SHEET_COLUMNS = 256
 # Budget for the whole workbook, not per sheet or per part.
 MAX_ELEMENTS = 300_000
@@ -189,11 +190,70 @@ _PART_PATTERNS = (
     re.compile(rf"xl/worksheets/{_NAME}\.xml"),
     re.compile(rf"xl/worksheets/_rels/{_NAME}\.xml\.rels"),
     re.compile(rf"xl/printerSettings/{_NAME}\.bin"),
+    re.compile(rf"xl/drawings/{_NAME}\.xml"),
+    re.compile(rf"xl/drawings/_rels/{_NAME}\.xml\.rels"),
+    re.compile(rf"xl/tables/{_NAME}\.xml"),
+    re.compile(rf"xl/media/{_NAME}\.(?:png|jpe?g|gif)"),
 )
 _SHEET_PART = re.compile(rf"xl/worksheets/{_NAME}\.xml")
 _THEME_PART = re.compile(r"xl/theme/theme\d{1,3}\.xml")
 _PRINTER_PART = re.compile(rf"xl/printerSettings/{_NAME}\.bin")
+_DRAWING_PART = re.compile(rf"xl/drawings/{_NAME}\.xml")
+_TABLE_PART = re.compile(rf"xl/tables/{_NAME}\.xml")
+_MEDIA_PART = re.compile(rf"xl/media/{_NAME}\.(?:png|jpe?g|gif)")
 _REFUSED_FRAGMENTS = ("externallink", "vbaproject", "embeddings", "activex", "connections")
+
+# What a refused part or relationship is called in the message the user sees.
+_WHAT_BY_NAME = (
+    ("xl/comments", "comments"),
+    ("xl/threadedcomments", "comments"),
+    ("xl/persons", "comments"),
+    ("xl/drawings/vmldrawing", "comments"),
+    ("xl/charts", "charts"),
+    ("xl/chartsheets", "charts"),
+    ("xl/pivot", "pivot tables"),
+    ("xl/slicer", "slicers"),
+    ("xl/diagrams", "diagrams"),
+    ("xl/ctrlprops", "form controls"),
+    ("xl/metadata", "dynamic-array data"),
+    ("customxml", "custom data"),
+    ("xl/embeddings", "embedded objects"),
+    ("xl/activex", "embedded objects"),
+    ("xl/externallinks", "links to other files"),
+    ("xl/vbaproject", "macros"),
+    ("xl/connections", "data connections"),
+    ("docprops/thumbnail", "a preview image"),
+)
+_WHAT_BY_TYPE = {
+    "comments": "comments",
+    "vmlDrawing": "comments",
+    "threadedComment": "comments",
+    "chart": "charts",
+    "chartsheet": "charts",
+    "pivotTable": "pivot tables",
+    "externalLink": "links to other files",
+    "oleObject": "embedded objects",
+    "customXml": "custom data",
+    "vbaProject": "macros",
+    "connections": "data connections",
+    "sheetMetadata": "dynamic-array data",
+    "hyperlink": "links",
+}
+
+
+def _unsupported(what: str = "content") -> Refused:
+    return _bad(
+        f"This Excel file contains {what} that we cannot read. Remove them, or export the "
+        "transactions as CSV and upload that."
+    )
+
+
+def _what_for_name(name: str) -> str:
+    low = name.lower()
+    for prefix, what in _WHAT_BY_NAME:
+        if low.startswith(prefix):
+            return what
+    return "content"
 
 
 def _allowed(name: str) -> bool:
@@ -218,22 +278,27 @@ def _check_rels(
     base_dir: str,
     names: set[str],
     allowed_types: dict[str, re.Pattern[str] | str],
+    external_ok: frozenset[str] = frozenset(),
 ) -> None:
+    """`external_ok` lists the relationship types that may point outside the package (only a
+    worksheet's hyperlinks). Such a target is a string we store nowhere and never open."""
     for local, attrs in items:
         if local == "Relationships":
             continue
         if local != "Relationship":
             raise _bad()
-        if attrs.get("TargetMode", "Internal").lower() != "internal":
-            raise _bad("Excel files with external links are not supported.")
         kind = attrs.get("Type", "").rsplit("/", 1)[-1]
+        if attrs.get("TargetMode", "Internal").lower() != "internal":
+            if kind in external_ok and attrs.get("Target"):
+                continue
+            raise _unsupported(_WHAT_BY_TYPE.get(kind, "links to other files"))
         rule = allowed_types.get(kind)
         if rule is None:
-            raise _bad("This Excel file has content that is not supported.")
+            raise _unsupported(_WHAT_BY_TYPE.get(kind, "content"))
         target = _resolve(base_dir, attrs.get("Target", ""))
         ok = rule.fullmatch(target) if isinstance(rule, re.Pattern) else target == rule
         if not ok or target not in names:
-            raise _bad("This Excel file has content that is not supported.")
+            raise _unsupported(_WHAT_BY_TYPE.get(kind, "content"))
 
 
 def _check_content_types(items: list[tuple[str, dict[str, str]]], names: set[str]) -> None:
@@ -270,13 +335,13 @@ def _scan_package(zf: zipfile.ZipFile) -> None:
         if name.startswith(("/", "\\")) or "\\" in name or ".." in name.split("/"):
             raise _bad()
         if any(f in low for f in _REFUSED_FRAGMENTS):
-            raise _bad("Excel files with macros or external content are not supported.")
+            raise _unsupported(_what_for_name(name))
         if info.flag_bits & 0x1:
             raise _bad("The Excel file is password protected.")
         if name.endswith("/"):
             continue
         if not _allowed(name):
-            raise _bad("This Excel file has content that is not supported.")
+            raise _unsupported(_what_for_name(name))
     for required in ("[Content_Types].xml", "_rels/.rels", "xl/workbook.xml"):
         if required not in names:
             raise _bad()
@@ -289,7 +354,7 @@ def _scan_package(zf: zipfile.ZipFile) -> None:
         if name.endswith("/"):
             continue
         is_xml = _is_xml(name)
-        limit = MAX_XML_PART_BYTES if is_xml else MAX_ENTRY_BYTES
+        limit = MAX_XML_PART_BYTES if is_xml else MAX_BINARY_PART_BYTES
         guard = None
         if is_xml:
             items: list[tuple[str, dict[str, str]]] | None = None
@@ -339,7 +404,19 @@ def _scan_package(zf: zipfile.ZipFile) -> None:
     )
     for name, items in collected.items():
         if name.startswith("xl/worksheets/_rels/"):
-            _check_rels(items, "xl/worksheets", names, {"printerSettings": _PRINTER_PART})
+            _check_rels(
+                items,
+                "xl/worksheets",
+                names,
+                {
+                    "printerSettings": _PRINTER_PART,
+                    "drawing": _DRAWING_PART,
+                    "table": _TABLE_PART,
+                },
+                external_ok=frozenset({"hyperlink"}),
+            )
+        elif name.startswith("xl/drawings/_rels/"):
+            _check_rels(items, "xl/drawings", names, {"image": _MEDIA_PART})
 
 
 # ---- reading ----
