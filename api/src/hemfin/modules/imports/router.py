@@ -84,7 +84,7 @@ async def analyze_import(
             422, "consent_required", "ai_consent must be true to analyse a file."
         )
 
-    def gate() -> None:
+    def gate() -> float:
         wait = limiter.retry_after(
             access.user_id, access.space_id, settings.IMPORT_RATE_LIMIT_PER_HOUR
         )
@@ -95,12 +95,12 @@ async def analyze_import(
                 "Too many analyses. Try again later.",
                 headers={"Retry-After": str(wait)},
             )
-        limiter.record(access.user_id, access.space_id)
+        return limiter.record(access.user_id, access.space_id)
 
     analyzer = provider()  # 503 when the AI is not configured
     # Count every analyse request that got this far, before any file content is read or parsed,
     # so refused and unreadable files are limited too.
-    gate()
+    stamp = gate()
     data = await file.read(MAX_BYTES + 1)
     await file.close()
     if len(data) > MAX_BYTES:
@@ -121,6 +121,12 @@ async def analyze_import(
         raise CodedHTTPException(
             503, "ai_unavailable", "The AI service is not available right now."
         ) from None
+    except CodedHTTPException as exc:
+        if exc.code == "service_busy":
+            # Refused for capacity before any parsing: it did not use up an analysis. Files that
+            # were parsed and refused (hostile or unreadable) keep counting.
+            limiter.refund(access.user_id, access.space_id, stamp)
+        raise
 
 
 @router.post(

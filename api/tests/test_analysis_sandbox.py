@@ -220,3 +220,37 @@ async def test_busy_sandbox_is_503_service_busy_with_retry_after_over_http(
     assert fake.layout_calls == []
     sem.release()
     assert (await post_file(aclient, h, space, workbook(GOOD))).status_code == 200
+
+
+@pytest.mark.db
+async def test_a_busy_503_does_not_use_up_an_analysis_but_a_parsed_refusal_does(
+    aclient: httpx.AsyncClient,
+    key: TestKey,
+    fake: FakeAnalyzer,
+    authed_app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    authed_app.dependency_overrides[get_settings] = lambda: Settings(  # type: ignore[call-arg]
+        _env_file=None, IMPORT_RATE_LIMIT_PER_HOUR=2
+    )
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    sem = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(xlsx, "_children", sem)
+    monkeypatch.setattr(xlsx, "QUEUE_WAIT_SECONDS", 0.1)
+    sem.acquire()
+    for _ in range(4):  # more refusals for capacity than the hourly limit allows
+        assert (await post_file(aclient, h, space, workbook(GOOD))).status_code == 503
+    sem.release()
+    # The two analyses of the hour are still there.
+    assert (await post_file(aclient, h, space, workbook(GOOD))).status_code == 200
+    assert (await post_file(aclient, h, space, workbook(GOOD))).status_code == 200
+    r = await post_file(aclient, h, space, workbook(GOOD))
+    assert r.status_code == 429 and r.json()["code"] == "rate_limited"
+
+    # A hostile file that was actually parsed and refused keeps counting.
+    get_limiter().reset()
+    hostile = b"PK\x03\x04" + b"\x00" * 40
+    for _ in range(2):
+        assert (await post_file(aclient, h, space, hostile)).status_code == 422
+    assert (await post_file(aclient, h, space, workbook(GOOD))).status_code == 429

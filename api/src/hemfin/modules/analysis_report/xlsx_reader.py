@@ -301,6 +301,31 @@ def _check_rels(
             raise _unsupported(_WHAT_BY_TYPE.get(kind, "content"))
 
 
+# The content types openpyxl uses to FIND a part (it looks the workbook, shared strings, styles
+# and theme up by content type, not by the relationships the guard checks). Each may only name
+# its one canonical part, so the two views of the package cannot disagree.
+_FINDS_BY_TYPE: tuple[tuple[str, re.Pattern[str] | str], ...] = (
+    ("spreadsheetml.sheet.main+xml", "xl/workbook.xml"),
+    ("spreadsheetml.template.main+xml", "xl/workbook.xml"),
+    ("spreadsheetml.worksheet+xml", _SHEET_PART),
+    ("spreadsheetml.sharedstrings+xml", "xl/sharedStrings.xml"),
+    ("spreadsheetml.styles+xml", "xl/styles.xml"),
+    ("theme+xml", _THEME_PART),
+)
+
+
+def _check_found_by_type(ctype: str, part: str | None) -> None:
+    """`part` is the Override's part name (no leading slash), or None for a Default."""
+    for marker, expected in _FINDS_BY_TYPE:
+        if marker not in ctype:
+            continue
+        if part is None:  # a Default would apply the type to every part with that extension
+            raise _bad()
+        ok = expected.fullmatch(part) if isinstance(expected, re.Pattern) else part == expected
+        if not ok:
+            raise _bad()
+
+
 def _check_content_types(items: list[tuple[str, dict[str, str]]], names: set[str]) -> None:
     defaults: dict[str, str] = {}
     overrides: dict[str, str] = {}
@@ -310,8 +335,11 @@ def _check_content_types(items: list[tuple[str, dict[str, str]]], names: set[str
             raise _bad("Excel files with macros are not supported.")
         if local == "Default":
             defaults[attrs.get("Extension", "").lower()] = ctype
+            _check_found_by_type(ctype, None)
         elif local == "Override":
-            overrides[attrs.get("PartName", "")] = ctype
+            part = attrs.get("PartName", "")
+            overrides[part] = ctype
+            _check_found_by_type(ctype, part.lstrip("/"))
     for name in names:
         if _is_xml(name) or name.endswith("/"):
             continue

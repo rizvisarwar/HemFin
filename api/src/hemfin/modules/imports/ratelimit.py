@@ -4,6 +4,7 @@ State lives in this process only. That is enough for the single free-tier Render
 several instances the limit would be per instance, so move it to the database or a cache then.
 """
 
+import contextlib
 import math
 import time
 from collections import defaultdict, deque
@@ -34,10 +35,18 @@ class AnalysisLimiter:
                 wait = max(wait, WINDOW_SECONDS - (now - q[-limit]))
         return math.ceil(wait)
 
-    def record(self, user_id: UUID, space_id: UUID) -> None:
+    def record(self, user_id: UUID, space_id: UUID) -> float:
+        """Count one analysis. Returns its timestamp, so `refund` can take back exactly it."""
         now = self._clock()
         for key in (("user", user_id), ("space", space_id)):
             self._prune(key, now).append(now)
+        return now
+
+    def refund(self, user_id: UUID, space_id: UUID, stamp: float) -> None:
+        """Take back one recorded analysis (the request was refused before doing any work)."""
+        for key in (("user", user_id), ("space", space_id)):
+            with contextlib.suppress(ValueError):
+                self._hits[key].remove(stamp)
 
     def reset(self) -> None:
         self._hits.clear()

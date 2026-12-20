@@ -2,7 +2,8 @@
 the actionable messages for what it still refuses (HEM-033 round 5).
 
 Why these are safe to allow, shown by the tests below:
-- openpyxl in read-only mode never opens `xl/media`, `xl/drawings` or `xl/tables`
+- for consistent packages (inconsistent ones are refused, see the content-type cases below),
+  openpyxl in read-only mode never opens `xl/media`, `xl/drawings` or `xl/tables`
   (`test_openpyxl_never_opens_media_drawings_or_tables`), so images cost only their size cap;
 - tables and drawings are XML and go through the same expat guard as a worksheet;
 - an external hyperlink is a string in a relationship that nothing follows or stores, and only
@@ -146,6 +147,58 @@ def test_openpyxl_never_opens_media_drawings_or_tables(monkeypatch: pytest.Monke
     assert len(rows) == 3
     assert any(n.endswith("worksheets/sheet1.xml") for n in opened)
     assert not [n for n in opened if n.startswith(("xl/media", "xl/drawings", "xl/tables"))]
+
+
+# ---- the content types openpyxl finds parts by must agree with the relationships ----
+
+SST_CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"
+WORKBOOK_CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+SHEET_CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+STYLES_CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"
+THEME_CT = "application/vnd.openxmlformats-officedocument.theme+xml"
+
+
+@pytest.mark.parametrize(
+    ("part", "ctype"),
+    [
+        ("xl/tables/table1.xml", SST_CT),  # the reviewer's A12c: shared strings read from a table
+        ("xl/tables/table1.xml", WORKBOOK_CT),
+        ("xl/tables/table1.xml", SHEET_CT),
+        ("xl/drawings/drawing1.xml", STYLES_CT),
+        ("xl/drawings/drawing1.xml", THEME_CT),
+        ("xl/worksheets/sheet1.xml", SST_CT),  # an allowed part, but not the shared strings
+        ("xl/sharedStrings.xml", WORKBOOK_CT),
+        ("xl/styles.xml", SHEET_CT),
+    ],
+)
+def test_a_content_type_that_names_another_part_than_the_relationships_is_refused(
+    part: str, ctype: str
+) -> None:
+    data = good_package(overrides={**GOOD_OVERRIDES, part: ctype})
+    assert refused(data).code == "unreadable_excel"
+
+
+def test_the_content_type_check_also_covers_a_default_and_the_template_type() -> None:
+    assert refused(good_package(defaults={"png": "image/png", "xml": SST_CT})).code == (
+        "unreadable_excel"
+    )
+    template = "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml"
+    data = good_package(overrides={**GOOD_OVERRIDES, "xl/tables/table1.xml": template})
+    assert refused(data).code == "unreadable_excel"
+
+
+def test_the_canonical_content_types_still_pass() -> None:
+    data = good_package(
+        overrides={
+            **GOOD_OVERRIDES,
+            "xl/sharedStrings.xml": SST_CT,
+            "xl/worksheets/sheet1.xml": SHEET_CT,
+            "xl/workbook.xml": WORKBOOK_CT,
+        },
+        parts={**GOOD_PARTS, "xl/sharedStrings.xml": f'<sst xmlns="{MAIN}"/>'.encode()},
+    )
+    text, _ = xlsx.read_in_process(data)
+    assert "Corner Market" in text
 
 
 # ---- images ----
