@@ -120,3 +120,48 @@ Verdict: **CHANGES_REQUESTED**. Two blocking findings (error copy that does not 
 **Not verified:** colour contrast in light and dark, keyboard-only walk-through, and reduced motion were not re-measured beyond the existing suite. The 960 px breakout on xl was judged from the suite's desktop screenshot, not measured.
 
 Reviewer: Claude Haiku 5.5.
+
+### 2026-12-20, Reviewer (Haiku): Round 2, APPROVED (head 042f26e)
+
+Verdict: **APPROVED**. No blocking findings. The round 1 blocking items are fixed and verified in code and tests. Round 1 nits were addressed except as noted below.
+
+**Round 1 claims verified**
+1. E3 (`analysis.ts`, `describeAnalyzeFailure`): the API sentence, then the spec's password hint. Verified.
+2. Save 409 `rows_changed`: spec 6.7 copy, "Choose another file" only, no retry. `import_in_progress`: separate "Still saving" state, Retry with the same `import_id`. Verified in `analysis.ts` (`describeSaveFailure`) and `analysis.spec.ts` (rows_changed and import_in_progress tests).
+3. Too many rows, field too long and too complex each have their own copy (`OWN_COPY`). Verified.
+4. Upload links are real links (`Link` with `buttonVariants`) on Transactions and in the empty state. Verified.
+5. `anySignal` fallback when `AbortSignal.any` is missing, with a unit test. Verified.
+6. Keys: report places use index plus name. Verified.
+7. Proposals label names income sources when both exist (`proposalsLabel`). Verified.
+8. Done wording is spec 11.7. Verified.
+9. New tests for hostile strings, double-click Save, a stale response after Cancel plus a second upload. Verified; each is in `analysis.spec.ts` and passes.
+
+**Designer fixes verified**
+- Phone clearance: `scroll-mb-28` on Analyse, Save and Discard, and `pb-24` on the prompt and approval panel. Asserted by "phone: Analyse and the approval buttons clear the bottom bar when focused".
+- 960 px block shared by header and report at xl (`xl:-mx-36` on one block). Asserted at 1280.
+- Count labels: "In this report" in the strip, "Review transactions (n), k left out by default", and "To save:" in the breakdown, all from the same counts. Asserted.
+- Overview header has one Add button and no Upload link. Verified in `dashboard-view.tsx`.
+- Discard dialog has a 44 px close control at the top right. Asserted.
+
+**Regression checks**
+- Shared dialog `showClose`: `ResponsiveDialog` defaults `showClose` to `!alert`, which reproduces the old behaviour. Only `ConfirmDialog` in the approval panel passes `showClose`. The other 17 dialog consumers are unchanged.
+- Overview: the prompt still shows on an empty Personal space (`dashboard.spec.ts` first run, unchanged). The household case still shows its own empty state and the Personal-only explanation (`analysis.spec.ts` household test, unchanged).
+- Coverage: compared test titles against round 1. Only two were removed, both on purpose: "Overview with records has the Import entry" became "one Add button, no prompt, no Upload button; the entry is on Transactions", and "a save that finds rows already there offers no retry" became the rows_changed test, which asserts more. Every other title remains.
+
+**Nits (non-blocking)**
+1. `approval-panel.tsx` (breakdown): "To save: " is prefixed, so an empty selection reads "To save: Nothing selected". Drop the prefix in that case.
+2. The ticket's Approval acceptance criterion still quotes "Saved. You can edit or delete these records any time." The Done note now follows spec 11.7. The PM should update the criterion text.
+3. The period strip shows "2026-01 to 2026-10 (10 months)", not the spec 11.6 example "Jan 2026 to Oct 2026". This was PM-directed; the spec example should be updated to match.
+4. The Overview no longer has an Import entry once records exist. Spec 11.9 is consistent with this. The PM should confirm, since the round 1 checklist mentioned an Overview entry.
+5. `analysis.spec.ts` stale-response test uses `waitForTimeout(6500)`. It is timing-based and may flake on a slow runner. An explicit wait for the first request to settle would be sturdier.
+6. The "Add an expense" link keeps the existing `Button render={<Link>}` pattern, so it carries the button role. This matches other pages.
+
+**Test commands (clean clone at 042f26e, `web/`)**
+- `npm ci`: exit 0.
+- `npm run lint`: exit 0.
+- `npm test`: 169 pass, 0 fail.
+- `npm run build`: exit 0.
+- `npx playwright test` (all three projects): 1003 passed, 23 skipped, 0 failed, exit 0. The new skips are project-conditional (phone-only, or tablet and desktop only).
+- `npx playwright test -c playwright.dev.config.ts`: 1 passed.
+
+Reviewer: Claude Haiku 5.5.
