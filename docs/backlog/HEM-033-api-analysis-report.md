@@ -28,6 +28,8 @@ The owner decided the analysis is **not public**: it is gated by Google sign-in.
 
 **New env vars:** none. No new secrets.
 
+**PR:** https://github.com/rizvisarwar/HemFin/pull/57 (base `hem-029-import-api`)
+
 **How to verify:** in `api/`: `uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest` (needs a Postgres 16 and `DATABASE_URL` for the db tests; run locally against `postgres:16`: 477 passed). At the repo root: `npm run check:api-drift`. By hand: upload an `.xlsx` to the analyse route and read `report`.
 
 **Limitations and follow-ups:**
