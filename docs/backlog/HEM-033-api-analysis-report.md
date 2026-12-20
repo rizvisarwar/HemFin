@@ -185,3 +185,67 @@ Sub-100 KB files 13 and 14 exceed the owner's thresholds (about 10 s CPU or 200 
 - `uv run pytest` (full, final run): 488 passed, 0 errors, 3 warnings (564 s).
 - `npm ci --ignore-scripts`, then `npm run check:api-drift` with `uv` on PATH: pass ("API client is up to date.").
 - Playwright: not run (no UI in this ticket).
+
+### 2026-12-20, Round 3 (Reviewer, Haiku 5.5): CHANGES_REQUESTED
+
+The plain single-row bombs are fixed. The counter still does not measure what openpyxl does. Four bypass shapes reach 6.7 to 11 s CPU and 460 to 530 MB peak from files under 22 KB. The round 1 and round 2 fixes that this round does not touch still hold (see the checked list).
+
+**Measured over HTTP** (real app under uvicorn, test JWKS, fake analyzer; each case a fresh server in a Job Object with a 512 MB process memory limit; CPU and peak working set on the server process only; idle server about 128 MB).
+
+| Case | File | HTTP result | Server CPU | Peak working set |
+|---|---|---|---|---|
+| 13: one row, 3,000,000 empty `<c/>` | 13.9 KB | 422 too_complex, 0.24 s | 0.41 s | 156 MB |
+| 14: one row, 1,000,000 empty `<c/>` | 6.1 KB | 422 too_complex, 0.24 s | 0.50 s | 157 MB |
+| B1: comment hides cells, 1M cells (finding 1) | 7.5 KB | 422 no_rows | 6.9 s | 466 MB |
+| B1d: comment hides cells, 1.9M cells (finding 1) | 11.9 KB | 422 unreadable_excel (512 MB cap hit) | 11.0 s | 526 MB |
+| B1b: comment, 3M cells | 17 KB | 422 unreadable_excel, 0.36 s (refused by the 8 MB part cap) | 0.61 s | 166 MB |
+| B1c: CDATA hides cells, 1M cells (finding 1) | 7.9 KB | 422 no_rows | 7.9 s | 466 MB |
+| B2: unicode prefix, 1M cells (finding 2) | 12.5 KB | 422 no_rows | 6.8 s | 462 MB |
+| B3: worksheet at `xl/data/s1.bin`, 1M cells (finding 3) | 6.1 KB | 422 no_rows | 6.7 s | 461 MB |
+| B4: worksheet at `xl/worksheets/sheet1` (no extension), 1M cells (finding 3) | 6.1 KB | 422 no_rows | 7.8 s | 461 MB |
+| M1: 330,000 `<mergeCell>` in an 8 MB sheet (finding 4) | 21.5 KB | 422 unreadable_layout | 7.2 s | 353 MB |
+| 30 uploads of B1, one user and space | 7.5 KB | 5 x 422 (5.4 to 6.8 s each), then 25 x 429 (0.19 to 0.23 s each) | 29.1 s total | 467 MB |
+
+Realistic control, passes. An Excel-style workbook: header on row 1, styles, `dimension`, `cols`, `sheetViews`, a merged footer, 3,000 rows including 300 transfer rows. Over HTTP the report is expenses 107949.00 over 2,400 transactions and earnings 8662875.00 over 300. `counts.transactions` is 2700, so transfers are excluded, and the category sums equal the section totals exactly. The expected figures were computed independently in Python.
+
+**Blocking**
+
+1. `api/src/hemfin/modules/analysis_report/xlsx.py`, `_START_TAG` and `_SheetScan.feed` (the counter). The counter is a regex. A `<c` or `<row` start tag inside a comment or CDATA section opens a quoted span that can run over real cells, and the first `>` outside quotes ends the match. Every real cell inside that span is never counted. openpyxl's parser (expat) skips comments and CDATA, so it still builds all the cells.
+   - Reproduce: make a sheet where each 65,536-byte block (the read size of `_scan_zip`) is `<!--<c x="-->` + 16,376 x `<c/>` + `<c a="x>y"/>` + `<!--` padding `-->`. The first 65,536 bytes hold the worksheet header and a filler comment. Blocks must be exactly 65,536 bytes so no cell straddles a read: a split cell is counted and trips the 256 limit, which is why a naive version is refused. Put the sheet at `xl/worksheets/sheet1.xml` in a minimal xlsx. `_scan_zip` returns with no error, and `xlsx_to_csv` costs the numbers in the table (B1, B1d). The same with `<![CDATA[<c a="]]>` costs the B1c numbers. Minimal undercount found by fuzzing the counter: `<!--<c x="--><c/><c a="x>y"/>` gives the counter 1 cell and expat 2.
+   - Fix: count with a real tokenizer over the same bytes, for example `xml.parsers.expat` fed chunk by chunk, with a start-element handler that counts local names `c` and `row` in any namespace. Comments and CDATA are then handled by the parser and cannot hide tags. Keep the limits and the early refusal. Add a test for each shape above asserting a fast 422.
+
+2. `xlsx.py`, the `_ANY_TAG` / `_START_TAG` prefix pattern `[A-Za-z_][\w.\-]*:`. A non-ASCII prefix bound to the main namespace is counted by openpyxl and not by the counter.
+   - Reproduce: `<worksheet xmlns="MAIN" xmlns:ñ="MAIN"><sheetData><row>` + `<ñ:c/>` x 1,000,000 + `</row></sheetData></worksheet>` in an xlsx (file B2). The counter sees 0 cells. Reader: 6.8 s CPU, 462 MB.
+   - Fix: the tokenizer in finding 1 removes this. If a regex is kept, accept any name prefix (`[^\s/<>:]+`) and add a test.
+
+3. `xlsx.py`, `_scan_zip`: `is_sheet = name.endswith(".xml")`. Only names ending in `.xml` are counted, but openpyxl reads whatever part the workbook relationship names. Round 3 says "every .xml part", which is accurate for the code and not sufficient for the threat.
+   - Reproduce: workbook relationship targets `data/s1.bin` (file B3) or `worksheets/sheet1` (file B4), each holding the one-row 1,000,000-cell sheet. Both pass the counter. Reader: 6.7 s and 7.8 s CPU, 461 MB peak.
+   - Fix: run the counter on every part, whatever its name, and apply the 8 MB per-part cap to every part. Add tests for B3 and B4.
+
+4. Work openpyxl does that the counter does not measure: `<mergeCell>` elements, and any other child of `<worksheet>` that openpyxl parses, are not counted.
+   - Reproduce: an 8 MB worksheet whose `<mergeCells>` holds 330,000 `<mergeCell ref="A1:B1"/>` elements (file M1, a 21.5 KB xlsx). Reader: 7.2 s CPU, 353 MB peak, refused only at the end as `unreadable_layout`.
+   - Fix: count every element start tag in each worksheet part against a workbook-wide budget (for example 500,000), using the tokenizer from finding 1, not only `c` and `row`. Add a test with a long `mergeCells` list.
+
+**Non-blocking**
+
+5. `xlsx.py`, `_SheetScan`: the claim "a single tag over 4 KB is refused" is only enforced for a tag that spans a read boundary. A complete tag over 4 KB inside one 64 KB read is accepted, so the claim does not match the code. Cost is bounded by the 8 MB part cap and I measured no problem. Either enforce it on complete tags or correct the claim.
+
+6. Tests: `api/tests/test_analysis_hostile.py` has no case for a comment or CDATA hiding cells, a non-ASCII prefix, a worksheet outside `*.xml`, or a long `mergeCells` list. Add one hostile test per shape in findings 1 to 4, each asserting a 422 within the existing bound. Add a realistic control with exact totals (the Excel-style layout above, with its expected totals in the test).
+
+7. PR diff (round 1 item 12, still open): `gh pr diff 57 --name-only` lists 78 files because the stacked base lacks `main` commits #55 and #56. Merge `origin/main` (or land #45 first) before merge. Do not force-push.
+
+**Checked and OK (round 3)**
+- No counter bypass found for: self-closing and open/close `<c>`; tags split by whitespace or newline across reads; `<x:c>` with an ASCII prefix; zip64 entries; bzip2 entries (both refused fast, since the counter sees decompressed bytes); UTF-16 and a BOM with a Latin-1 declaration (refused); 25,000 sparse `<row r="..."/>` with no cells (`too_many_rows`, 0.5 s); a 7.9 MB inline string (0.09 s); an 8 MB shared-string part of 1,000,000-character strings (0.08 s); 400 tiny sheets (0.09 s); entity-encoded tag text (no cells, cheap); `r = "XFD1"` with spaces (refused, cells still counted per row).
+- Earlier fixes hold. Transfers are excluded from `report` in both the xlsx and CSV controls (T1: counts 2/1/1, expenses 100.50, earnings 28500.00; the transfer row is `included_by_default: false`; `summary` still 5100.50). The rate limit runs before parsing (repeat test above: 5 parses, then 429 in about 0.2 s).
+- Access: stranger 404, no token 401, missing consent 422 `consent_required`. OpenAPI inventory: 32 paths, none outside `/api/v1` or `/health`, none named public or anonymous. Import routes are `analyze` and `commit` under `/spaces/{space_id}`.
+- HEM-029 dedupe untouched: `api/src/hemfin/modules/imports/rules.py` has no diff against `hem-029-import-api`, and `_is_existing`, `_existing_keys` and `_dup_key` have no changed lines.
+- No secrets in the round 3 diff (same pattern scan as round 2). No env var changes.
+
+**Tests run (round 3)**, in throwaway clone `C:\t\r3` at `23ba110`, Postgres 16 in a scratch container, `alembic upgrade head` run first:
+- `alembic upgrade head`: pass.
+- `uv run ruff check .`: pass.
+- `uv run ruff format --check .`: pass (111 files).
+- `uv run mypy src`: pass (78 files).
+- `uv run pytest` (full): 493 passed, 0 errors, 3 warnings, 557 s.
+- `npm ci --ignore-scripts`, then `npm run check:api-drift` with `uv` on PATH: pass ("API client is up to date.").
+- Playwright: not run (no UI in this ticket).
