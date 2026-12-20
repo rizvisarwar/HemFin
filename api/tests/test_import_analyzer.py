@@ -82,7 +82,7 @@ async def test_categorise_sends_only_descriptions_and_categories() -> None:
     assert out[0]["category_id"] == "id-food"
     kw = client.messages.create.await_args.kwargs
     payload = json.loads(kw["messages"][0]["content"])
-    assert set(payload) == {"categories", "descriptions"}
+    assert set(payload) == {"categories", "report_categories", "descriptions"}
     assert payload["descriptions"] == [{"index": 0, "text": "CORNER MARKET"}]
     assert "CORNER" not in kw["system"]
 

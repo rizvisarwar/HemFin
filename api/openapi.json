@@ -297,6 +297,9 @@
             "title": "Proposed Income Sources",
             "type": "array"
           },
+          "report": {
+            "$ref": "#/components/schemas/Report"
+          },
           "rows": {
             "description": "Newest first.",
             "items": {
@@ -323,7 +326,8 @@
           "proposed_contracts",
           "proposed_income_sources",
           "rows",
-          "skipped"
+          "skipped",
+          "report"
         ],
         "title": "AnalyzeOut",
         "type": "object"
@@ -375,6 +379,11 @@
             "title": "Original Description",
             "type": "string"
           },
+          "report_category": {
+            "description": "Key from the closed report list (design spec 11.6), for example `groceries`.",
+            "title": "Report Category",
+            "type": "string"
+          },
           "row_id": {
             "title": "Row Id",
             "type": "string"
@@ -388,6 +397,7 @@
           "original_description",
           "kind",
           "category_id",
+          "report_category",
           "flags",
           "included_by_default"
         ],
@@ -689,6 +699,18 @@
             "maxLength": 200,
             "title": "Original Description",
             "type": "string"
+          },
+          "report_category": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Category"
           },
           "row_id": {
             "pattern": "^r\\d{1,7}$",
@@ -2437,6 +2459,29 @@
         "title": "Page[SpaceListItem]",
         "type": "object"
       },
+      "PlaceTotal": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Cleaned merchant name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyBase"
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "total"
+        ],
+        "title": "PlaceTotal",
+        "type": "object"
+      },
       "ProfileOut": {
         "properties": {
           "base_currency": {
@@ -2646,6 +2691,156 @@
         ],
         "title": "RecordSource",
         "type": "string"
+      },
+      "Report": {
+        "description": "Earnings and expenses grouped by category, for the report screen. Positive amounts in\nthe file are earnings, negative are expenses. Built from the rows that are not already in\nthe space. The browser never sums money.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/ReportCounts"
+          },
+          "earnings": {
+            "$ref": "#/components/schemas/ReportColumn"
+          },
+          "expenses": {
+            "$ref": "#/components/schemas/ReportColumn"
+          },
+          "period": {
+            "$ref": "#/components/schemas/MonthsCovered"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ReportWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "counts",
+          "earnings",
+          "expenses",
+          "warnings"
+        ],
+        "title": "Report",
+        "type": "object"
+      },
+      "ReportCategory": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Biggest places first, at most 10.",
+            "items": {
+              "$ref": "#/components/schemas/PlaceTotal"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "items_truncated": {
+            "title": "Items Truncated",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "From the closed report list (design spec 11.6).",
+            "title": "Key",
+            "type": "string"
+          },
+          "more_items": {
+            "description": "Places not shown in `items`.",
+            "title": "More Items",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "share": {
+            "description": "Share of the column total as a fraction, e.g. \"0.2200\".",
+            "title": "Share",
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyBase"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "count",
+          "total",
+          "share",
+          "items",
+          "items_truncated",
+          "more_items"
+        ],
+        "title": "ReportCategory",
+        "type": "object"
+      },
+      "ReportColumn": {
+        "properties": {
+          "categories": {
+            "description": "Biggest first.",
+            "items": {
+              "$ref": "#/components/schemas/ReportCategory"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyBase"
+          }
+        },
+        "required": [
+          "count",
+          "total",
+          "categories"
+        ],
+        "title": "ReportColumn",
+        "type": "object"
+      },
+      "ReportCounts": {
+        "properties": {
+          "earnings": {
+            "title": "Earnings",
+            "type": "integer"
+          },
+          "expenses": {
+            "title": "Expenses",
+            "type": "integer"
+          },
+          "transactions": {
+            "title": "Transactions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "transactions",
+          "expenses",
+          "earnings"
+        ],
+        "title": "ReportCounts",
+        "type": "object"
+      },
+      "ReportWarning": {
+        "properties": {
+          "code": {
+            "description": "For example `sheet_chosen`.",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ReportWarning",
+        "type": "object"
       },
       "Role": {
         "enum": [
@@ -5314,7 +5509,7 @@
     },
     "/api/v1/spaces/{space_id}/imports/analyze": {
       "post": {
-        "description": "Multipart upload: `file` (CSV, at most 900 KB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.",
+        "description": "Multipart upload: `file` (CSV or `.xlsx`, at most 900 KB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.",
         "operationId": "analyze_import_api_v1_spaces__space_id__imports_analyze_post",
         "parameters": [
           {
@@ -5365,7 +5560,7 @@
             "content": {
               "application/problem+json": {}
             },
-            "description": "Consent missing (`consent_required`), or the file could not be read. The `code` is `not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding`, `too_many_rows` or `field_too_long`."
+            "description": "Consent missing (`consent_required`), or the file could not be read. The `code` is `not_csv`, `unsupported_format`, `unreadable_excel`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding`, `too_many_rows` or `field_too_long`."
           },
           "429": {
             "content": {

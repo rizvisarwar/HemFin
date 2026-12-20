@@ -343,7 +343,7 @@ async def test_hostile_files(aclient: httpx.AsyncClient, key: TestKey, fake: Fak
         assert r.headers["content-type"].startswith("application/problem+json")
         return r.status_code, r.json().get("code", "")
 
-    assert await code(b"%PDF-1.4\n" + b"a;b\n" * 20) == (422, "not_csv")
+    assert await code(b"%PDF-1.4\n" + b"a;b\n" * 20) == (422, "unsupported_format")
     assert await code(b"MZ\x90\x00" + b"\x00" * 100) == (422, "not_csv")
     assert await code(b"") == (422, "no_rows")
     assert await code("Datum;Text;Belopp\n") == (422, "no_rows")

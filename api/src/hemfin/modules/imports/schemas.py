@@ -45,6 +45,9 @@ class AnalyzedRow(MoneyBase):
     original_description: str  # masked like the AI input: digit runs, IBANs, emails
     kind: RowKind
     category_id: UUID
+    report_category: str = Field(
+        description="Key from the closed report list (design spec 11.6), for example `groceries`."
+    )
     flags: list[RowFlag]
     included_by_default: bool
 
@@ -107,6 +110,51 @@ class ProposedIncomeSource(BaseModel):
     last_date: date
 
 
+class PlaceTotal(BaseModel):
+    name: str = Field(description="Cleaned merchant name.")
+    count: int
+    total: MoneyBase
+
+
+class ReportCategory(BaseModel):
+    key: str = Field(description="From the closed report list (design spec 11.6).")
+    name: str
+    count: int
+    total: MoneyBase
+    share: str = Field(description='Share of the column total as a fraction, e.g. "0.2200".')
+    items: list[PlaceTotal] = Field(description="Biggest places first, at most 10.")
+    items_truncated: bool
+    more_items: int = Field(description="Places not shown in `items`.")
+
+
+class ReportColumn(BaseModel):
+    count: int
+    total: MoneyBase
+    categories: list[ReportCategory] = Field(description="Biggest first.")
+
+
+class ReportCounts(BaseModel):
+    transactions: int
+    expenses: int
+    earnings: int
+
+
+class ReportWarning(BaseModel):
+    code: str = Field(description="For example `sheet_chosen`.")
+
+
+class Report(BaseModel):
+    """Earnings and expenses grouped by category, for the report screen. Positive amounts in
+    the file are earnings, negative are expenses. Built from the rows that are not already in
+    the space. The browser never sums money."""
+
+    period: MonthsCovered
+    counts: ReportCounts
+    earnings: ReportColumn
+    expenses: ReportColumn
+    warnings: list[ReportWarning]
+
+
 class AnalyzeOut(BaseModel):
     import_id: UUID = Field(description="Send this back on commit; commit is idempotent per id.")
     summary: Summary
@@ -115,6 +163,7 @@ class AnalyzeOut(BaseModel):
     proposed_income_sources: list[ProposedIncomeSource]
     rows: list[AnalyzedRow] = Field(description="Newest first.")
     skipped: list[SkippedRow]
+    report: Report
 
 
 # ---- commit ----
@@ -129,6 +178,9 @@ class CommitRow(AmountIn):
     original_description: Annotated[str, StringConstraints(max_length=200)]
     kind: RowKind
     category_id: UUID
+    # The row's report category key. When it has no close seeded category and the row sits in
+    # the kind's "Other" (not changed by the user), the record gets a category of that name.
+    report_category: str | None = Field(default=None, max_length=40)
     currency: str = CURRENCY
     flags: list[RowFlag] = []
 
