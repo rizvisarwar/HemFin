@@ -68,74 +68,104 @@ async function setupAdmin(context: BrowserContext, info: TestInfo, household: Pa
   return { admin, spaceId: ids[0] };
 }
 
-const invitationsUrl = (spaceId: string) => `/household/${spaceId}/invitations`;
+// The household page: members, an "Invite someone" dialog and the "Pending invitations (n)" disclosure on one page
+// (HEM-037, minimal-ui.md 10.4). `#pending` opens the disclosure.
+const householdUrl = (spaceId: string) => `/household/${spaceId}`;
+const pendingUrl = (spaceId: string) => `/household/${spaceId}#pending`;
 
-/** The visible row or card for an address (the page renders both the table and the card list; CSS hides one). */
-const rowFor = (page: Page, email: string) =>
-  page
-    .locator('[data-testid="invitation-row"], [data-testid="invitation-card"]')
-    .filter({ visible: true })
-    .filter({ hasText: email });
+/** The row of a pending invitation (the disclosure keeps its rows in the page, hidden until it is open). */
+const rowFor = (page: Page, email: string) => page.getByTestId("invitation-row").filter({ hasText: email });
 
-const visible = (l: Locator) => l.filter({ visible: true });
+/** The disclosure's trigger, with its count. */
+const pendingButton = (page: Page) => page.getByRole("button", { name: /^Pending invitations/ });
+
+const inviteDialog = (page: Page) => page.getByRole("dialog", { name: "Invite someone" });
+
+/** Opens the invite dialog from whichever "Invite someone" button the page shows (the owner alone gets the empty state's). */
+async function openInvite(page: Page) {
+  await page.getByRole("button", { name: "Invite someone" }).click();
+  await expect(inviteDialog(page)).toBeVisible();
+}
+
+async function sendInvite(page: Page, email: string) {
+  await inviteDialog(page).locator("#invite-email").fill(email);
+  await page.getByTestId("send-invitation").click();
+}
 
 // ------------------------------------------------------------------------------------------------
 // Admin side
 // ------------------------------------------------------------------------------------------------
 
 test.describe("invitations: admin", () => {
-  test("empty state, validation, then Pending row with the form cleared", async ({ page, context }, info) => {
+  test("invite from the dialog: validation, then a pending row", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info);
     const { sam } = cast(info);
-    await page.goto(invitationsUrl(spaceId));
-    await expect(page.getByRole("heading", { level: 2, name: "Invite someone" })).toBeVisible();
-    await expect(page.getByTestId("invitations-empty")).toContainText("No invitations yet");
+    await page.goto(householdUrl(spaceId));
+    // Alone in the household: the empty state carries the one primary, and the disclosure says nothing is pending.
+    await expect(page.getByTestId("only-owner")).toContainText("Only you are here for now");
+    await expect(pendingButton(page)).toHaveText(/Pending invitations \(0\)/);
+    await openInvite(page);
 
-    const send = page.getByTestId("send-invitation");
-    await send.click();
-    await expect(page.getByText("Enter the email address to invite.")).toBeVisible();
-    await expect(page.locator("#invite-email")).toBeFocused();
-    await page.locator("#invite-email").fill("nope");
-    await page.locator("#invite-email").blur();
-    await expect(page.getByText("Enter an email address like name@example.com.")).toBeVisible();
-
-    // The empty state's button moves focus to the field.
-    await page.getByTestId("invitations-empty").getByRole("button", { name: "Invite someone" }).click();
-    await expect(page.locator("#invite-email")).toBeFocused();
+    const dialog = inviteDialog(page);
+    await page.getByTestId("send-invitation").click();
+    await expect(dialog.getByText("Enter the email address to invite.")).toBeVisible();
+    await expect(dialog.locator("#invite-email")).toBeFocused();
+    await dialog.locator("#invite-email").fill("nope");
+    await dialog.locator("#invite-email").blur();
+    await expect(dialog.getByText("Enter an email address like name@example.com.")).toBeVisible();
+    await expect(dialog).toContainText("They see only what you share.");
 
     // Member is the default role; choose Admin.
-    await expect(page.getByRole("radio", { name: /Member/ })).toBeChecked();
-    await page.getByRole("radio", { name: /Admin/ }).check();
-    await page.locator("#invite-email").fill(`  ${sam.email.toUpperCase()}  `);
-    await send.click();
+    await expect(dialog.getByLabel("Role")).toHaveValue("member");
+    await dialog.getByLabel("Role").selectOption("admin");
+    await sendInvite(page, `  ${sam.email.toUpperCase()}  `);
 
+    await expect(dialog).toHaveCount(0);
     await expect(page.locator("#invite-notice")).toContainText(`Invitation sent to ${sam.email}. The link works for 7 days.`);
+    // The disclosure opens on its own to show the new row.
+    await expect(pendingButton(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(pendingButton(page)).toHaveText(/Pending invitations \(1\)/);
     const row = rowFor(page, sam.email);
     await expect(row).toBeVisible();
-    await expect(row).toContainText("Pending");
     await expect(row).toContainText("Admin");
     await expect(row).toContainText(/Expires \d{1,2} \S+ \d{4}/);
-    await expect(page.locator("#invite-email")).toHaveValue("");
-    await expect(page.getByRole("radio", { name: /Member/ })).toBeChecked();
-    await expect(page.getByTestId("invitations-empty")).toHaveCount(0);
     expect((await storedInvitations(spaceId)).map((i) => [i.email, i.role, i.status])).toEqual([[sam.email, "admin", "pending"]]);
     await expectNoHorizontalScroll(page);
   });
 
-  test("409: already a member and already invited show a field error", async ({ page, context }, info) => {
+  test("the pending disclosure opens and closes, and #pending opens it", async ({ page, context }, info) => {
+    const { invitee } = cast(info);
+    const { spaceId } = await setupAdmin(context, info);
+    await seedInvitation({ space_id: spaceId, email: invitee.email });
+    await page.goto(householdUrl(spaceId));
+    const button = pendingButton(page);
+    await expect(button).toHaveText(/Pending invitations \(1\)/);
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(rowFor(page, invitee.email)).toBeHidden();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(rowFor(page, invitee.email)).toBeVisible();
+    await button.click();
+    await expect(rowFor(page, invitee.email)).toBeHidden();
+
+    await page.goto(pendingUrl(spaceId));
+    await expect(pendingButton(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(rowFor(page, invitee.email)).toBeVisible();
+  });
+
+  test("409: already a member and already invited show a field error in the dialog", async ({ page, context }, info) => {
     const { sam, taylor } = cast(info);
     const { spaceId } = await setupAdmin(context, info, { members: [{ ...sam, role: "member" }] });
     await seedInvitation({ space_id: spaceId, email: taylor });
-    await page.goto(invitationsUrl(spaceId));
+    await page.goto(pendingUrl(spaceId));
     await expect(rowFor(page, taylor)).toBeVisible();
 
-    await page.locator("#invite-email").fill(sam.email);
-    await page.getByTestId("send-invitation").click();
+    await openInvite(page);
+    await sendInvite(page, sam.email);
     await expect(page.locator("#invite-email-error")).toContainText("This person is already a member of the household.");
     await expect(page.locator("#invite-email")).toHaveAttribute("aria-invalid", "true");
 
-    await page.locator("#invite-email").fill(taylor);
-    await page.getByTestId("send-invitation").click();
+    await sendInvite(page, taylor);
     await expect(page.locator("#invite-email-error")).toContainText(
       "There is already a pending invitation for this address. Resend it or revoke it below.",
     );
@@ -145,14 +175,15 @@ test.describe("invitations: admin", () => {
     const { admin, sam } = cast(info);
     const { spaceId } = await setupAdmin(context, info);
     await invitationMode(admin, { email_mode: "not_sent" });
-    await page.goto(invitationsUrl(spaceId));
-    await page.locator("#invite-email").fill(sam.email);
-    await page.getByTestId("send-invitation").click();
+    await page.goto(householdUrl(spaceId));
+    await openInvite(page);
+    await sendInvite(page, sam.email);
 
+    // The invitation was saved: the dialog closes, the page says what happened, and the row has Resend.
+    await expect(inviteDialog(page)).toHaveCount(0);
     await expect(page.locator("#invite-notice")).toContainText("We saved the invitation but couldn't send the email. Try Resend in a moment.");
     const row = rowFor(page, sam.email);
     await expect(row).toBeVisible();
-    await expect(row).toContainText("Pending");
     const resend = row.getByRole("button", { name: /^Resend/ });
     await expect(resend).toBeEnabled();
 
@@ -164,16 +195,16 @@ test.describe("invitations: admin", () => {
     await expect(row).toContainText("Invitation resent. The old link no longer works.");
   });
 
-  test("503 when email is not configured: nothing is saved", async ({ page, context }, info) => {
+  test("503 when email is not configured: the dialog says so and nothing is saved", async ({ page, context }, info) => {
     const { admin, sam } = cast(info);
     const { spaceId } = await setupAdmin(context, info);
     await invitationMode(admin, { email_mode: "unconfigured" });
-    await page.goto(invitationsUrl(spaceId));
-    await page.locator("#invite-email").fill(sam.email);
-    await page.getByTestId("send-invitation").click();
-    await expect(page.locator("#invite-notice")).toContainText("Invitations are not available right now. Try again later.");
+    await page.goto(householdUrl(spaceId));
+    await openInvite(page);
+    await sendInvite(page, sam.email);
+    await expect(page.locator("#invite-dialog-notice")).toContainText("Invitations are not available right now. Try again later.");
+    await expect(inviteDialog(page)).toBeVisible();
     expect(await storedInvitations(spaceId)).toEqual([]);
-    await expect(page.getByTestId("invitations-empty")).toBeVisible();
   });
 
   test("resend right after sending is rate limited with a live countdown, then works", async ({ page, context }, info) => {
@@ -182,7 +213,7 @@ test.describe("invitations: admin", () => {
     const { spaceId } = await setupAdmin(context, info);
     // The last email went out 45 seconds ago, so the 60 second cooldown has about 15 seconds left.
     await seedInvitation({ space_id: spaceId, email: invitee.email, last_sent_seconds_ago: 45 });
-    await page.goto(invitationsUrl(spaceId));
+    await page.goto(pendingUrl(spaceId));
     const row = rowFor(page, invitee.email);
     const resend = row.getByRole("button", { name: /^Resend/ });
     // The row's polite live region is in the DOM, empty, before anything happens.
@@ -218,7 +249,7 @@ test.describe("invitations: admin", () => {
     const { invitee } = cast(info);
     const { spaceId } = await setupAdmin(context, info);
     await seedInvitation({ space_id: spaceId, email: invitee.email, resend_count: 3 });
-    await page.goto(invitationsUrl(spaceId));
+    await page.goto(pendingUrl(spaceId));
     const row = rowFor(page, invitee.email);
     await row.getByRole("button", { name: /^Resend/ }).click();
     await expect(row).toContainText(/You can resend this invitation up to 3 times a day\. Try again in about \d+ hours?\./);
@@ -229,11 +260,11 @@ test.describe("invitations: admin", () => {
     await expect(row.getByTestId("row-message")).toHaveAttribute("id", id!);
   });
 
-  test("revoke asks first, focuses Cancel, then shows Revoked with no actions", async ({ page, context }, info) => {
+  test("revoke asks first, focuses Cancel, then the row is gone", async ({ page, context }, info) => {
     const { invitee } = cast(info);
     const { spaceId } = await setupAdmin(context, info);
     await seedInvitation({ space_id: spaceId, email: invitee.email });
-    await page.goto(invitationsUrl(spaceId));
+    await page.goto(pendingUrl(spaceId));
     const row = rowFor(page, invitee.email);
     const revoke = row.getByRole("button", { name: /^Revoke/ });
     await revoke.click();
@@ -250,25 +281,33 @@ test.describe("invitations: admin", () => {
     await revoke.click();
     await page.getByTestId("confirm-revoke").click();
     await expect(page.locator("#invitations-list-notice")).toContainText("Invitation revoked.");
-    await expect(row).toContainText("Revoked");
-    await expect(row.getByRole("button")).toHaveCount(0);
-    await expect(page.locator("#invitations-heading")).toBeFocused();
+    // A revoked invitation is history: it leaves the list, and the count follows.
+    await expect(row).toHaveCount(0);
+    await expect(pendingButton(page)).toHaveText(/Pending invitations \(0\)/);
+    await expect(pendingButton(page)).toBeFocused();
     expect((await storedInvitations(spaceId))[0].status).toBe("revoked");
   });
 
-  test("every status has its chip, and only pending and expired rows have actions", async ({ page, context }, info) => {
+  test("only pending and expired invitations are listed, and each has Resend and Revoke", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info);
-    const emails = ["pending", "expired", "accepted", "declined", "revoked"].map((s) => `${s}.${cast(info).admin.email}`);
     const statuses = ["pending", "expired", "accepted", "declined", "revoked"] as const;
+    const emails = statuses.map((s) => `${s}.${cast(info).admin.email}`);
     for (const [i, status] of statuses.entries()) await seedInvitation({ space_id: spaceId, email: emails[i], status });
-    await page.goto(invitationsUrl(spaceId));
+    await page.goto(pendingUrl(spaceId));
+    await expect(pendingButton(page)).toHaveText(/Pending invitations \(2\)/);
     for (const [i, status] of statuses.entries()) {
       const row = rowFor(page, emails[i]);
-      await expect(row.locator("[data-slot=status-chip]")).toHaveAttribute("data-status", status);
-      await expect(row.getByRole("button")).toHaveCount(status === "pending" || status === "expired" ? 2 : 0);
+      if (status === "accepted" || status === "declined" || status === "revoked") {
+        await expect(row).toHaveCount(0); // history, not listed
+        continue;
+      }
+      await expect(row.getByRole("button")).toHaveCount(2);
+      // Expired says so in a chip (an icon and the word); a pending row needs none, the section says Pending.
+      await expect(row.locator("[data-slot=status-chip]")).toHaveCount(status === "expired" ? 1 : 0);
     }
-    // Newest first: the last one seeded is on top.
-    await expect(visible(page.getByTestId(/^invitation-email-(list|table)$/)).first()).toHaveText(emails[4]);
+    await expect(rowFor(page, emails[1])).toContainText("Expired");
+    // Newest first: the expired one was seeded after the pending one.
+    await expect(page.getByTestId("invitation-email").first()).toHaveText(emails[1]);
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(page.getByRole("main"));
   });
@@ -276,80 +315,78 @@ test.describe("invitations: admin", () => {
   test("Show more loads the next page", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info);
     for (let i = 0; i < 23; i++) await seedInvitation({ space_id: spaceId, email: `p${String(i).padStart(2, "0")}.${cast(info).admin.email}` });
-    await page.goto(invitationsUrl(spaceId));
-    const emails = visible(page.getByTestId(/^invitation-email-(list|table)$/));
+    await page.goto(pendingUrl(spaceId));
+    const emails = page.getByTestId("invitation-email");
     await expect(emails).toHaveCount(20);
+    // More are waiting, so the count says so.
+    await expect(pendingButton(page)).toHaveText(/Pending invitations \(20\+\)/);
     const more = page.getByTestId("show-more");
     await more.click();
     await expect(emails).toHaveCount(23);
     await expect(more).toHaveCount(0);
+    await expect(pendingButton(page)).toHaveText(/Pending invitations \(23\)/);
   });
 
-  test("a list error shows Retry and the form still works", async ({ page, context }, info) => {
+  test("a list error shows Retry, and the dialog still works", async ({ page, context }, info) => {
     const { admin, sam } = cast(info);
     const { spaceId } = await setupAdmin(context, info);
     await invitationMode(admin, { fail_invitations_list: true });
-    await page.goto(invitationsUrl(spaceId));
+    await page.goto(pendingUrl(spaceId));
     await expect(page.getByTestId("invitations-error")).toContainText("We could not load invitations just now.");
     await invitationMode(admin, { fail_invitations_list: false });
     await page.getByTestId("invitations-error").getByRole("button", { name: "Retry" }).click();
-    await expect(page.getByTestId("invitations-empty")).toBeVisible();
-    await page.locator("#invite-email").fill(sam.email);
-    await page.getByTestId("send-invitation").click();
+    await expect(page.getByTestId("invitations-empty")).toContainText("No pending invitations.");
+    await openInvite(page);
+    await sendInvite(page, sam.email);
     await expect(rowFor(page, sam.email)).toBeVisible();
   });
 
-  test("the loading state shows skeletons while the form is already usable", async ({ page, context }, info) => {
+  test("the loading state shows skeletons while the page is already usable", async ({ page, context }, info) => {
     test.skip(info.project.name === "phone", "WebKit hides streamed fallbacks until the stream ends");
     const { admin } = cast(info);
     const { spaceId } = await setupAdmin(context, info);
-    await failLists(admin, { delay_ms: 4000 });
-    await page.goto(invitationsUrl(spaceId), { waitUntil: "commit" });
-    await expect(page.getByTestId("invitations-loading")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Invite someone" })).toBeVisible();
+    await failLists(admin, { delay_ms: 3000 });
+    await page.goto(pendingUrl(spaceId), { waitUntil: "commit" });
+    await expect(page.getByTestId("members-loading")).toBeVisible();
+    await expect(page.getByTestId("invitations-loading")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Invite someone" })).toBeVisible();
   });
 
-  test("a member cannot open the page and is sent to Members", async ({ page, context }, info) => {
+  test("a member sees no invite button and no pending list; /invitations leads to the page", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info, { role: "member", members: [{ email: cast(info).sam.email, role: "owner" }] });
-    await page.goto(invitationsUrl(spaceId));
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await page.goto(`/household/${spaceId}/invitations`);
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}(#pending)?$`));
+    await expect(page.getByRole("heading", { name: /^Members \(/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Invite someone" })).toHaveCount(0);
+    await expect(pendingButton(page)).toHaveCount(0);
   });
 
-  test("layout: no horizontal scroll, long addresses wrap, tap targets", async ({ page, context }, info) => {
+  test("layout: one 672 px column, no table, long addresses wrap, tap targets", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info);
     const long = `a-very-long-address-that-must-wrap-onto-more-than-one-line.${"x".repeat(30)}@example.test`;
     await seedInvitation({ space_id: spaceId, email: long, role: "admin" });
     await seedInvitation({ space_id: spaceId, email: cast(info).sam.email, status: "expired" });
-    await page.goto(invitationsUrl(spaceId));
+    await page.goto(pendingUrl(spaceId));
     await expect(rowFor(page, long)).toBeVisible();
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(page.getByRole("main"));
-    // Phone: cards. Tablet and desktop: a table.
-    const phone = info.project.name === "phone";
-    await expect(page.getByRole("table", { name: "Invitations" })).toBeVisible({ visible: !phone });
-    await expect(page.getByRole("list", { name: "Invitations" })).toBeVisible({ visible: phone });
-    // At 1280 px the form sits beside the list; below that it is above it.
-    const form = (await page.getByTestId("invite-form").boundingBox())!;
-    const list = (await page.locator("#invitations-heading").boundingBox())!;
-    if (info.project.name === "desktop") expect(list.x).toBeGreaterThan(form.x + form.width - 1);
-    else expect(list.y).toBeGreaterThan(form.y + form.height - 1);
-    // The table fits its box: nothing is clipped on the right.
-    if (!phone) {
-      const clipped = await page.evaluate(() => {
-        const wrap = document.querySelector("table")!.parentElement!;
-        return wrap.scrollWidth > wrap.clientWidth;
-      });
-      expect(clipped).toBe(false);
-    }
+    await expect(page.locator("main table")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Pending invitations" })).toBeVisible();
+    expect((await page.getByTestId("household-page").boundingBox())!.width).toBeLessThanOrEqual(672);
+    // The dialog fits too, and its controls are 44 px.
+    await openInvite(page);
+    await expectNoHorizontalScroll(page);
+    await expectAllTapTargets(inviteDialog(page));
   });
 
-  test("members table (moved onto DataTable) still renders as cards on phone and a table from md", async ({ page, context }, info) => {
+  test("members are rows with a menu; Resend is readable once the page is ready", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info, { members: [{ ...cast(info).sam, role: "member" }] });
-    await page.goto(`/household/${spaceId}/members`);
+    await seedInvitation({ space_id: spaceId, email: cast(info).invitee.email });
+    await page.goto(pendingUrl(spaceId));
     // Once hydrated, the row actions are enabled (they are only dimmed before that) and their text is readable.
-    const change = page.getByRole("button", { name: /^Change role for/ }).filter({ visible: true }).first();
-    await expect(change).toBeEnabled();
-    const ratio = await change.evaluate((el) => {
+    const resend = rowFor(page, cast(info).invitee.email).getByRole("button", { name: /^Resend/ });
+    await expect(resend).toBeEnabled();
+    const ratio = await resend.evaluate((el) => {
       // A canvas turns any CSS colour (including oklch) into sRGB pixels.
       const lum = (css: string) => {
         const canvas = document.createElement("canvas");
@@ -363,34 +400,26 @@ test.describe("invitations: admin", () => {
         });
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
       };
+      const page = getComputedStyle(document.body).backgroundColor;
       const s = getComputedStyle(el);
-      const [a, b] = [lum(s.color), lum(s.backgroundColor)].sort((x, y) => y - x);
+      const [a, b] = [lum(s.color), lum(page)].sort((x, y) => y - x);
       return (a + 0.05) / (b + 0.05);
     });
     expect(ratio).toBeGreaterThanOrEqual(4.5);
-    const phone = info.project.name === "phone";
-    await expect(page.getByRole("table", { name: "Members" })).toBeVisible({ visible: !phone });
-    await expect(page.getByRole("list", { name: "Members" })).toBeVisible({ visible: phone });
+    await expect(page.locator("main table")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Members" })).toBeVisible();
     await expectNoHorizontalScroll(page);
   });
 
-  test("before JavaScript: Send is disabled, and a forced submit puts nothing in the URL", async ({ page, context }, info) => {
-    const { spaceId } = await setupAdmin(context, info);
+  test("before JavaScript: Invite someone is disabled and the page has no form", async ({ page, context }, info) => {
+    const { spaceId } = await setupAdmin(context, info, { members: [{ ...cast(info).sam, role: "member" }] });
     // Scripts never load, so the page stays as the server sent it.
     await page.route("**/_next/static/**", (route) => route.abort());
-    await page.goto(invitationsUrl(spaceId));
-    const form = page.getByTestId("invite-form");
-    await expect(form).toBeVisible();
-    await expect(page.getByTestId("send-invitation")).toBeDisabled();
-    await expect(form).toHaveAttribute("method", "post");
-    await page.locator("#invite-email").fill("leak-check@example.test");
-    // requestSubmit() bypasses the disabled button: the worst case. The form posts to the page.
-    const navigated = page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame());
-    await form.evaluate((f) => (f as HTMLFormElement).requestSubmit());
-    await navigated;
-    await page.waitForLoadState("load");
+    await page.goto(householdUrl(spaceId));
+    await expect(page.getByTestId("invite-someone")).toBeDisabled();
+    // The invite form lives in the dialog, which only exists once the script has run: nothing can post.
+    await expect(page.locator("main form")).toHaveCount(0);
     expect(new URL(page.url()).search).toBe("");
-    expect(decodeURIComponent(page.url())).not.toContain("leak-check");
     expect(await storedInvitations(spaceId)).toEqual([]);
   });
 });
@@ -498,7 +527,7 @@ test.describe("accept page", () => {
     expect(await page.evaluate(() => document.cookie)).not.toContain(token);
 
     await page.getByTestId("invite-accept").click();
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}$`));
     await expect(page.getByRole("heading", { level: 1, name: LEE })).toBeVisible();
     await expect(page.getByTestId("toast")).toContainText(`You joined ${LEE}.`);
     // The joined household is the selected space (shell and cookie).
@@ -537,7 +566,7 @@ test.describe("accept page", () => {
     await expect(page.getByRole("heading", { level: 1, name: `You joined ${LEE}` })).toBeVisible();
     // "View members" leaves the flow and removes the marker; a later visit is the generic state.
     await page.getByRole("link", { name: "View members" }).click();
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}$`));
     expect(Object.keys(await storage(page)).filter((k) => k.startsWith("hemfin-joined:"))).toEqual([]);
     await page.goto("/invite");
     await expect(page.getByRole("heading", { level: 1, name: GENERIC_TITLE })).toBeVisible();
@@ -567,7 +596,7 @@ test.describe("accept page", () => {
     await expect(page).toHaveURL(/\/invite$/);
     await expect(page.getByRole("heading", { level: 1, name: `Join ${LEE}` })).toBeVisible();
     await page.getByTestId("invite-accept").click();
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}$`));
     await expect(page.getByTestId("toast")).toContainText(`You joined ${LEE}.`);
 
     for (const r of await requests.done()) {
@@ -599,7 +628,7 @@ test.describe("accept page", () => {
     // Back on /invite after the callback, the invitation resumes from sessionStorage.
     await expect(page.getByRole("heading", { level: 1, name: `Join ${LEE}` })).toBeVisible();
     await page.getByTestId("invite-accept").click();
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}$`));
     await expect(page.getByTestId("toast")).toContainText(`You joined ${LEE}.`);
     expect((await storage(page))[TOKEN_KEY]).toBeUndefined();
     await page.goto("/invite");
@@ -624,7 +653,7 @@ test.describe("accept page", () => {
     // The server action that selects the space is a POST to the page itself: make it fail.
     await page.route("**/invite", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
     await page.getByTestId("invite-accept").click();
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}$`));
     await expect(page.getByTestId("toast")).toContainText(`You joined ${LEE}. Choose it in the space switcher to make it your selected space.`);
     expect((await context.cookies()).find((c) => c.name === "hemfin-space")?.value).not.toBe(spaceId);
     expect((await storedInvitations(spaceId))[0].status).toBe("accepted");
@@ -787,7 +816,7 @@ test.describe("accept page", () => {
     await signInAs(context, invitee);
     await page.goto(`/invite#token=${token}`);
     await page.getByTestId("invite-accept").click();
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}$`));
     expect(Object.keys(await storage(page)).some((k) => k.startsWith("hemfin-joined:"))).toBe(true);
     // A stray token as well (a second, unused invitation opened in this tab).
     await page.evaluate((t) => sessionStorage.setItem("hemfin-invite-token", t), token);

@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { seed, seedDashboard, seedHouseholds, signInAs, uniqueUser, type SeedDashboard } from "./support/auth";
+import { seed, seedDashboard, seedExpenses, seedHouseholds, signInAs, uniqueUser, type SeedDashboard } from "./support/auth";
 
-// HEM-023: the dashboard in its four states, at 375, 768 and 1280 px (the three projects).
+// HEM-023, then HEM-037 (docs/design/minimal-ui.md 10.1): the Overview at 375, 768 and 1280 px (the three projects).
 // Screenshots land in test-results/screenshots/hem024/<project>/<state>-<light|dark>.png.
 
 test.describe.configure({ timeout: 120_000 });
@@ -30,7 +30,7 @@ function populated(overrides: Partial<SeedDashboard> = {}): SeedDashboard {
     upcoming: [
       { type: "notice_deadline", date: iso(5), contract_id: "11111111-1111-4111-8111-111111111111", contract_name: "Car insurance", amount: null },
       { type: "payment", date: iso(6), contract_id: "11111111-1111-4111-8111-111111111111", contract_name: "Car insurance", amount: sek("362.50") },
-      { type: "renewal", date: iso(6), contract_id: "22222222-2222-4222-8222-222222222222", contract_name: "Music streaming with a rather long contract name that must wrap", amount: { amount: "11.99", currency: "USD" } },
+      { type: "renewal", date: iso(6), contract_id: "22222222-2222-4222-8222-222222222222", contract_name: "Music streaming with a rather long contract name that must be cut to one line", amount: { amount: "11.99", currency: "USD" } },
       { type: "payment", date: iso(20), contract_id: "33333333-3333-4333-8333-333333333333", contract_name: "Gym", amount: sek("29.00") },
     ],
     has_records: true,
@@ -74,22 +74,31 @@ async function open(page: Page, context: Parameters<typeof signInAs>[0], info: T
   return me;
 }
 
-test.describe("dashboard", () => {
-  test("populated", async ({ page, context }, info) => {
+test.describe("overview", () => {
+  test("populated: this month, three rows of Coming up, See all, one Add, no Recurring cost", async ({ page, context }, info) => {
     const me = await open(page, context, info);
     await seedDashboard(me, { dashboard: populated() });
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add an expense" })).toBeVisible();
-    await expect(page.getByText("812,40 kr")).toBeVisible();
-    await expect(page.getByText("1 043,00 kr")).toBeVisible();
-    await expect(page.getByText("a month", { exact: true })).toBeVisible();
-    await expect(page.getByText("+2 850,00 kr")).toBeVisible();
+    // One Add button, and no Import entry once records exist (the entry is on Transactions).
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Upload a file" })).toHaveCount(0);
+    // This month: spent and earnings side by side. The recurring cost moved to Contracts.
+    await expect(page.getByRole("heading", { level: 2, name: "This month" })).toBeVisible();
     await expect(page.getByText(thisMonth().label, { exact: true })).toBeVisible();
-    await expect(page.getByText(`Received in ${thisMonth().label}`)).toBeVisible();
+    await expect(page.getByTestId("figure-spent")).toContainText("812,40 kr");
+    await expect(page.getByTestId("figure-earnings")).toContainText("+2 850,00 kr");
+    await expect(page.getByText("Recurring cost")).toHaveCount(0);
+    await expect(page.getByText("1 043,00 kr")).toHaveCount(0);
+    const spent = (await page.getByTestId("figure-spent").boundingBox())!;
+    const earned = (await page.getByTestId("figure-earnings").boundingBox())!;
+    expect(Math.abs(spent.y - earned.y)).toBeLessThanOrEqual(2); // side by side at every width
+    // Coming up: at most three rows, each one link to its contract.
     const events = page.getByTestId("upcoming-event");
-    await expect(events).toHaveCount(4);
+    await expect(events).toHaveCount(3);
+    await expect(events.nth(0)).toContainText("Car insurance");
     await expect(events.nth(0)).toContainText("Notice deadline");
     await expect(events.nth(0)).toContainText("Notice deadline soon, in 5 days");
     await expect(events.nth(0)).not.toContainText("kr");
@@ -97,89 +106,129 @@ test.describe("dashboard", () => {
     await expect(events.nth(1)).toContainText("362,50 kr");
     await expect(events.nth(2)).toContainText("Renews in 6 days");
     await expect(events.nth(2)).toContainText("11,99 USD"); // a row stored in another currency shows its own code
-    await expect(events.nth(3)).not.toContainText("Due in"); // more than 7 days away: the date only
-    await expect(page.getByRole("link", { name: "Gym" })).toHaveAttribute("href", "/contracts/33333333-3333-4333-8333-333333333333");
+    await expect(page.getByText("Gym")).toHaveCount(0); // the fourth row is on Contracts
+    await expect(events.nth(1).getByRole("link")).toHaveAttribute("href", "/contracts/11111111-1111-4111-8111-111111111111");
+    for (const row of await events.all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+    await expect(page.locator("main table")).toHaveCount(0);
+    expect((await page.getByTestId("dashboard").boundingBox())!.width).toBeLessThanOrEqual(672);
+    // See all: a link to Contracts that is underlined and has an icon (not only a colour), 44 px tall.
+    const seeAll = page.getByTestId("see-all");
+    await expect(seeAll).toHaveAttribute("href", "/contracts");
+    await expect(seeAll).toHaveAccessibleName("See all contracts");
+    expect(await seeAll.evaluate((el) => getComputedStyle(el).textDecorationLine)).toContain("underline");
+    await expect(seeAll.locator("svg")).toBeVisible();
     await checkLayout(page);
     await snap(page, info, "populated");
   });
 
-  test("first run in the Personal space shows the upload prompt (HEM-034), not the empty panel", async ({ page, context }, info) => {
+  test("the Add button opens Spending, Earnings and Contract", async ({ page, context }, info) => {
+    const me = await open(page, context, info);
+    await seedDashboard(me, { dashboard: populated() });
+    await page.goto("/dashboard");
+    const add = page.getByRole("button", { name: "Add", exact: true });
+    await expect(add).toBeEnabled();
+    const pick = async (choice: string) => {
+      await add.click();
+      if (info.project.name === "phone") await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: choice }).click();
+      else await page.getByRole("menuitem", { name: choice }).click();
+    };
+    await pick("Spending");
+    await expect(page).toHaveURL(/\/transactions\?type=spending&new=1/);
+    await expect(page.getByRole("dialog", { name: "Add spending" })).toBeVisible();
+    await page.goto("/dashboard");
+    await expect(add).toBeEnabled();
+    await pick("Earnings");
+    await expect(page.getByRole("dialog", { name: "Add earnings" })).toBeVisible();
+    await page.goto("/dashboard");
+    await expect(add).toBeEnabled();
+    await pick("Contract");
+    await expect(page).toHaveURL(/\/contracts\?new=1$/);
+    await expect(page.getByRole("dialog", { name: "Add a contract" })).toBeVisible();
+  });
+
+  test("first run in the Personal space shows the upload prompt, not the empty panel", async ({ page, context }, info) => {
     await open(page, context, info);
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard-import")).toBeVisible();
     await expect(page.getByTestId("dashboard-first-run")).toHaveCount(0);
     await expect(page.getByTestId("first-run-privacy")).toHaveCount(0); // personal space
     await expect(page.getByRole("heading", { name: "Start with your transactions" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add an expense" })).toHaveCount(0); // no header action (F17)
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0); // no header action: the prompt is the one primary
     await expect(page.getByText("0,00 kr")).toHaveCount(0); // no zero totals
     await checkLayout(page);
     await snap(page, info, "first-run");
   });
 
+  test("the empty panel for a space with transactions but no summary: Upload a file primary, Add one by hand", async ({ page, context }, info) => {
+    const me = await open(page, context, info);
+    await seedDashboard(me, { dashboard: populated({ has_records: false, upcoming: [] }) });
+    // One expense exists, so the prompt is not shown (it is for a space with no transactions), and the summary says "no records".
+    const personal = await seedHouseholds(me, []);
+    await seedExpenses(personal.personal_id, [{ category: "food", description: "Lunch", amount: "10.00", spent_on: iso(0) }]);
+    await page.goto("/dashboard");
+    const panel = page.getByTestId("dashboard-first-run");
+    await expect(panel.getByRole("heading", { name: "Start with your transactions" })).toBeVisible();
+    await expect(panel).toContainText("Upload a bank file and we will sort it for you, or add one by hand.");
+    await expect(panel.getByRole("link", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
+    await expect(panel.getByRole("link", { name: "Add one by hand" })).toHaveAttribute("href", "/transactions?type=spending&new=1");
+    const title = panel.getByRole("heading", { name: "Start with your transactions" });
+    const align = await title.evaluate((el) => getComputedStyle(el).textAlign);
+    if (info.project.name === "phone") expect(align).toBe("center");
+    else {
+      expect(align === "left" || align === "start").toBe(true);
+      const h1 = (await page.getByRole("heading", { level: 1, name: "Overview" }).boundingBox())!;
+      expect(Math.abs((await title.boundingBox())!.x - h1.x)).toBeLessThanOrEqual(2);
+    }
+    await checkLayout(page);
+    await snap(page, info, "first-run-panel");
+  });
+
   test("records only in another month is not a first run", async ({ page, context }, info) => {
     const me = await open(page, context, info);
     await seedDashboard(me, {
-      dashboard: populated({
-        spent_this_month: sek("0.00"),
-        recurring_monthly: sek("0.00"),
-        income_this_month: sek("0.00"),
-        upcoming: [],
-        has_records: true,
-      }),
+      dashboard: populated({ spent_this_month: sek("0.00"), recurring_monthly: sek("0.00"), income_this_month: sek("0.00"), upcoming: [], has_records: true }),
     });
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard")).toBeVisible();
     await expect(page.getByTestId("dashboard-first-run")).toHaveCount(0);
-    await expect(page.getByText("No expenses this month yet. Record one to see it here.")).toBeVisible();
+    await expect(page.getByTestId("figure-spent")).toContainText("0,00 kr");
+    await expect(page.getByText("Nothing due in the next 30 days.")).toBeVisible();
+    // No "Contracts" shortcut cards, no hint paragraphs: the empty list is one quiet line, and See all is still there.
+    await expect(page.getByTestId("see-all")).toBeVisible();
+    await checkLayout(page);
+    await snap(page, info, "partial");
   });
 
-  test("first run in a household shows the privacy line", async ({ page, context }, info) => {
+  test("first run in a household: its own empty panel, the privacy line and the Add button, no upload", async ({ page, context }, info) => {
     const me = await open(page, context, info);
     const { ids } = await seedHouseholds(me, [{ name: "The Lee family", role: "owner" }]);
     await context.addCookies([{ name: "hemfin-space", value: ids[0], url: "http://127.0.0.1:3100", httpOnly: true, sameSite: "Lax" }]);
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard-first-run")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
     await expect(page.getByText("Household members see only what the household shares.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    await expect(page.getByTestId("dashboard-import")).toHaveCount(0);
     await checkLayout(page);
     await snap(page, info, "first-run-household");
   });
 
-  test("empty upcoming link is underlined; long names clamp to two lines", async ({ page, context }, info) => {
+  test("a long contract name stays on one line; the empty Coming up is one quiet line", async ({ page, context }, info) => {
     const me = await open(page, context, info);
-    await seedDashboard(me, { dashboard: populated({ upcoming: [] }) });
-    await page.goto("/dashboard");
-    const link = page.getByTestId("upcoming").getByRole("link", { name: "Add a contract" });
-    await expect(link).toBeVisible();
-    expect(await link.evaluate((el) => getComputedStyle(el).textDecorationLine)).toContain("underline");
-    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
-
     const long = "Comprehensive household contents and liability insurance with a very long contract name that goes on and on and on and on and on and on and on";
     await seedDashboard(me, {
       dashboard: populated({
         upcoming: [{ type: "payment", date: iso(3), contract_id: "44444444-4444-4444-8444-444444444444", contract_name: long, amount: sek("9.00") }],
       }),
     });
-    await page.reload();
-    const name = page.getByTestId("upcoming-event").getByRole("link").locator("span");
-    await expect(name).toBeVisible();
-    const { h, lh } = await name.evaluate((el) => ({ h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
-    expect(h).toBeLessThanOrEqual(lh * 2 + 1);
+    await page.goto("/dashboard");
+    const title = page.getByTestId("upcoming-event").locator("span.truncate").first();
+    await expect(title).toBeVisible();
+    const { h, lh } = await title.evaluate((el) => ({ h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
+    expect(h).toBeLessThanOrEqual(lh + 1);
     await checkLayout(page);
     await snap(page, info, "long-name");
-  });
-
-  test("partial: zero hints and empty upcoming", async ({ page, context }, info) => {
-    const me = await open(page, context, info);
-    await seedDashboard(me, {
-      dashboard: populated({ spent_this_month: sek("0.00"), income_this_month: sek("0.00"), upcoming: [] }),
-    });
-    await page.goto("/dashboard");
-    await expect(page.getByTestId("dashboard")).toBeVisible();
-    await expect(page.getByText("No expenses this month yet. Record one to see it here.")).toBeVisible();
-    await expect(page.getByText("No earnings this month yet. Record some to see it here.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Nothing due in 30 days" })).toBeVisible();
-    await checkLayout(page);
-    await snap(page, info, "partial");
   });
 
   test("error with retry", async ({ page, context }, info) => {
