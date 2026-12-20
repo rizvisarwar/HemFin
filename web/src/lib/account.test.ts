@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { firstName, initials, userName } from "./account.ts";
+import { accountLabel, firstName, initials, userName } from "./account.ts";
 
 describe("account helpers", () => {
-  it("prefers the display name and falls back to the email's local part", () => {
-    assert.equal(userName("Alex Lee", "alex@example.test"), "Alex Lee");
-    assert.equal(userName("  ", "alex.lee@example.test"), "alex.lee");
-    assert.equal(userName(null, "alex@example.test"), "alex");
+  it("uses the display name, and is empty (never the email's local part) without one", () => {
+    assert.equal(userName("Alex Lee"), "Alex Lee");
+    assert.equal(userName("  "), "");
+    assert.equal(userName(null), "");
+  });
+
+  it("reads Account when there is no name", () => {
+    assert.equal(accountLabel("Alex Lee"), "Alex");
+    assert.equal(accountLabel(""), "Account");
   });
 
   it("takes the first word as the first name", () => {

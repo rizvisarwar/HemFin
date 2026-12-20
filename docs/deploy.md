@@ -228,7 +228,7 @@ Rules that still apply: values stay in the manager, `render.yaml` stays keys-onl
 - [ ] Supabase project created, pooler `DATABASE_URL` copied (not committed).
 - [ ] Render Blueprint applied; `/health` and `/health/ready` return 200.
 - [ ] Vercel project imported with Root Directory `web`; install variant that worked recorded in section 4.
-- [ ] `NEXT_PUBLIC_API_URL` set in Vercel; `CORS_ORIGINS` set in Render to the Vercel URL; the landing page API badge shows online.
+- [ ] `NEXT_PUBLIC_API_URL` set in Vercel; `CORS_ORIGINS` set in Render to the Vercel URL; the signed-out landing page shows "Continue with Google".
 - [ ] GitHub variable `API_BASE_URL` and secret `JOB_SECRET` set (after the job endpoints exist).
 - [ ] Branch protection on `main` requires `api`, `docker`, `web`, `gitleaks`.
 - [ ] UptimeRobot monitor on `/health`.

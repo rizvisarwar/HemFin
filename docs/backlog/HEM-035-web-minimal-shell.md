@@ -60,6 +60,20 @@ PM decisions recorded (also in `docs/design/minimal-ui.md`, "Amendments", and th
 
 **Verify**: `cd web && npm run lint && npm test && npm run build && npx playwright test`.
 
+### 2026-12-20, Engineer (Sonnet 5.5): round 3 (review round 2 findings)
+
+- B1: `tests-dev/dev-errors.spec.ts` now asserts that a signed-in visit to `/` lands on Overview instead of the deleted API badge. `npx playwright test -c playwright.dev.config.ts`: 1 passed.
+- D1: new smoke test "populated Overview" seeds the mock dashboard and captures `overview-populated` (light and dark, all three projects). Layout is asserted: one column on phone; from 768 up the two this-month cards sit side by side (spec 8.5 allows two figures across) and the third card wraps below. The Upcoming list is stacked cards at every width now. The orphan third ("Recurring cost") card goes away when HEM-037 moves it to Contracts (added to HEM-037).
+- D4: Earnings wording on the Earnings sources screen ("No earnings sources yet", "Add a salary or regular earnings to see them on your Overview.", "Add an earnings source", "Edit earnings source", "Your earnings sources", error and loading text), on Overview ("Earnings this month", "No earnings this month yet") and on the sign-in brand panel ("Spending and earnings in one list", dropping the stale "any currency"). API and database names unchanged. Tests updated. The temporary Income list on `/transactions` keeps its copy until HEM-036 replaces it.
+- N1: not fixable in `next.config.ts` (Next always forwards the incoming query), harmless, added to HEM-037's carry-over list with the reason.
+- N2: `docs/deploy.md` checklist now says the signed-out landing shows "Continue with Google".
+- N3: stale badge comments removed from `playwright.config.ts` and `playwright.dev.config.ts`.
+- N4: smoke test title now says what it checks ("every destination renders its empty state (all but Settings, which has none)...").
+- Designer: (a) the screenshots test adds `profile-viewport` (viewport capture, not full page) for the bottom-bar overlap check; (b) the phone account sheet already has `pb-[env(safe-area-inset-bottom)]` (account-menu.tsx), unchanged; (c) the Google button on the landing page is 14 px by design: Google's branding guideline (14/20 Roboto Medium) and minimal-ui.md 10.7 keep Google's own button unstyled, and the existing test pins it; (d) a profile with no display name now reads "Account menu" / "Account" with the email's first letter in the avatar, and the menu shows only the email; it no longer reads "user" (`userName` returns an empty string, tested).
+- Households flake: the original failure was `households.spec.ts:842` on phone ("could not load your account" screen), `locator.click` on the "Sign out" button timed out at 30 s (line 856). I no longer have its trace: Playwright clears `test-results/artifacts` on every run, and I did not copy it. It passed on re-run in all three projects and in the following full run, so I could not reproduce it. Treat it as an unexplained flake; if it recurs, run with `--trace on` and check whether the button was covered or the page was still hydrating.
+
+Results (in `web/`): `npm run lint` pass; `npm test` 138 of 138; `npm run build` pass; full `npx playwright test` 837 passed, 21 skipped, 0 failed (6.3 min); dev config 1 passed.
+
 ## Review
 
 ### 2026-12-20, Reviewer (Haiku 5.5): Round 1, CHANGES_REQUESTED

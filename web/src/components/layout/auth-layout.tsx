@@ -13,7 +13,7 @@ export interface AuthLayoutProps {
 
 const POINTS = [
   "Contracts and renewal reminders",
-  "Expenses and income, any currency",
+  "Spending and earnings in one list",
   "Shared household view, by invite",
 ];
 

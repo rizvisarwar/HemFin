@@ -36,7 +36,6 @@ export default defineConfig({
       timeout: 120_000,
       env: {
         DEV_CHECK_PORT: String(PORT),
-        // The mock's /health is unhealthy on purpose, so the landing page API badge is "offline".
         NEXT_PUBLIC_API_URL: MOCK,
         NEXT_PUBLIC_SUPABASE_URL: MOCK,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: "mock-anon-key-for-tests",

@@ -166,11 +166,11 @@ export function DashboardView({ data, today }: { data: DashboardResponse; today:
             hint="Contracts, as a monthly amount"
           />
           <StatCard
-            title="Income this month"
+            title="Earnings this month"
             value={<MoneyText amount={income.amount} currency={income.currency} size="lg" signDisplay="exceptZero" />}
             hint={
               isZeroAmount(income.amount)
-                ? "No income this month yet. Record some to see it here."
+                ? "No earnings this month yet. Record some to see it here."
                 : `Received in ${month}`
             }
             className="md:col-span-1 md:self-start"

@@ -177,7 +177,7 @@ test.describe("dashboard", () => {
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard")).toBeVisible();
     await expect(page.getByText("No expenses this month yet. Record one to see it here.")).toBeVisible();
-    await expect(page.getByText("No income this month yet. Record some to see it here.")).toBeVisible();
+    await expect(page.getByText("No earnings this month yet. Record some to see it here.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Nothing due in 30 days" })).toBeVisible();
     await checkLayout(page);
     await snap(page, info, "partial");

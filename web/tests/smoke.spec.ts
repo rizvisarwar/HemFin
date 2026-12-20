@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { HOUSEHOLD_USER, signInAs } from "./support/auth";
+import { HOUSEHOLD_USER, seedDashboard, signInAs } from "./support/auth";
 import { expectAllTapTargets, setup, snap } from "./support/ui";
 
 // The four destinations (docs/design/minimal-ui.md 8.1). Transactions still shows the Expenses list
@@ -225,7 +225,7 @@ test.describe("app shell", () => {
     expect(style.width).toBeGreaterThan(0);
   });
 
-  test("every destination renders an empty state (where it has one) without horizontal scroll", async ({ page }) => {
+  test("every destination renders its empty state (all but Settings, which has none) without horizontal scroll", async ({ page }) => {
     for (const route of APP_ROUTES) {
       await page.goto(route.path);
       await expect(page.getByRole("heading", { level: 1, name: route.h1 })).toBeVisible();
@@ -258,6 +258,59 @@ test.describe("app shell", () => {
       await expectNoHorizontalScroll(page);
       await snap(page, info, "hem035", name);
     }
+    // Profile again as a viewport capture (not full page), to see the bottom bar over the content.
+    await page.goto("/profile");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await snap(page, info, "hem035", "profile-viewport", { view: true });
+  });
+
+  test("populated Overview: cards stack on phone and sit two across from md", async ({ page, context }, info) => {
+    await context.clearCookies();
+    const { me } = await setup(context, info);
+    const now = new Date();
+    const day = (n: number) => new Date(now.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+    const sek = (amount: string) => ({ amount, currency: "SEK" });
+    await seedDashboard(me, {
+      dashboard: {
+        month: now.toISOString().slice(0, 7),
+        spent_this_month: sek("812.40"),
+        recurring_monthly: sek("1043.00"),
+        income_this_month: sek("2850.00"),
+        upcoming: [
+          { type: "payment", date: day(6), contract_id: "11111111-1111-4111-8111-111111111111", contract_name: "Car insurance", amount: sek("362.50") },
+          { type: "renewal", date: day(9), contract_id: "22222222-2222-4222-8222-222222222222", contract_name: "Music streaming with a rather long contract name that must wrap", amount: sek("119.00") },
+          { type: "payment", date: day(20), contract_id: "33333333-3333-4333-8333-333333333333", contract_name: "Gym", amount: sek("29.00") },
+        ],
+        has_records: true,
+      },
+    });
+    await page.goto("/dashboard");
+    const cards = page.getByTestId("dashboard").locator("section").filter({ has: page.getByRole("heading", { level: 2 }) });
+    await expect(page.getByText("Earnings this month")).toBeVisible();
+    await expect(page.getByTestId("upcoming-event")).toHaveCount(3);
+    const boxes = await Promise.all((await cards.all()).slice(0, 3).map((c) => c.boundingBox()));
+    const [a, b, c] = boxes as NonNullable<(typeof boxes)[number]>[];
+    if (info.project.name === "phone") {
+      // One column: each card under the last, same left edge.
+      expect(b.y).toBeGreaterThan(a.y + a.height - 1);
+      expect(c.y).toBeGreaterThan(b.y + b.height - 1);
+      expect(Math.abs(a.x - b.x)).toBeLessThan(1);
+    } else {
+      // Spec 8.5 allows the two this-month figures side by side; the third card wraps below them.
+      expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+      expect(b.x).toBeGreaterThan(a.x + a.width - 1);
+      expect(c.y).toBeGreaterThan(a.y + a.height - 1);
+    }
+    for (const box of [a, b, c]) expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await expectNoHorizontalScroll(page);
+    await snap(page, info, "hem035", "overview-populated");
+  });
+
+  test("a profile without a name reads Account, not a guess from the email", async ({ page }) => {
+    await page.goto("/dashboard"); // the default test user has no display name
+    await expect(page.getByRole("button", { name: "Account menu", exact: true })).toBeVisible();
+    if (page.viewportSize()!.width >= 1280) await expect(page.getByTestId("account-button")).toContainText("Account");
+    await expect(page.getByTestId("account-button").or(page.getByTestId("account-button-phone")).first()).not.toContainText("user");
   });
 
   test("can navigate with the visible navigation", async ({ page }, info) => {

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { CircleUser, LogOut, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { firstName, initials, type ShellUser } from "@/lib/account";
+import { accountLabel, initials, type ShellUser } from "@/lib/account";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SignOutForm } from "./sign-out-form";
 
@@ -37,7 +37,7 @@ const rowClass =
 function Identity({ user }: { user: ShellUser }) {
   return (
     <div className="min-w-0 px-3 pb-2 pt-1">
-      <p className="truncate text-body-strong">{user.name}</p>
+      {user.name ? <p className="truncate text-body-strong">{user.name}</p> : null}
       <p className="truncate text-small text-muted-foreground">{user.email}</p>
     </div>
   );
@@ -51,7 +51,8 @@ export function AccountMenu({ user, variant, className }: AccountMenuProps) {
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
   const popup = React.useRef<HTMLDivElement>(null);
-  const label = `Account menu, ${firstName(user.name)}`;
+  const shown = accountLabel(user.name);
+  const label = user.name ? `Account menu, ${shown}` : "Account menu";
 
   React.useEffect(() => {
     // Opening the popover puts focus on its first item.
@@ -110,8 +111,8 @@ export function AccountMenu({ user, variant, className }: AccountMenuProps) {
         className,
       )}
     >
-      <Avatar name={user.name} />
-      {variant === "popover" ? <span className="min-w-0 flex-1 truncate text-left sb-closed:hidden">{firstName(user.name)}</span> : null}
+      <Avatar name={user.name || user.email} />
+      {variant === "popover" ? <span className="min-w-0 flex-1 truncate text-left sb-closed:hidden">{shown}</span> : null}
     </button>
   );
 

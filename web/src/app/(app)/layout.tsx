@@ -24,7 +24,7 @@ async function ShellWithSpace({ children }: { children: React.ReactNode }) {
   const initialSpaceId = resolveSpaceId(saved, spaces);
   // A saved space the user can no longer open: the shell shows the personal space and says so.
   const staleSpaceId = saved && !spaces.some((s) => s.id === saved) ? saved : undefined;
-  const user: ShellUser = { name: userName(me.display_name, me.email), email: me.email };
+  const user: ShellUser = { name: userName(me.display_name), email: me.email };
   const sidebarPref = parseSidebarPref(jar.get(SIDEBAR_COOKIE)?.value);
   return (
     <FormatProvider>
