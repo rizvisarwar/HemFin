@@ -18,6 +18,7 @@ An `.xlsx` is untrusted input from a signed-in user, so:
 
 import csv
 import io
+import re
 import time
 import zipfile
 from datetime import date, datetime
@@ -40,7 +41,9 @@ MAX_SHARED_STRINGS_BYTES = 8 * 1024 * 1024
 # Budget for the whole workbook, not per sheet.
 MAX_SCANNED_ROWS = 25_000
 MAX_CELLS = 250_000
-MAX_CHARS = 6_000_000
+MAX_CHARS = 900_000
+MAX_SHEET_XML_BYTES = 8 * 1024 * 1024
+MAX_TAG_BYTES = 4096  # a start tag longer than this is not a real cell or row
 MAX_SHEETS_PROBED = 5
 MAX_SECONDS = 5.0
 
@@ -88,6 +91,73 @@ def sniff(data: bytes) -> str:
     return "csv"
 
 
+# A start tag, with quoted attribute values allowed to hold ">" (legal XML).
+_ATTRS = rb"""(?:[^<>"']|"[^"]*"|'[^']*')*"""
+_START_TAG = re.compile(rb"<(?:[A-Za-z_][\w.\-]*:)?(row|c)(?=[\s/>])" + _ATTRS + rb">")
+_ANY_TAG = re.compile(rb"<" + _ATTRS + rb">")
+_CELL_REF = re.compile(rb'\br="([A-Za-z]{1,4})\d+"')
+_XML_DECL = re.compile(rb'^\s*<\?xml[^>]*?encoding=["\']([^"\']+)["\']')
+
+
+class _Counts:
+    """Rows and cells seen so far in all worksheet parts of the workbook."""
+
+    def __init__(self) -> None:
+        self.rows = 0
+        self.cells = 0
+
+
+def _column_number(letters: bytes) -> int:
+    n = 0
+    for ch in letters.upper():
+        n = n * 26 + (ch - 64)
+    return n
+
+
+class _SheetScan:
+    """Counts `<row>` and `<c>` start tags in a worksheet part as it streams by, before openpyxl
+    builds anything. It refuses a part as soon as a row, or the whole workbook, is over budget,
+    or a cell sits beyond the allowed column. Tags are matched with any namespace prefix, and a
+    part that is not plain UTF-8 text is refused, so the count cannot be dodged by encoding."""
+
+    def __init__(self, counts: _Counts) -> None:
+        self.counts = counts
+        self.carry = b""
+        self.row_cells = 0
+        self.first = True
+
+    def feed(self, chunk: bytes) -> None:
+        if self.first:
+            self.first = False
+            head = chunk[:512]
+            if head.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in head:
+                raise _excel_error("The Excel file is not valid.")
+            decl = _XML_DECL.match(head)
+            if decl and decl.group(1).lower() not in (b"utf-8", b"utf8"):
+                raise _excel_error("The Excel file is not valid.")
+        buf = self.carry + chunk
+        # Keep an unfinished tag (from the last "<") for the next chunk.
+        cut = buf.rfind(b"<")
+        self.carry = b""
+        if cut >= 0 and _ANY_TAG.match(buf, cut) is None:
+            buf, self.carry = buf[:cut], buf[cut:]
+            if len(self.carry) > MAX_TAG_BYTES:
+                raise unreadable("too_complex", "The Excel file is too complex to read.")
+        for m in _START_TAG.finditer(buf):
+            if m.group(1) == b"row":
+                self.counts.rows += 1
+                self.row_cells = 0
+                if self.counts.rows > MAX_SCANNED_ROWS:
+                    raise unreadable("too_many_rows", f"The file has more than {MAX_ROWS:,} rows.")
+                continue
+            self.row_cells += 1
+            self.counts.cells += 1
+            ref = _CELL_REF.search(m.group(0))
+            too_wide = ref is not None and _column_number(ref.group(1)) > MAX_SHEET_COLUMNS
+            if self.row_cells > MAX_SHEET_COLUMNS or too_wide or self.counts.cells > MAX_CELLS:
+                raise unreadable("too_complex", "The Excel file is too complex to read.")
+
+
 def _scan_zip(zf: zipfile.ZipFile) -> None:
     """Refuse hostile structure and bound the real (not declared) uncompressed size."""
     infos = zf.infolist()
@@ -97,6 +167,7 @@ def _scan_zip(zf: zipfile.ZipFile) -> None:
     if len(set(names)) != len(names):
         raise _excel_error("The Excel file is not valid.")  # parsed bytes could differ from scanned
     total = 0
+    counts = _Counts()
     for info in infos:
         name = info.filename.lower()
         if name.startswith(("/", "\\")) or ".." in name.split("/"):
@@ -105,8 +176,17 @@ def _scan_zip(zf: zipfile.ZipFile) -> None:
             raise _excel_error("Excel files with macros or external content are not supported.")
         if info.flag_bits & 0x1:
             raise _excel_error("The Excel file is password protected.")
-        limit = MAX_SHARED_STRINGS_BYTES if name == "xl/sharedstrings.xml" else MAX_ENTRY_BYTES
+        # Every XML part is scanned and capped like a worksheet: the workbook's relationships can
+        # point a "sheet" at any part name, so the name cannot be trusted.
+        is_sheet = name.endswith(".xml")
+        if name == "xl/sharedstrings.xml":
+            limit = MAX_SHARED_STRINGS_BYTES
+        elif is_sheet:
+            limit = MAX_SHEET_XML_BYTES
+        else:
+            limit = MAX_ENTRY_BYTES
         entry = 0
+        sheet = _SheetScan(counts) if is_sheet else None
         try:
             with zf.open(info) as fh:
                 while chunk := fh.read(65536):
@@ -114,6 +194,8 @@ def _scan_zip(zf: zipfile.ZipFile) -> None:
                     total += len(chunk)
                     if entry > limit or total > MAX_TOTAL_BYTES:
                         raise _excel_error("The Excel file is too large when unpacked.")
+                    if sheet is not None:
+                        sheet.feed(chunk)
         except (zipfile.BadZipFile, ValueError, NotImplementedError, RuntimeError, EOFError):
             raise _excel_error("The Excel file could not be opened.") from None
     types = zf.read("[Content_Types].xml").lower()

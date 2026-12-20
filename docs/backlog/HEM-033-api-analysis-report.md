@@ -52,6 +52,19 @@ The owner decided the analysis is **not public**: it is gated by Google sign-in.
 10. `unsupported_format` (422) stands per this ticket. Spec 16.1 says `not_supported_format` (415); HEM-034 maps the ticket's codes.
 11 and 12: left as decided (typing; stacked-base diff until #45 merges). Note: I did type the worksheet parameter with openpyxl's `ReadOnlyWorksheet` while rewriting the reader.
 
+### 2026-12-20, Engineer (Sonnet), round 3 (review round 2)
+1. Single-row cell bomb: fixed by bounding the work before openpyxl builds anything. `_scan_zip` now streams every XML part of the zip through `_SheetScan`, which counts `<row>` and `<c>` start tags and refuses (422 `too_complex`) as soon as one row has more than 256 cells, a cell sits beyond column 256 (for example `r="XFD1"`), or the workbook passes 250,000 cells or 25,000 rows. Details: tags match with any namespace prefix; quoted attribute values may hold `>`; a start tag split across 64 KB chunks is carried over (and refused over 4 KB); parts that are UTF-16 or declare a non-UTF-8 encoding are refused so the count cannot be dodged by encoding; every `.xml` part (not only `xl/worksheets/`, because the workbook rels can point a sheet at any name) is scanned and capped at 8 MB, other parts keep the 20 MB cap. `iter_rows` still gets `max_col` (at most 64) and the declared width is checked, so rows are never padded beyond it.
+2. `MAX_CHARS` lowered to 900,000.
+7. `test_large_numeric_sheet_hits_the_budget` lowers the cell budget with `monkeypatch` and builds a 400-row file (0.3 s instead of 16.8 s).
+9. The parametrised HTTP hostile test now also has: one row of 3,000,000 and of 1,000,000 empty cells, a cell at XFD1, 200 rows of 300 empty cells, namespace-prefixed tags, `>` inside an attribute value, a UTF-16 sheet and a declared non-UTF-8 sheet, all 422 (`too_complex`, or `unreadable_excel` for the encodings). Unit tests: time under 3 s and `tracemalloc` peak under 150 MB for both single-row bombs, chunk-boundary independence, and the oversized-tag refusal. Two older tests now expect `too_complex` for a cell far to the right (it is caught by the scan).
+Measured here (reader called directly, under `tracemalloc`, so times include its overhead):
+- 1 row, 3,000,000 empty cells (15 KB file): 422 `too_complex`, 0.02 s wall, peak 0.2 MB (was 14.8 s and 530 MB).
+- 1 row, 1,000,000 empty cells (8 KB file): 422 `too_complex`, under 0.01 s, peak 0.2 MB (was 6.3 s and 461 MB).
+- 1 row, 1,000,000 cells with `r`/`s` attributes (44 KB): 422, 0.02 s, 0.3 MB. Cell at XFD1: 422, instantly.
+- 5,000 rows x 1,000-character text (109 KB): 422 `too_complex` after about 900 rows, 2.2 s CPU, 1.4 MB peak.
+- All 20 hostile files over HTTP in the one parametrised test: 1.8 s in total.
+Accepted as is: 3, 5, 4. Item 6: a flaky test unrelated to this ticket was seen by the reviewer; all 493 tests passed in my runs (Postgres 16, `alembic upgrade head` first).
+
 ## Review
 
 ### 2026-12-20, Round 1 (Reviewer, Haiku 5.5): CHANGES_REQUESTED

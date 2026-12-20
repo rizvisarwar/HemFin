@@ -204,7 +204,7 @@ def test_huge_sheet_width_is_refused() -> None:
     ws.cell(row=2, column=xlsx.MAX_SHEET_COLUMNS + 20, value="far away")
     buf = io.BytesIO()
     wb.save(buf)
-    refused(buf.getvalue(), "unreadable_excel")
+    refused(buf.getvalue(), "too_complex")
 
 
 def test_sparse_sheet_claiming_many_rows_is_refused() -> None:

@@ -277,7 +277,7 @@ async def test_unsupported_and_hostile_uploads_never_reach_the_ai(
     buf = io.BytesIO()
     wb.save(buf)
     r = await post_file(aclient, h, space, buf.getvalue())
-    assert (r.status_code, r.json()["code"]) == (422, "unreadable_excel")
+    assert (r.status_code, r.json()["code"]) == (422, "too_complex")
     assert fake.layout_calls == []
     assert (await post_file(aclient, h, space, workbook(GOOD), consent=None)).status_code == 422
 

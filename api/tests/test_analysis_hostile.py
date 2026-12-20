@@ -2,6 +2,7 @@
 before any file content is read, and transfers staying out of the report (HEM-033 round 2).
 Everything is built in memory from synthetic values."""
 
+import codecs
 import io
 import re
 import time
@@ -104,10 +105,11 @@ def test_huge_shared_string_is_cheap_and_bounded_in_memory() -> None:
     assert peak < 120 * 1024 * 1024
 
 
-def test_large_numeric_sheet_hits_the_budget() -> None:
+def test_large_numeric_sheet_hits_the_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(xlsx, "MAX_CELLS", 20_000)  # a small file stands in for a big one
     wb = openpyxl.Workbook(write_only=True)
     ws = wb.create_sheet()
-    for r in range(4_000):  # 4,000 x 64 cells is over the whole-workbook cell budget
+    for r in range(400):  # 400 x 64 = 25,600 cells, over the lowered budget
         ws.append([r * 1.5 + c for c in range(64)])
     buf = io.BytesIO()
     wb.save(buf)
@@ -208,6 +210,51 @@ def _vba() -> bytes:
     return zipped(files)
 
 
+NS = b'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+
+
+def sheet_xml(rows: bytes, prefix: bytes = b"") -> bytes:
+    return b"<worksheet " + NS + b"><sheetData>" + rows + b"</sheetData></worksheet>"
+
+
+def with_sheet(xml: bytes) -> bytes:
+    return replaced(workbook(GOOD), SHEET, xml)
+
+
+def one_row_of(n: int) -> bytes:
+    return with_sheet(sheet_xml(b'<row r="1">' + b"<c/>" * n + b"</row>"))
+
+
+def cell_at_xfd() -> bytes:
+    return with_sheet(sheet_xml(b'<row r="1"><c r="XFD1"><v>1</v></c></row>'))
+
+
+def many_wide_rows() -> bytes:
+    return with_sheet(sheet_xml(b"".join(b"<row>" + b"<c/>" * 300 + b"</row>" for _ in range(200))))
+
+
+def prefixed_tags() -> bytes:
+    xml = (
+        b'<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        b"<x:sheetData><x:row>" + b"<x:c/>" * 100_000 + b"</x:row></x:sheetData></x:worksheet>"
+    )
+    return with_sheet(xml)
+
+
+def gt_in_attribute() -> bytes:
+    return with_sheet(sheet_xml(b"<row>" + b'<c t=">"/>' * 100_000 + b"</row>"))
+
+
+def utf16_sheet() -> bytes:
+    xml = sheet_xml(b"<row>" + b"<c/>" * 1000 + b"</row>").decode()
+    return with_sheet(codecs.BOM_UTF16_LE + xml.encode("utf-16-le"))
+
+
+def declared_other_encoding() -> bytes:
+    xml = b'<?xml version="1.0" encoding="UTF-16"?>' + sheet_xml(b"<row><c/></row>")
+    return with_sheet(xml)
+
+
 HOSTILE: dict[str, tuple[Callable[[], bytes], int, str]] = {
     "zip_bomb_total": (
         lambda: with_extra(workbook(GOOD), "xl/worksheets/sheet9.xml", b"0" * (35 << 20)),
@@ -248,6 +295,15 @@ HOSTILE: dict[str, tuple[Callable[[], bytes], int, str]] = {
         "unreadable_excel",
     ),
     "truncated": (lambda: workbook(GOOD)[:200], 422, "unreadable_excel"),
+    # Cell bombs: refused from the zip stream, before openpyxl builds a single row.
+    "one_row_3m_empty_cells": (lambda: one_row_of(3_000_000), 422, "too_complex"),
+    "one_row_1m_empty_cells": (lambda: one_row_of(1_000_000), 422, "too_complex"),
+    "cell_declared_at_xfd": (cell_at_xfd, 422, "too_complex"),
+    "many_rows_of_300_empty_cells": (many_wide_rows, 422, "too_complex"),
+    "namespace_prefixed_tags": (prefixed_tags, 422, "too_complex"),
+    "gt_inside_attribute_value": (gt_in_attribute, 422, "too_complex"),
+    "utf16_sheet": (utf16_sheet, 422, "unreadable_excel"),
+    "declared_utf16": (declared_other_encoding, 422, "unreadable_excel"),
     "duplicate_entry_names": (_duplicate_names, 422, "unreadable_excel"),
 }
 
@@ -355,3 +411,47 @@ async def test_possible_transfers_are_excluded_from_the_report_xlsx(
     rep = a["report"]
     assert rep["expenses"]["total"]["amount"] == "100.00"
     assert rep["counts"]["transactions"] == 1
+
+
+# ---- cell bombs: time and memory ----
+
+
+@pytest.mark.parametrize("cells", [3_000_000, 1_000_000])
+def test_single_row_cell_bomb_is_cheap(cells: int) -> None:
+    data = one_row_of(cells)
+    assert len(data) < 100_000
+    started = time.monotonic()
+    tracemalloc.start()
+    try:
+        err = refused_fast(data)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert err.code in ("too_complex", "unreadable_excel")
+    assert time.monotonic() - started < 3.0
+    assert peak < 150 * 1024 * 1024
+
+
+def test_scan_counts_the_same_however_the_stream_is_chunked() -> None:
+    xml = sheet_xml(b'<row r="1">' + b'<c r="A1" t=">"/>' * 40 + b"</row>")
+    whole = xlsx._Counts()
+    xlsx._SheetScan(whole).feed(xml)
+    split = xlsx._Counts()
+    scan = xlsx._SheetScan(split)
+    for i in range(0, len(xml), 7):
+        scan.feed(xml[i : i + 7])
+    assert (whole.rows, whole.cells) == (split.rows, split.cells) == (1, 40)
+
+
+def test_an_oversized_start_tag_is_refused() -> None:
+    xml = b"<worksheet><row><c " + b'a="' + b"x" * 10_000
+    with pytest.raises(CodedHTTPException) as exc:
+        scan = xlsx._SheetScan(xlsx._Counts())
+        for i in range(0, len(xml), 4096):
+            scan.feed(xml[i : i + 4096])
+    assert exc.value.code == "too_complex"
+
+
+def test_a_normal_workbook_still_reads_after_the_scan() -> None:
+    text, _ = xlsx.xlsx_to_csv(workbook(GOOD))
+    assert "Corner Market" in text
