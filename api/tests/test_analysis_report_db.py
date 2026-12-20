@@ -13,6 +13,7 @@ import pytest
 from fastapi import FastAPI
 
 from authkit import TestKey
+from hemfin.core.config import Settings, get_settings
 from hemfin.modules.contracts.router import get_today
 from hemfin.modules.imports.analyzer import get_analyzer_provider
 from hemfin.modules.imports.ratelimit import get_limiter
@@ -232,8 +233,11 @@ async def test_type_is_decided_from_content_not_name(
 
 
 async def test_unsupported_and_hostile_uploads_never_reach_the_ai(
-    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer, authed_app: FastAPI
 ) -> None:
+    authed_app.dependency_overrides[get_settings] = lambda: Settings(  # type: ignore[call-arg]
+        _env_file=None, IMPORT_RATE_LIMIT_PER_HOUR=100
+    )
     _, h = await _user(aclient, key)
     space = await _household(aclient, h)
     bomb = zipped(

@@ -259,8 +259,8 @@ async def analyze(
 ) -> AnalyzeOut:
     """Read, classify and summarise a bank CSV or xlsx. Reads the database, writes nothing.
 
-    `gate` runs once, after the cheap checks and just before the first AI call (the rate
-    limit), so an unreadable file never costs an analysis.
+    `gate` runs once, just before the first AI call. The HTTP route passes a no-op because it
+    applies the rate limit earlier, before any file content is read (HEM-033).
     """
     started = time.monotonic()
     sheet_warnings: list[str] = []
@@ -382,7 +382,7 @@ async def analyze(
         rows=rows_out,
         skipped=sorted(skipped, key=lambda s: s.row_number),
         report=report_builder.build_report(
-            [
+            [  # only rows that would be saved by default: possible transfers are left out
                 report_builder.ReportItem(
                     w.parsed.kind,
                     w.parsed.date,
@@ -391,6 +391,7 @@ async def analyze(
                     w.report_category,
                 )
                 for w in work
+                if RowFlag.possible_transfer not in w.flags
             ],
             sheet_warnings,
         ),

@@ -317,14 +317,14 @@ async def test_rate_limit_per_user_with_retry_after(
     )
     _, h = await _user(aclient, key)
     space = await _household(aclient, h)
-    # A file that is not a CSV is refused before the gate and does not use an analysis.
+    # Every analyse request counts, even one refused later (HEM-033): the limit runs before the
+    # file is read. This refused file uses one of the two.
     assert (await post_file(aclient, h, space, b"PK\x03\x04" + b"\x00" * 40)).status_code == 422
-    for _ in range(2):
-        assert (await post_file(aclient, h, space, main_csv())).status_code == 200
+    assert (await post_file(aclient, h, space, main_csv())).status_code == 200
     r = await post_file(aclient, h, space, main_csv())
     assert r.status_code == 429 and r.json()["code"] == "rate_limited"
     assert 0 < int(r.headers["retry-after"]) <= 3600
-    assert len(fake.layout_calls) == 2
+    assert len(fake.layout_calls) == 1
     # Another user is not affected.
     _, h2 = await _user(aclient, key)
     space2 = await _household(aclient, h2)
@@ -334,7 +334,12 @@ async def test_rate_limit_per_user_with_retry_after(
 # ---- hostile files and bad AI answers ----
 
 
-async def test_hostile_files(aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer) -> None:
+async def test_hostile_files(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer, authed_app: FastAPI
+) -> None:
+    authed_app.dependency_overrides[get_settings] = lambda: Settings(  # type: ignore[call-arg]
+        _env_file=None, IMPORT_RATE_LIMIT_PER_HOUR=100
+    )
     _, h = await _user(aclient, key)
     space = await _household(aclient, h)
 

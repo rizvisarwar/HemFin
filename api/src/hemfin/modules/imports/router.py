@@ -83,12 +83,6 @@ async def analyze_import(
         raise CodedHTTPException(
             422, "consent_required", "ai_consent must be true to analyse a file."
         )
-    analyzer = provider()  # 503 when the AI is not configured
-    data = await file.read(MAX_BYTES + 1)
-    await file.close()
-    if len(data) > MAX_BYTES:
-        raise CodedHTTPException(413, "file_too_large", "The file is larger than 900 KB.")
-    file_kind = xlsx.sniff(data)  # decided from the content, never the name or declared type
 
     def gate() -> None:
         wait = limiter.retry_after(
@@ -103,6 +97,16 @@ async def analyze_import(
             )
         limiter.record(access.user_id, access.space_id)
 
+    analyzer = provider()  # 503 when the AI is not configured
+    # Count every analyse request that got this far, before any file content is read or parsed,
+    # so refused and unreadable files are limited too.
+    gate()
+    data = await file.read(MAX_BYTES + 1)
+    await file.close()
+    if len(data) > MAX_BYTES:
+        raise CodedHTTPException(413, "file_too_large", "The file is larger than 900 KB.")
+    file_kind = xlsx.sniff(data)  # decided from the content, never the name or declared type
+
     try:
         return await service.analyze(
             session,
@@ -110,7 +114,7 @@ async def analyze_import(
             data=data,
             analyzer=analyzer,
             today=today,
-            gate=gate,
+            gate=lambda: None,  # the limit was applied above, before the file was read
             file_kind=file_kind,
         )
     except AnalyzerUnavailable:

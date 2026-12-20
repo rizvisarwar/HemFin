@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
-class PublicCategory:
+class ReportCategoryDef:
     key: str
     name: str
     kind: str  # expense | income
@@ -18,27 +18,27 @@ class PublicCategory:
     seeded_key: str | None
 
 
-PUBLIC_CATEGORIES: tuple[PublicCategory, ...] = (
-    PublicCategory("groceries", "Grocery shopping", "expense", "food"),
-    PublicCategory("medical", "Medical", "expense", "health"),
-    PublicCategory("transport", "Public transport", "expense", "transport"),
-    PublicCategory("fuel", "Gas and petrol", "expense", "transport"),
-    PublicCategory("housing", "Housing", "expense", "housing"),
-    PublicCategory("utilities", "Utilities", "expense", "utility"),
-    PublicCategory("insurance", "Insurance", "expense", "insurance"),
-    PublicCategory("subscriptions", "Subscriptions", "expense", "subscription"),
-    PublicCategory("dining", "Dining out", "expense", "food"),
-    PublicCategory("shopping", "Shopping", "expense", None),
-    PublicCategory("leisure", "Leisure", "expense", None),
-    PublicCategory("other", "Other", "expense", "other"),
-    PublicCategory("salary", "Salary", "income", "income.salary"),
-    PublicCategory("benefits", "Benefits", "income", None),
-    PublicCategory("business", "Business income", "income", "income.business"),
-    PublicCategory("refunds", "Refunds", "income", None),
-    PublicCategory("other_income", "Other earnings", "income", "income.other"),
+REPORT_CATEGORIES: tuple[ReportCategoryDef, ...] = (
+    ReportCategoryDef("groceries", "Grocery shopping", "expense", "food"),
+    ReportCategoryDef("medical", "Medical", "expense", "health"),
+    ReportCategoryDef("transport", "Public transport", "expense", "transport"),
+    ReportCategoryDef("fuel", "Gas and petrol", "expense", "transport"),
+    ReportCategoryDef("housing", "Housing", "expense", "housing"),
+    ReportCategoryDef("utilities", "Utilities", "expense", "utility"),
+    ReportCategoryDef("insurance", "Insurance", "expense", "insurance"),
+    ReportCategoryDef("subscriptions", "Subscriptions", "expense", "subscription"),
+    ReportCategoryDef("dining", "Dining out", "expense", "food"),
+    ReportCategoryDef("shopping", "Shopping", "expense", None),
+    ReportCategoryDef("leisure", "Leisure", "expense", None),
+    ReportCategoryDef("other", "Other", "expense", "other"),
+    ReportCategoryDef("salary", "Salary", "income", "income.salary"),
+    ReportCategoryDef("benefits", "Benefits", "income", None),
+    ReportCategoryDef("business", "Business income", "income", "income.business"),
+    ReportCategoryDef("refunds", "Refunds", "income", None),
+    ReportCategoryDef("other_income", "Other earnings", "income", "income.other"),
 )
 
-BY_KEY: dict[str, PublicCategory] = {c.key: c for c in PUBLIC_CATEGORIES}
+BY_KEY: dict[str, ReportCategoryDef] = {c.key: c for c in REPORT_CATEGORIES}
 DEFAULT_KEY = {"expense": "other", "income": "other_income"}
 
 

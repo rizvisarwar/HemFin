@@ -25,7 +25,7 @@ from fastapi import Depends
 
 from hemfin.core.config import Settings, get_settings
 from hemfin.core.errors import CodedHTTPException
-from hemfin.modules.analysis_report.categories import PUBLIC_CATEGORIES
+from hemfin.modules.analysis_report.categories import REPORT_CATEGORIES
 from hemfin.modules.imports.layout import Layout
 
 log = logging.getLogger("hemfin.imports.ai")
@@ -107,7 +107,7 @@ _CATEGORISE_TOOL: dict[str, Any] = {
                         "flag": {"type": "string", "enum": ["none", "transfer", "income"]},
                         "report_category": {
                             "type": "string",
-                            "enum": [c.key for c in PUBLIC_CATEGORIES],
+                            "enum": [c.key for c in REPORT_CATEGORIES],
                         },
                     },
                     "required": ["index", "merchant", "category_id", "flag"],
@@ -192,7 +192,7 @@ class HaikuImportAnalyzer:
         self, descriptions: list[str], categories: list[CategoryOption]
     ) -> list[dict[str, Any]]:
         cats = [{"id": c.id, "name": c.name, "kind": c.kind} for c in categories]
-        report_cats = [{"key": c.key, "name": c.name, "kind": c.kind} for c in PUBLIC_CATEGORIES]
+        report_cats = [{"key": c.key, "name": c.name, "kind": c.kind} for c in REPORT_CATEGORIES]
 
         async def one(start: int) -> list[dict[str, Any]]:
             chunk = [
