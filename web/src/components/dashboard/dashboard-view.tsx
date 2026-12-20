@@ -179,7 +179,7 @@ function Figures({ data, today }: { data: DashboardResponse; today: string }) {
         </h2>
         <p className="text-small text-muted-foreground">{monthLabel(data.month)}</p>
         {/* Side by side while they fit; a long amount wraps the second figure below instead of scrolling the page. */}
-        <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-4">
+        <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-4">
           <div className="min-w-0" data-testid="figure-spent">
             <dt className="text-small text-muted-foreground">Spent</dt>
             <dd>

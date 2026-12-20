@@ -24,14 +24,13 @@ test("dev server renders pages without prerender errors or the error overlay", a
   const { ids } = await seedHouseholds(USER, [
     { name: "The Lee family", role: "owner", members: [{ email: "jordan@example.test", display_name: "Jordan Kim", role: "admin" }] },
   ]);
-  const household = (section: string) => `/household/${ids[0]}/${section}`;
+  const household = (section: string) => (section ? `/household/${ids[0]}/${section}` : `/household/${ids[0]}`);
   const ROUTES = [
     ...PUBLIC_ROUTES,
     ...APP_ROUTES,
-    household("members"),
-    household("invitations"),
+    household(""),
     household("settings"),
-    "/household/00000000-0000-4000-8000-000000000000/members", // not found
+    "/household/00000000-0000-4000-8000-000000000000/settings", // not found
   ];
 
   for (const path of ROUTES) {
@@ -53,11 +52,11 @@ test("dev server renders pages without prerender errors or the error overlay", a
   }
 
   // The household pages are the real ones, not an error state.
-  await page.goto(household("members"));
+  await page.goto(household(""));
   await expect(page.getByRole("heading", { level: 1, name: "The Lee family" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Members (2)" })).toBeVisible();
-  await page.goto(household("invitations"));
-  await expect(page.getByRole("heading", { level: 2, name: "Invite someone" })).toBeVisible();
+  await page.goto(household("invitations")); // redirects to the household page with the pending list open
+  await expect(page.getByRole("button", { name: /^Pending invitations/ })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByTestId("invitations-empty")).toBeVisible();
   // The accept page: a token in the fragment is moved out of the address bar (signed in, unknown token: generic state).
   await page.goto("/");

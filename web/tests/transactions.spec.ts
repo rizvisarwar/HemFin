@@ -36,6 +36,12 @@ async function allTime(page: Page) {
   await expect(page.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
   await page.getByTestId("period").selectOption("all");
 }
+/** The empty state's "Add one by hand": the same Add menu as the header's (a sheet on a phone, a menu from md). */
+async function addByHand(page: Page, choice: "Spending" | "Earnings") {
+  await page.getByRole("button", { name: "Add one by hand" }).click();
+  if (isPhone(page)) await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: choice }).click();
+  else await page.getByRole("menuitem", { name: choice }).click();
+}
 const filtersToggle = (page: Page) => page.getByTestId("filter-toggle");
 
 // Seeds with fixed dates are read with "All time" (the default period is this month, whenever the suite runs).
@@ -594,7 +600,7 @@ test.describe("add spending", () => {
   test("client validation: messages under the fields, focus on the first, no request sent", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     const dlg = dialogOf(page, "Add spending");
     await expect(dlg.locator("#amount-hint")).toHaveText("Use a comma before the öre, like 12,50.");
     await dlg.getByLabel("Date", { exact: true }).fill("");
@@ -623,7 +629,7 @@ test.describe("add spending", () => {
   test("a server refusal and a lost connection show a message at the top; the values stay", async ({ page, context }, info) => {
     const { me, spaceId } = await setup(context, info);
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     const dlg = dialogOf(page, "Add spending");
     await dlg.getByLabel("Amount", { exact: true }).fill("12,50");
     await dlg.getByLabel("Category", { exact: true }).selectOption({ label: "Food" });
@@ -660,11 +666,11 @@ test.describe("add spending", () => {
   test("unsaved changes ask before closing; a clean form closes at once", async ({ page, context }, info) => {
     await setup(context, info);
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     const dlg = dialogOf(page, "Add spending");
     await dlg.getByRole("button", { name: "Cancel" }).click();
     await expect(dlg).toHaveCount(0);
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     await dlg.getByLabel("Amount", { exact: true }).fill("5");
     await dlg.getByRole("button", { name: "Cancel" }).click();
     const alert = page.getByRole("alertdialog", { name: "Discard changes?" });
@@ -680,7 +686,7 @@ test.describe("add spending", () => {
   test("the form fits the screen: no horizontal scroll, 44 px controls, centred dialog from md", async ({ page, context }, info) => {
     await setup(context, info, { household: true });
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     const dlg = dialogOf(page, "Add spending");
     await dlg.getByRole("button", { name: "More details" }).click();
     await expectNoHorizontalScroll(page);
@@ -737,7 +743,7 @@ test.describe("add earnings", () => {
   test("validation, a failed save and a household member", async ({ page, context }, info) => {
     const { me, spaceId, jordanId } = await setup(context, info, { household: true });
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add earnings" }).click();
+    await addByHand(page, "Earnings");
     const dlg = dialogOf(page, "Add earnings");
     await dlg.getByLabel("Received on").fill("");
     await dlg.getByRole("button", { name: "Save earnings" }).click();
@@ -767,7 +773,7 @@ test.describe("add earnings", () => {
   test("the form fits the screen: no horizontal scroll and 44 px controls", async ({ page, context }, info) => {
     await setup(context, info, { household: true });
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add earnings" }).click();
+    await addByHand(page, "Earnings");
     const dlg = dialogOf(page, "Add earnings");
     await expect(dlg.getByLabel("Amount", { exact: true })).toBeVisible();
     await expectNoHorizontalScroll(page);
@@ -1034,7 +1040,9 @@ test.describe("HEM-036 follow-ups", () => {
     await allTime(page);
     await rows(page).first().click();
     const dlg = dialogOf(page, "Edit spending");
-    await dlg.getByTestId("more-details").click();
+    // A record with a contract opens with More details already open.
+    const more = dlg.getByTestId("more-details");
+    if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
     await expect(dlg.getByLabel("Linked contract (optional)")).toHaveValue(ids[0]);
     await expect(dlg.getByLabel("Linked contract (optional)").locator("option:checked")).toHaveText("Old gym (cancelled)");
     const patch = page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/expenses/"));

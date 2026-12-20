@@ -8,7 +8,7 @@ const APP_ROUTES = [
   { path: "/transactions", h1: "Transactions" },
   { path: "/transactions?type=earnings", h1: "Transactions" },
   { path: "/contracts", h1: "Contracts" },
-  { path: "/household", h1: "Households" },
+  { path: "/household", h1: "Household" },
   { path: "/profile", h1: "Profile" },
   { path: "/settings", h1: "Settings" },
   { path: "/settings/earnings-sources", h1: "Earnings sources" },
@@ -228,10 +228,10 @@ test.describe("app shell", () => {
     for (const route of APP_ROUTES) {
       await page.goto(route.path);
       await expect(page.getByRole("heading", { level: 1, name: route.h1 })).toBeVisible();
-      // A fresh user has no data, so every list screen shows its empty state. Settings has none.
+      // A fresh user has no data, so every list screen shows its empty state. Settings and Profile have none (the addresses are a disclosure, minimal-ui.md 10.5).
       // Overview of an empty Personal space shows the upload prompt instead (HEM-034).
       if (route.path === "/dashboard") await expect(page.getByTestId("upload-prompt")).toBeVisible();
-      else if (route.path !== "/settings") await expect(page.locator("[data-slot=empty-state]").first()).toBeVisible();
+      else if (route.path !== "/settings" && route.path !== "/profile") await expect(page.locator("[data-slot=empty-state]").first()).toBeVisible();
       await expectNoHorizontalScroll(page);
     }
   });

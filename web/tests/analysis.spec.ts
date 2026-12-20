@@ -958,6 +958,7 @@ test.describe("HEM-034 follow-ups", () => {
       },
     });
     await page.reload();
+    await expect(page.getByRole("button", { name: "Choose file" })).toBeEnabled(); // hydrated: a file chosen before that is lost
     await analyseToReport(page);
     await page.getByTestId("save").click();
     await expect(page.getByTestId("import-done")).toBeVisible();
