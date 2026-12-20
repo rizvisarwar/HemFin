@@ -13,7 +13,7 @@ describe("hidden routes (minimal-ui.md M3)", () => {
   });
 
   it("shows a route once its own flag is on, and no other", () => {
-    const on = readFeatures({ NEXT_PUBLIC_FEATURE_NOTIFICATIONS: "true" });
+    const on = readFeatures({ FEATURE_NOTIFICATIONS: "true" });
     assert.equal(isHiddenPath("/notifications", on), false);
     assert.equal(isHiddenPath("/reports", on), true);
   });

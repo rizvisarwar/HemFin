@@ -34,37 +34,36 @@ function Event({ event, today }: { event: DashboardEventResponse; today: string 
   const { calendarDate } = useFormat();
   const Icon = EVENT_ICON[event.type];
   const chip = dueChip(event.type, daysUntil(event.date, today));
-  // Below xl: a stacked card. From xl: one row of fixed columns (the wrapper "contents" lets its
-  // children join the grid, and `order` puts the columns in the spec's order).
+  // A stacked card at every width (the main column is 672 px, too narrow for a row of fixed columns).
   return (
     <li
       data-testid="upcoming-event"
-      className="min-w-0 rounded-lg border border-border bg-card p-4 xl:grid xl:grid-cols-[14rem_minmax(0,1fr)_8rem_8rem_minmax(0,14rem)] xl:items-center xl:gap-x-4 xl:rounded-none xl:border-0 xl:border-b xl:bg-transparent xl:px-0 xl:py-3 xl:last:border-b-0"
+      className="min-w-0 rounded-lg border border-border bg-card p-4"
     >
-      <div className="flex items-start justify-between gap-3 xl:contents">
-        <span className="inline-flex items-center gap-2 text-body-strong xl:order-1">
+      <div className="flex items-start justify-between gap-3">
+        <span className="inline-flex items-center gap-2 text-body-strong">
           <Icon aria-hidden="true" className="size-4 shrink-0" />
           {EVENT_LABEL[event.type]}
         </span>
-        <span className="shrink-0 whitespace-nowrap text-small text-muted-foreground xl:order-3 xl:text-foreground">
+        <span className="shrink-0 whitespace-nowrap text-small text-muted-foreground">
           {calendarDate(event.date)}
         </span>
       </div>
       <Link
         href={`/contracts/${event.contract_id}`}
-        className="mt-1 flex min-h-11 min-w-0 items-center text-body text-primary underline-offset-4 hover:underline xl:order-2 xl:mt-0"
+        className="mt-1 flex min-h-11 min-w-0 items-center text-body text-primary underline-offset-4 hover:underline"
       >
         <span className="line-clamp-2 break-words">{event.contract_name}</span>
       </Link>
       {event.amount ? (
-        <div className="whitespace-nowrap xl:order-4 xl:text-right">
+        <div className="whitespace-nowrap">
           <MoneyText amount={event.amount.amount} currency={event.amount.currency} />
         </div>
       ) : (
-        <div aria-hidden="true" className="hidden xl:order-4 xl:block" />
+        <div aria-hidden="true" className="hidden" />
       )}
       {chip ? (
-        <div className="mt-2 xl:order-5 xl:mt-0 xl:text-right">
+        <div className="mt-2">
           <DueChip tone={chip.tone}>{chip.text}</DueChip>
         </div>
       ) : null}
@@ -74,7 +73,7 @@ function Event({ event, today }: { event: DashboardEventResponse; today: string 
 
 function Upcoming({ data, today }: { data: DashboardResponse; today: string }) {
   return (
-    <section aria-labelledby="upcoming-heading" className="min-w-0 md:col-span-1 xl:col-span-3" data-testid="upcoming">
+    <section aria-labelledby="upcoming-heading" className="min-w-0 md:col-span-1" data-testid="upcoming">
       <h2 id="upcoming-heading" className="mb-3 text-h2">
         Next 30 days
       </h2>
@@ -91,7 +90,7 @@ function Upcoming({ data, today }: { data: DashboardResponse; today: string }) {
           />
         </HemCard>
       ) : (
-        <ul className="space-y-3 xl:space-y-0 xl:rounded-lg xl:border xl:border-border xl:bg-card xl:px-5">
+        <ul className="space-y-3">
           {data.upcoming.map((e) => (
             <Event key={`${e.type}-${e.contract_id}-${e.date}`} event={e} today={today} />
           ))}
@@ -150,7 +149,7 @@ export function DashboardView({ data, today }: { data: DashboardResponse; today:
         }
       />
       <div data-testid="dashboard">
-        <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 md:gap-6">
           <StatCard
             title="Spent this month"
             value={<MoneyText amount={spent.amount} currency={spent.currency} size="lg" />}
@@ -174,7 +173,7 @@ export function DashboardView({ data, today }: { data: DashboardResponse; today:
                 ? "No income this month yet. Record some to see it here."
                 : `Received in ${month}`
             }
-            className="md:col-span-1 md:self-start xl:self-auto"
+            className="md:col-span-1 md:self-start"
           />
           <Upcoming data={data} today={today} />
         </div>
@@ -201,11 +200,11 @@ export function DashboardSkeleton() {
         Loading your summary
       </p>
       <Skeleton className="mb-6 h-8 w-48" />
-      <div className="grid gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 md:gap-6">
         <Skeleton className="h-32 w-full" />
         <Skeleton className="h-32 w-full" />
         <Skeleton className="h-32 w-full" />
-        <div className="space-y-3 md:col-span-1 xl:col-span-3">
+        <div className="space-y-3 md:col-span-1">
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />

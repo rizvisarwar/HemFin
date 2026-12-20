@@ -42,6 +42,7 @@ const TEXT_PAIRS: [string, string, number][] = [
   ["warm", "background", 4.5],
   ["warm", "card", 4.5],
   ["warm", "warm-subtle", 4.5],
+  ["warm", "accent", 4.5], // link text on a hovered row (switcher footer links)
   ["destructive", "background", 4.5],
   ["destructive", "destructive-subtle", 4.5],
   ["destructive-foreground", "destructive", 4.5],

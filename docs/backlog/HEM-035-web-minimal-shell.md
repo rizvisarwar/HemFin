@@ -8,8 +8,9 @@ Apply the minimal, Claude-desktop-inspired look and the reduced navigation from 
 ## Acceptance criteria
 - [ ] New design tokens (light and dark), typography (Source Serif 4 headings and Inter UI via `next/font`, no third-party script), spacing, radius, no shadows on cards, popovers and dialogs, icon stroke 1.75. Update `docs/design/design-system.md` where the spec says so.
 - [ ] Shell and navigation per section 8: four destinations (Overview, Transactions, Contracts, Household) plus an account menu; bottom bar on phones, rail at 768 px, sidebar at 1280 px (collapsed or expanded state in the `hemfin-sidebar` cookie), no desktop top bar, space switcher and account button in the sidebar.
-- [ ] Feature flags: `/notifications`, `/reports`, `/suggestions` and `/assistant` are hidden from the nav and return 404 while their flag is off. `/documents` and its nav entry are deleted. The notifications bell is removed from the top bar until HEM-027 ships. Redirects as listed in spec 10.2 (`/expenses`, `/income`, `/income/sources` and household tabs point to their new homes; keep the old routes as redirects). A Settings page hosts what the spec moves there (profile, addresses, sign out).
-- [ ] Components restyled per section 9 (buttons, inputs, cards, tables to card lists, dialogs, tags). Existing screens keep working with the new tokens; deeper per-screen simplification is HEM-037.
+- [ ] Feature flags: `/notifications`, `/reports`, `/suggestions` and `/assistant` are hidden from the nav and return 404 while their flag is off. `/documents` and its nav entry are deleted. The notifications bell is removed from the top bar until HEM-027 ships. Redirects as listed in spec 10.2 (`/expenses`, `/income`, `/income/sources` point to their new homes as 308s). A Settings page per spec 8.6, 10.5 and 10.6: Appearance and Earnings sources; Profile is reached from the account menu; sign out is in the account menu. *(Amended 2026-12-20 by the PM: the household tab redirects move to HEM-037, and the Settings wording follows the spec, not the earlier text "profile, addresses, sign out".)*
+- [ ] Components restyled per section 9 (buttons, inputs, cards, dialogs, tags). Existing screens keep working with the new tokens; deeper per-screen simplification, including replacing `data-table.tsx` with row lists, is HEM-037. *(Amended 2026-12-20 by the PM.)*
+- [ ] Signed-out landing `/` is the wordmark, one sentence and one "Continue with Google" button, no hero, cards, header links or API status pill; signed-in visitors go to Overview. *(Added 2026-12-20 by the PM after design review.)*
 - [ ] No horizontal scroll at 375, 768 and 1280 px, 44 px targets, AA contrast in both themes. Playwright specs updated for the new shell and routes; lint, unit tests and build pass. Screenshots under `web/test-results/screenshots/hem035/`.
 
 ## Handoff log
@@ -39,6 +40,25 @@ PR: see the PR for branch `hem-035-minimal-shell` (number in the PM report).
 **Verify**: `cd web && npm run lint && npm test && npm run build && npx playwright test` (all pass: 142 unit tests, Playwright all three projects).
 
 **Follow-ups**: drop the temporary transactions page (HEM-036); household redirects (HEM-037); fold the spec's profile disclosures (HEM-037).
+
+### 2026-12-20, Engineer (Sonnet 5.5): round 2 (review round 1 findings)
+
+PM decisions recorded (also in `docs/design/minimal-ui.md`, "Amendments", and the AC above): (a) tables deferred to HEM-037, which now replaces every `data-table.tsx` use; (b) 960 px column only as a scoped exception; (c) household tab redirects deferred to HEM-037; (d) Settings follows spec 8.6, 10.5, 10.6. HEM-037's ticket has the carried-over items.
+
+- Reviewer 1 (tables): deferred by PM to HEM-037, amended in both tickets and spec 9.5 note.
+- Reviewer 2 (960 px): main column is 672 px everywhere. Only `/contracts`, `/household`, `/profile` and `/settings/earnings-sources` opt in to 960 px from xl, through `WIDE_COLUMN_PREFIXES` in `app-shell.tsx` (dated exception note in spec 7.2). Overview, Settings and Transactions are 672. To make Overview fit I removed the dashboard's xl-only row and 3-column grids (stacked cards at every width).
+- Reviewer 3 (household redirects): deferred to HEM-037, AC amended.
+- Reviewer 4 (404 page): added `app/not-found.tsx` (wordmark, "Page not found", button to Overview); the proxy rewrite keeps the 404 status and renders it. Comment fixed. Tests check status and the heading for hidden routes and an unknown URL.
+- Reviewer 5 (flag prefix): flags are now `FEATURE_*`, server-side only; `features.ts`, `.env.example`, tests and docs renamed.
+- Reviewer 7: deleted `count-badge.tsx` (also deleted the unused API status badge and `lib/api-health` with its test, now that the landing page no longer shows it; unit tests 142 to 137).
+- Reviewer 8: empty-state assertions restored for every destination in the smoke spec (Settings has none).
+- Reviewer 9: `warm` on `accent` added to `contrast.test.ts`.
+- Reviewer 6, 10, 11 skipped as agreed (10 and the spinner noted in HEM-037).
+- Designer 1 (landing): `/` is now the wordmark, one sentence ("See where your money goes.") and the existing Google button (default `next`, so Overview). No hero, cards, header links or API pill. Signed-in visitors are redirected to Overview by the proxy. Tests: landing content, signed-in redirect.
+- Designer 2 (screenshots): the smoke test "screens for design review" captures Overview, Transactions, Contracts, Household, Household members, Household invitations, Profile, Settings and Earnings sources, light and dark, at all three projects: `web/test-results/screenshots/hem035/<phone|tablet|desktop>/<name>-<light|dark>.png` with names `overview`, `transactions`, `contracts`, `household`, `household-members`, `household-invitations`, `profile`, `settings`, `earnings-sources`, plus `landing`, `sign-in`, `account-menu`, `sidebar-collapsed` or `sidebar-expanded`.
+- Designer 8 nits: the Segmented selected item now has a visible `--input` border (checked in dark in the settings test); `cn()` was dropping `text-page-title`, `text-section-title` and `text-card-title` next to a colour class (they were not registered with tailwind-merge), which is why the account sheet title was not serif; fixed in `lib/utils.ts` and asserted (h2, serif); the phone space-switcher pill now sizes to its content (max 176 px, name cut at 14 characters).
+
+**Verify**: `cd web && npm run lint && npm test && npm run build && npx playwright test`.
 
 ## Review
 

@@ -36,16 +36,36 @@ async function shot(page: Page, info: TestInfo, name: string) {
 const width = async (locator: ReturnType<Page["locator"]>) => Math.round((await locator.boundingBox())!.width);
 
 test.describe("public pages", () => {
-  test("landing page renders and tolerates an unreachable API", async ({ page }, info) => {
+  test("landing page is the wordmark, one sentence and one Continue with Google button", async ({ page }, info) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Household finances, calm and in one place.");
-    // The streamed result replaces the "checking" fallback, so wait for the final state.
-    const badge = page.locator('[data-testid="api-status"][data-status="offline"]');
-    await expect(badge).toBeVisible();
-    await expect(badge).toContainText("API status: offline");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("See where your money goes.");
+    await expect(page.getByRole("link", { name: "HemFin home" })).toBeVisible();
+    const google = page.getByTestId("google-button");
+    await expect(google).toHaveText("Continue with Google");
+    expect((await google.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // Nothing else: no hero copy, feature cards, other buttons or links, API status pill.
+    await expect(page.getByRole("main")).toHaveText("See where your money goes.Continue with Google");
+    await expect(page.getByRole("button")).toHaveCount(1);
+    await expect(page.locator("a:not([href^='#'])")).toHaveCount(1); // the wordmark (the skip link is the other anchor)
+    await expect(page.getByTestId("api-status")).toHaveCount(0);
+    await expect(page.getByText(/Create a free account|API status/)).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     await shot(page, info, "landing");
     await snap(page, info, "hem035", "landing");
+  });
+
+  test("a signed-in visitor to / is sent to Overview", async ({ page, context }) => {
+    await signInAs(context);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  });
+
+  test("the 404 page is the styled app page and keeps the status", async ({ page }) => {
+    const response = await page.goto("/no-such-page");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Go to Overview" })).toBeVisible();
   });
 
   test("sign-in page renders", async ({ page }, info) => {
@@ -140,6 +160,7 @@ test.describe("app shell", () => {
   test("the sidebar choice is kept in the hemfin-sidebar cookie and read on the server", async ({ page, context }, info) => {
     test.skip(info.project.name === "phone", "the sidebar is md and up");
     await page.goto("/dashboard");
+    await page.waitForLoadState("networkidle"); // the toggle handler exists once hydrated
     const sideNav = page.getByTestId("side-nav");
     const toggle = sideNav.getByTestId("sidebar-toggle");
     const cookie = async () => (await context.cookies()).find((c) => c.name === "hemfin-sidebar")?.value;
@@ -204,14 +225,39 @@ test.describe("app shell", () => {
     expect(style.width).toBeGreaterThan(0);
   });
 
-  test("every destination renders without horizontal scroll", async ({ page }, info) => {
+  test("every destination renders an empty state (where it has one) without horizontal scroll", async ({ page }) => {
     for (const route of APP_ROUTES) {
       await page.goto(route.path);
       await expect(page.getByRole("heading", { level: 1, name: route.h1 })).toBeVisible();
+      // A fresh user has no data, so every list screen shows its empty state. Settings has none.
+      if (route.path !== "/settings") await expect(page.locator("[data-slot=empty-state]").first()).toBeVisible();
       await expectNoHorizontalScroll(page);
     }
-    await page.goto("/settings");
-    await snap(page, info, "hem035", "settings");
+  });
+
+  // Screenshots for design review (HEM-035): light and dark at 375, 768 and 1280 px, under
+  // test-results/screenshots/hem035/<project>/.
+  test("screens for design review", async ({ page, context }, info) => {
+    test.setTimeout(180_000);
+    await context.clearCookies();
+    const { spaceId } = await setup(context, info, { household: true });
+    const screens: [string, string][] = [
+      ["/dashboard", "overview"],
+      ["/transactions", "transactions"],
+      ["/contracts", "contracts"],
+      ["/household", "household"],
+      [`/household/${spaceId}/members`, "household-members"],
+      [`/household/${spaceId}/invitations`, "household-invitations"],
+      ["/profile", "profile"],
+      ["/settings", "settings"],
+      ["/settings/earnings-sources", "earnings-sources"],
+    ];
+    for (const [path, name] of screens) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      await expectNoHorizontalScroll(page);
+      await snap(page, info, "hem035", name);
+    }
   });
 
   test("can navigate with the visible navigation", async ({ page }, info) => {
@@ -250,6 +296,12 @@ test.describe("app shell", () => {
     const menu = phone ? page.getByRole("dialog", { name: "Account" }) : page.getByRole("menu", { name: "Account" });
     await expect(menu).toBeVisible();
     await expect(menu).toContainText("Alex Lee");
+    if (phone) {
+      // The sheet title is an h2 in the serif section-title style (minimal-ui.md 9.8).
+      const title = menu.getByRole("heading", { level: 2, name: "Account" });
+      await expect(title).toBeVisible();
+      await expect(title).toHaveCSS("font-family", /Source Serif/);
+    }
     await expect(menu).toContainText(me.email);
     await expect(menu.getByRole(phone ? "link" : "menuitem", { name: "Profile" })).toHaveAttribute("href", "/profile");
     await expect(menu.getByRole(phone ? "link" : "menuitem", { name: "Settings" })).toHaveAttribute("href", "/settings");
@@ -282,6 +334,11 @@ test.describe("app shell", () => {
     await group.getByRole("radio", { name: "Dark" }).click();
     await expect(page.locator("html")).toHaveClass(/dark/);
     await expect(group.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+    // The selected item is marked by a visible border as well as its fill, also in dark.
+    const border = await group.getByRole("radio", { name: "Dark" }).evaluate((el) => getComputedStyle(el).borderTopColor);
+    const unselected = await group.getByRole("radio", { name: "Light" }).evaluate((el) => getComputedStyle(el).borderTopColor);
+    expect(border).not.toBe(unselected);
+    expect(border).toBe("rgb(126, 120, 108)"); // --input in dark, 3:1 against the paper
     // Dark paper and ink from the tokens (#1B1A17 on #EDEAE3).
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(27, 26, 23)");
     await expect(page.locator("body")).toHaveCSS("color", "rgb(237, 234, 227)");
@@ -372,6 +429,7 @@ test.describe("hidden and removed routes", () => {
     test(`${path} returns 404`, async ({ page }) => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(404);
+      await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible(); // the styled app page
     });
   }
 

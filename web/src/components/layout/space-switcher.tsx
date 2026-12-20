@@ -154,7 +154,7 @@ export function SpaceSwitcher({
         }}
         className={cn(
           "inline-flex h-11 items-center gap-2 rounded-full border border-border px-3 text-small font-medium text-foreground transition-colors duration-150 ease-out",
-          sidebar ? "w-full sb-closed:size-11 sb-closed:justify-center sb-closed:px-0" : "w-full max-w-44",
+          sidebar ? "w-full sb-closed:size-11 sb-closed:justify-center sb-closed:px-0" : "max-w-44",
           active.type === "personal" ? "bg-personal-subtle" : "bg-household-subtle",
         )}
       >

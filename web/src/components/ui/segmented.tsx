@@ -62,7 +62,7 @@ export function Segmented<T extends string>({ label, options, value, onValueChan
             className={cn(
               "inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg border px-3 text-body transition-colors duration-150 ease-out",
               selected
-                ? "border-border bg-card font-medium text-foreground"
+                ? "border-input bg-card font-medium text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >

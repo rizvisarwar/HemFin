@@ -15,10 +15,10 @@ describe("readFeatures", () => {
 
   it("turns a flag on only for the exact string true", () => {
     const f = readFeatures({
-      NEXT_PUBLIC_FEATURE_NOTIFICATIONS: "true",
-      NEXT_PUBLIC_FEATURE_REPORTS: "1",
-      NEXT_PUBLIC_FEATURE_SUGGESTIONS: "TRUE",
-      NEXT_PUBLIC_FEATURE_ASSISTANT: "",
+      FEATURE_NOTIFICATIONS: "true",
+      FEATURE_REPORTS: "1",
+      FEATURE_SUGGESTIONS: "TRUE",
+      FEATURE_ASSISTANT: "",
     });
     assert.equal(f.notifications, true);
     assert.equal(f.reports, false);
