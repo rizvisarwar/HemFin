@@ -36,3 +36,49 @@ Expenses and income appear in one "Transactions" list (spec section 10.2, Q8, Q1
 - The Contracts view still uses `DataTable` (HEM-037).
 
 ## Review
+
+### 2026-12-20, Reviewer (Haiku 5.5): Round 1
+
+**Verdict: CHANGES_REQUESTED**
+
+Checked: `require_space_member` and 404 for strangers (incl. foreign `contract_id`/`category_id`), merged order and keyset cursor, filters, Decimal output, RFC 7807, migration 0010 (upgrade, downgrade, round trip, default and CHECK), openapi/client drift, removed code, redirects, dialog wording, Playwright coverage.
+
+**Verification run (clone of PR head e1ef9e1, Postgres 16, `alembic upgrade head` first)**
+- `uv run ruff check .`: pass. `ruff format --check .`: pass. `mypy src`: pass. `pytest`: 347 passed.
+- EXPLAIN ANALYZE on 20,000 expenses and 5,000 income entries: both sides use the new composite indexes with LIMIT, about 0.1 ms, no full sort.
+- `npm run check:api-drift`: pass. `npm ci`, `npm run lint`, `npm test` (141 pass), `npm run build`: pass.
+- Playwright full suite, all projects: 817 passed, 17 skipped (all skips are project-conditional and pre-existing). Transactions and smoke specs are included in that run.
+- `npx playwright test -c playwright.dev.config.ts`: 1 passed.
+
+**Findings**
+
+1. **blocking** `api/src/hemfin/modules/transactions/service.py`, `decode_cursor`: a forged cursor returns 500, not 422. Repro: a cursor of `["0001-01-01", "0001-01-01T00:00:00+01:00", <uuid>]` or `["9999-12-31", "9999-12-31T23:59:59-23:59", <uuid>]` raises OverflowError on the UTC conversion and then asyncpg DataError, giving a 500 problem+json. Fix: call `created_at = created_at.astimezone(UTC)` inside the existing try, so the overflow becomes 422. Add both cases to `test_bad_input_is_422`. Core `pagination.decode_cursor` has the same pattern (not run against the old routes).
+
+2. **blocking** Period select (`web/src/components/transactions/transactions-view.tsx` and `web/src/lib/transactions/transactions.ts`, `periodOptions`): spec 10.2 requires "This month", "Last 3 months", "This year", "All time". The build offers 12 single months plus All time. Needs a PM decision: either add `from`/`to` to the API and offer the spec's options, or amend 10.2. The engineer flagged this too.
+
+3. **blocking** Delete copy (`expense-form-dialog.tsx` and `entry-form-dialog.tsx`, ConfirmDialog description): spec 9.8 and 10.2 say "It is removed from your totals. You cannot undo this." The code says "It cannot be undone." Use the spec sentence, or get a PM decision to keep the amount-and-date line with the spec sentence.
+
+4. **blocking** Test gap: no test edits a contract-linked expense and checks that `contract_id` and `member_user_id` survive the save. The old suite's contract test covered add only. Add an edit case in `web/tests/transactions.spec.ts` under "edit and delete". The code path (`toExpenseDraft` → `initialValues` → `updateExpense`) looks correct on reading.
+
+5. **nit** `api/src/hemfin/modules/transactions/schemas.py`, `TransactionCategory`: for income it carries the income source name as `category.name` with `id: null`. This works but is leaky. Consider a dedicated `income_source: {id, name}` field in a follow-up.
+
+6. **nit** `service.py` re-implements the cursor codec that `core/pagination.py` already has. Reuse or extend the core helper instead.
+
+7. **nit** Migration 0010 leaves `ix_expenses_space_id_spent_on (space_id, spent_on, id)` largely redundant with the new composite index. Decide whether to drop it.
+
+8. **nit** `web/src/components/finance/month-groups.tsx` now holds only `RecordCardButton` and `RecordRowButton`, used by the earnings sources view. Rename or move the file.
+
+9. **nit** Contract filter: spec M8 says the contract filter is removed from the list, but spec 16.4 and the contract page link need `contract_id`. The engineer kept it as a chip. Ask the PM to reconcile M8 with 16.4.
+
+10. **nit** Dropped copy from the old suite: the contract name in the expense row (not in spec 10.2) and the "Category unavailable" state (the API now supplies names). Confirm both are intentional.
+
+11. **nit** Empty state uses "Add spending" and "Add earnings" instead of spec 10.2's "Upload a file" and "Add one by hand". The commented code defers this to HEM-034. Confirm with the PM.
+
+12. **nit** `transactions-view.tsx` lines 301–349: the dialog props are indented two spaces too far. Run the formatter.
+
+13. **nit, unverified** The contract select in the expense form lists active contracts only. Editing an expense linked to a cancelled contract may show "No contract" while the link is kept on save. Check in a browser.
+
+**Migration (HEM-029 reconciliation)**
+- 0010 here: `source` Text, server default `manual`, NOT NULL, CHECK `ck_{table}_source` `IN ('manual','import')` on expenses and income_entries, plus the composite indexes. Upgrade, downgrade, and re-upgrade all pass. Existing rows read `manual`. The CHECK rejects `bank`.
+- HEM-029's 0010 (`20261209_0010_bank_import.py`) defines `source` identically on the same two tables (same default, NOT NULL, CHECK name and values), so the models are compatible. It also adds `source` to contracts and income_sources and creates `import_batches`.
+- Clean reconciliation: renumber HEM-029's migration to 0011 with `down_revision = "0010"`. Drop its expenses and income_entries parts, keep contracts and income_sources, and keep `import_batches`. Its models then match this branch's `source` on those two tables.
