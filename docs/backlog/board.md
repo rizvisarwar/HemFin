@@ -12,6 +12,7 @@ Full scope of each phase: `docs/PROJECT_PLAN.md`, section 4.
 | 4 | Documents | **Dropped for the POC** (user, 2026-11-27): no document storage; manual entry instead. |
 | 5 | Notifications | **In progress** (HEM-025 to HEM-027). In-app only: no email or digest (user, 2026-11-27). The user approved the start on 2026-11-27. |
 | 5b | Quick start import | **Proposed** (HEM-028 to HEM-030). Bank CSV import, read and categorised by AI (Haiku) with an approve/reject step, so users don't enter expenses by hand. Needs `ANTHROPIC_API_KEY` on Render. HEM-028 spec merged (#43). HEM-029 and HEM-030 next. |
+| 5c | Minimal UI and public analysis | **Design** (HEM-032). Owner feedback: too many features. Four destinations, placeholders hidden, warm-neutral UI, and a no-login upload at `/` that produces an Earnings and Expenses report and offers to save it after Google sign-in. Spec only so far. |
 | 6 | Reports & Forecast | Not started |
 | 7 | Agent platform + Savings Agent | Not started |
 | 8 | Contract Analysis Agent | Later. The file is processed in memory and never stored; only approved fields are saved. |
@@ -96,6 +97,14 @@ Order: HEM-017, HEM-018 and HEM-020 run in parallel. HEM-019 follows HEM-018. Th
 | HEM-028 | Design spec: bank CSV import | Designer | Done | #43 |
 | HEM-029 | API: bank CSV import, AI analyse and commit (PM security review) | Engineer | Todo | |
 | HEM-030 | Web: import flow and dashboard entry points | Engineer | Todo | |
+
+## Phase 5c tickets
+
+Minimal UI (Part A) and the public analysis journey (Part B). Spec first. The web and API tickets are numbered after the PM reviews the spec's open questions.
+
+| Ticket | Title | Owner | Status | PR |
+|---|---|---|---|---|
+| HEM-032 | Design spec: minimal UI and public analysis | Designer | In Review | |
 
 ## Phase 5 tickets
 
