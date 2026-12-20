@@ -114,3 +114,61 @@ Three blocking findings. The privacy, authorisation, sign-in gating and save-nam
 - HEM-029 duplicate detection (`_is_existing`, `_existing_keys`, `_dup_key`, `rules.py`) is untouched. The service diff only adds report and category lines.
 - Dependencies: `openpyxl==3.1.5` and `defusedxml==0.7.1` are pinned in `pyproject.toml` and `uv.lock`. `types-openpyxl` is a dev dependency. No new env vars, no secrets, `.env.example` unchanged, and no model change, so no migration is needed.
 - Client regenerated: `check:api-drift` passes.
+
+### 2026-12-20, Round 2 (Reviewer, Haiku 5.5): CHANGES_REQUESTED
+
+One blocking finding: a worksheet row with millions of empty cells still bypasses the cost bound. Round 1 items 1 (transfers) and 3 (limit before parsing) are fixed and verified. Item 2 is fixed for the shared-string and numeric cases, but not for this case.
+
+**Measured over HTTP** (real app under uvicorn, test JWKS, fake analyzer; hostile files built from raw OOXML parts by the reviewer; each server in a Job Object with a 512 MB process memory limit; CPU and peak working set measured on the server process only; a fresh server per case). Idle server working set is about 128 MB.
+
+| Case (file size) | HTTP result | Server CPU | Peak working set |
+|---|---|---|---|
+| 01 shared string 1,000,000 chars, 22,000x36 cells (62 KB) | 422 too_complex, 5.3 s | 5.5 s | 162 MB |
+| 02 numeric 27,000x32 (185 KB) | 422 too_many_rows, 5.2 s | 5.1 s | 156 MB |
+| 03 ten sheets of 15,000 blank rows (6 KB) | 422 too_many_rows, 1.1 s | 1.1 s | 161 MB |
+| 04 zip bomb, 120 MB padding part (125 KB) | 422 unreadable_excel, 0.3 s | 0.3 s | 153 MB |
+| 05 shared string referenced by 50,000x12 cells (61 KB) | 422 too_complex, 4.0 s | 4.0 s | 165 MB |
+| 06 CSV with one 850,000-char cell (850 KB) | 422 field_too_long, 0.3 s | 0.2 s | 159 MB |
+| 07 sparse row 1,048,576 (2 KB) | 422 too_many_rows, 0.4 s | 0.4 s | 153 MB |
+| 08 25,000 rows, empty cell at XFD (120 KB) | 422 no_rows, 0.9 s | 0.9 s | 158 MB |
+| 11 25,000 rows, value plus empty XFD cell (275 KB) | 422 too_many_rows, 0.8 s | 0.7 s | 157 MB |
+| 12 5,000 rows of 1,000-char descriptions (33 KB) | 200 (passes budget), 5.6 s | 5.4 s | 190 MB |
+| **13 one row of 3,000,000 empty cells (14 KB), 512 MB cap** | 422 unreadable_excel, 14.8 s | **14.8 s** | **530 MB (cap reached)** |
+| 13 same file, 4 GB cap | 422 too_complex, 17.9 s | 17.7 s | **1,075 MB** |
+| **14 one row of 1,000,000 empty cells (6 KB), 512 MB cap** | 422 no_rows, 6.4 s | **6.3 s** | **461 MB** |
+| 30 uploads of 01, same user and space | 5 x 422 (4.7 to 5.0 s each), then 25 x 429 rate_limited (0.19 s each, Retry-After 3572 to 3576) | 23.9 s total | 164 MB |
+
+Sub-100 KB files 13 and 14 exceed the owner's thresholds (about 10 s CPU or 200 MB) by 1.5x to 5x. Case 13 hit the 512 MB cap, so the parser raised a MemoryError that the generic `except Exception` turned into a 422 `unreadable_excel`. On a real 512 MB instance the outcome could be an out-of-memory kill rather than a 422. The reason is in the next finding. (The MemoryError explanation is inferred from the 422 code and the cap; the peaks are measured.)
+
+**Blocking**
+
+1. `api/src/hemfin/modules/analysis_report/xlsx.py` `_sheet_csv` (the `ws.iter_rows` loop, about line 203) and `_Budget.row` (about line 157). The budget is checked only after openpyxl has built a whole row. A row with 1,000,000 empty cells is built before the first `yield`: traced in-process (tracemalloc slows the run), the first row arrives after about 20 s of CPU and 305 MB of traced allocations; the untraced server run of the whole file took 6.3 s (case 14). The 5 s guard, the cell budget and the row budget therefore never run before the cost is paid. Expected fix: bound the cell count before openpyxl materialises a row. For example, in `_scan_zip` (or a bounded streaming pre-pass over each `xl/worksheets/*.xml` entry) count cell start tags, and refuse with `too_complex` when a row has more than `MAX_COLUMNS` cells or the workbook has more than `MAX_CELLS`. Add a test with a one-row sheet of 1,000,000 empty cells. It should assert a fast 422 and a `tracemalloc` peak bound, as the existing shared-string test does. The round 2 tests do not cover this shape, which is why it passed.
+
+**Non-blocking**
+
+2. `xlsx.py` `MAX_CHARS = 6_000_000`. Case 12 is a 33 KB workbook with 5 M characters of text. It passes and returns 200 after 5.4 s and 190 MB. A CSV can never carry that much text (900 KB cap), so the xlsx path is more permissive than the CSV path. Suggest setting `MAX_CHARS` near the CSV cap (about 900,000), and rerunning case 12. Under the thresholds but close on memory.
+3. Event loop: the parse runs in `asyncio.to_thread` (`service.py:268`), so the loop is not blocked. During a 5 s parse, a cheap `/health/ready` probe had a median of 551 ms and a maximum of 611 ms, against about 190 ms idle. That is CPU and GIL contention, not a stall. No change needed. Worth knowing for a single-CPU instance.
+4. Still open from round 1 (item 12): the PR diff is 78 files (`gh pr diff 57 --name-only`) because the stacked base lacks `main` commits #55 and #56. Merge `origin/main` (or land #45 first) before merge. Do not force-push.
+5. Owner decision to confirm: the per-user limit (5 per hour, also per space) is the only cap on parse CPU, and there is no global cap. One account costs about 25 s of server CPU per hour (case 01). Several accounts multiply that. Confirm the risk is accepted.
+6. Flake (nit): one of two full runs gave 488 passed and 1 error at teardown of `tests/test_api.py::test_ready_ok_with_db` ("attached to a different loop"). The final run was clean, and the file passes alone (26 passed). The file is unchanged this round, so this is not from this ticket's code as far as I can tell. Watch for it in CI.
+
+7. Nit: `tests/test_analysis_hostile.py::test_large_numeric_sheet_hits_the_budget` takes 16.8 s in the suite, most of it building the workbook in the test. The reader itself is capped at 5 s. Build a smaller fixture, or document why it is that size.
+
+**Checked and OK**
+- **Transfers excluded from `report`:** CSV control and xlsx control both give `counts` 2 transactions, 1 expense, 1 earning; expenses 100.50, earnings 28500.00. The possible-transfer row (5000.00, `included_by_default: false`) appears only in `summary` (expenses 5100.50), as the PM accepted. Category totals equal section totals exactly (Decimal, 2 dp).
+- **Rate limit before read:** 429 on request 6 with `Retry-After`, about 0.19 s each, no parsing (see the table).
+- **Access:** stranger gets 404; no token gets 401; missing consent gets 422 `consent_required`. The OpenAPI inventory has 32 paths: none outside `/api/v1` (except health), none named public or anonymous. The only import routes are `analyze` and `commit`, both under `/spaces/{space_id}`.
+- **HEM-029 duplicate logic:** `api/src/hemfin/modules/imports/rules.py` has no diff against `hem-029-import-api`. The `service.py` hunks touch only the xlsx branch, the report and the category plumbing. `_is_existing`, `_existing_keys` and `_dup_key` are unchanged.
+- **Secrets and config:** no secret-like strings in the added lines (keys, private keys, JWTs, DB URLs with passwords). No new env vars, so `.env.example` is unchanged. `openpyxl==3.1.5` and `defusedxml==0.7.1` are pinned in `pyproject.toml` and `uv.lock`.
+- **API drift:** `npm run check:api-drift` passes, and the tree is clean after regeneration.
+
+**Tests run (round 2)** in a throwaway clone at `C:\t\r2`, Postgres 16 in a scratch container (trust auth, no password), `alembic upgrade head` before pytest:
+- `alembic upgrade head`: pass.
+- `uv run ruff check .`: pass.
+- `uv run ruff format --check .`: pass (111 files).
+- `uv run mypy src`: pass (78 source files).
+- `uv run pytest` (full, first run): 488 passed, 1 error (item 6).
+- `uv run pytest tests/test_api.py`: 26 passed.
+- `uv run pytest` (full, final run): 488 passed, 0 errors, 3 warnings (564 s).
+- `npm ci --ignore-scripts`, then `npm run check:api-drift` with `uv` on PATH: pass ("API client is up to date.").
+- Playwright: not run (no UI in this ticket).
