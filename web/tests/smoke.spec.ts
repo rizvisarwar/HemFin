@@ -8,7 +8,7 @@ const APP_ROUTES = [
   { path: "/transactions", h1: "Transactions" },
   { path: "/transactions?type=earnings", h1: "Transactions" },
   { path: "/contracts", h1: "Contracts" },
-  { path: "/household", h1: "Households" },
+  { path: "/household", h1: "Household" },
   { path: "/profile", h1: "Profile" },
   { path: "/settings", h1: "Settings" },
   { path: "/settings/earnings-sources", h1: "Earnings sources" },
@@ -228,10 +228,10 @@ test.describe("app shell", () => {
     for (const route of APP_ROUTES) {
       await page.goto(route.path);
       await expect(page.getByRole("heading", { level: 1, name: route.h1 })).toBeVisible();
-      // A fresh user has no data, so every list screen shows its empty state. Settings has none.
+      // A fresh user has no data, so every list screen shows its empty state. Settings and Profile have none (the addresses are a disclosure, minimal-ui.md 10.5).
       // Overview of an empty Personal space shows the upload prompt instead (HEM-034).
       if (route.path === "/dashboard") await expect(page.getByTestId("upload-prompt")).toBeVisible();
-      else if (route.path !== "/settings") await expect(page.locator("[data-slot=empty-state]").first()).toBeVisible();
+      else if (route.path !== "/settings" && route.path !== "/profile") await expect(page.locator("[data-slot=empty-state]").first()).toBeVisible();
       await expectNoHorizontalScroll(page);
     }
   });
@@ -265,7 +265,7 @@ test.describe("app shell", () => {
     await snap(page, info, "hem035", "profile-viewport", { view: true });
   });
 
-  test("populated Overview: cards stack on phone and sit two across from md", async ({ page, context }, info) => {
+  test("populated Overview: the two figures sit side by side and the rows stack, at every width", async ({ page, context }, info) => {
     await context.clearCookies();
     const { me } = await setup(context, info);
     const now = new Date();
@@ -279,37 +279,29 @@ test.describe("app shell", () => {
         income_this_month: sek("2850.00"),
         upcoming: [
           { type: "payment", date: day(6), contract_id: "11111111-1111-4111-8111-111111111111", contract_name: "Car insurance", amount: sek("362.50") },
-          { type: "renewal", date: day(9), contract_id: "22222222-2222-4222-8222-222222222222", contract_name: "Music streaming with a rather long contract name that must wrap", amount: sek("119.00") },
+          { type: "renewal", date: day(9), contract_id: "22222222-2222-4222-8222-222222222222", contract_name: "Music streaming with a rather long contract name that must be cut", amount: sek("119.00") },
           { type: "payment", date: day(20), contract_id: "33333333-3333-4333-8333-333333333333", contract_name: "Gym", amount: sek("29.00") },
         ],
         has_records: true,
       },
     });
     await page.goto("/dashboard");
-    const cards = page.getByTestId("dashboard").locator("section").filter({ has: page.getByRole("heading", { level: 2 }) });
-    await expect(page.getByText("Earnings this month")).toBeVisible();
+    await expect(page.getByTestId("figure-earnings")).toBeVisible();
     const events = page.getByTestId("upcoming-event");
     await expect(events).toHaveCount(3);
-    // The Upcoming list stacks at every width: one shared left edge, each item below the last.
+    // The rows stack at every width: one shared left edge, each item below the last.
     const rows = (await Promise.all((await events.all()).map((e) => e.boundingBox()))) as NonNullable<Awaited<ReturnType<ReturnType<Page["locator"]>["boundingBox"]>>>[];
     for (const [i, row] of rows.entries()) {
       expect(Math.abs(row.x - rows[0].x), `event ${i} x`).toBeLessThanOrEqual(1);
       if (i > 0) expect(row.y, `event ${i} y`).toBeGreaterThanOrEqual(rows[i - 1].y + rows[i - 1].height - 1);
     }
-    const boxes = await Promise.all((await cards.all()).slice(0, 3).map((c) => c.boundingBox()));
-    const [a, b, c] = boxes as NonNullable<(typeof boxes)[number]>[];
-    if (info.project.name === "phone") {
-      // One column: each card under the last, same left edge.
-      expect(b.y).toBeGreaterThan(a.y + a.height - 1);
-      expect(c.y).toBeGreaterThan(b.y + b.height - 1);
-      expect(Math.abs(a.x - b.x)).toBeLessThan(1);
-    } else {
-      // Spec 8.5 allows the two this-month figures side by side; the third card wraps below them.
-      expect(Math.abs(a.y - b.y)).toBeLessThan(1);
-      expect(b.x).toBeGreaterThan(a.x + a.width - 1);
-      expect(c.y).toBeGreaterThan(a.y + a.height - 1);
-    }
-    for (const box of [a, b, c]) expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    // Spec 10.1: the two this-month figures are side by side at every width, and there is no orphan third card.
+    const a = (await page.getByTestId("figure-spent").boundingBox())!;
+    const b = (await page.getByTestId("figure-earnings").boundingBox())!;
+    expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+    expect(b.x).toBeGreaterThan(a.x + a.width - 1);
+    for (const box of [a, b]) expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await expect(page.getByTestId("dashboard").locator("[data-slot=hem-card]")).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     await snap(page, info, "hem035", "overview-populated");
   });
@@ -526,6 +518,31 @@ test.describe("redirects (minimal-ui.md 10.2)", () => {
       for (const [k, v] of want.searchParams) expect(location.searchParams.get(k), k).toBe(v);
     });
   }
+
+  test("the household tabs are a 308 to the household page, and /invitations keeps #pending", async ({ page }) => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    for (const [tail, hash] of [["members", ""], ["invitations", "#pending"]] as const) {
+      const res = await page.request.get(`/household/${id}/${tail}`, { maxRedirects: 0 });
+      expect(res.status()).toBe(308);
+      const location = new URL(res.headers()["location"], "http://127.0.0.1:3100");
+      expect(location.pathname).toBe(`/household/${id}`);
+      expect(location.hash).toBe(hash);
+    }
+    // A query string is kept, and the anchor is added after it.
+    const withQuery = await page.request.get(`/household/${id}/invitations?x=1&y=2`, { maxRedirects: 0 });
+    expect(withQuery.status()).toBe(308);
+    const where = new URL(withQuery.headers()["location"], "http://127.0.0.1:3100");
+    expect(where.pathname).toBe(`/household/${id}`);
+    expect(where.searchParams.get("x")).toBe("1");
+    expect(where.searchParams.get("y")).toBe("2");
+    expect(where.hash).toBe("#pending");
+    const members = await page.request.get(`/household/${id}/members?x=1`, { maxRedirects: 0 });
+    expect(new URL(members.headers()["location"], "http://127.0.0.1:3100").searchParams.get("x")).toBe("1");
+    // The target is not a redirect itself, so there is no loop.
+    const target = await page.request.get(`/household/${id}`, { maxRedirects: 0 });
+    expect(target.status()).not.toBe(308);
+    expect(target.status()).not.toBe(307);
+  });
 
   test("an old expenses or income link lands on the merged list, on the right type", async ({ page }) => {
     await page.goto("/expenses");

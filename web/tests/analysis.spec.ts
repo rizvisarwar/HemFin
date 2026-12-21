@@ -231,7 +231,7 @@ test.describe("report", () => {
     const strip = page.getByTestId("report-strip");
     await expect(strip).toContainText("Period covered");
     await expect(strip).toContainText("10 months");
-    await expect(strip).toContainText("97 · 85 expenses · 12 earnings");
+    await expect(strip).toContainText("97 of 98 included · 85 expenses · 12 earnings");
     await expect(strip).toContainText("Amounts in SEK");
 
     // Totals: sv-SE SEK, "+" and a caption for earnings, no sign for expenses.
@@ -572,7 +572,7 @@ test.describe("approval", () => {
         if (box.checked && box.getClientRects().length > 0) box.click();
       }
     });
-    await expect(page.getByTestId("breakdown")).toHaveText("To save: Nothing selected");
+    await expect(page.getByTestId("breakdown")).toHaveText("Nothing selected"); // no "To save:" prefix when there is nothing
     await expect(page.getByTestId("save")).toBeDisabled();
     await expect(page.getByTestId("save")).toHaveAttribute("aria-describedby", "nothing-selected");
     await expect(page.getByText("Nothing is selected. Tick at least one transaction or recurring payment to save.")).toBeVisible();
@@ -770,7 +770,7 @@ test.describe("entry points", () => {
     await seedDashboard(me, { dashboard: { month: "2026-12", spent_this_month: sek("10.00"), recurring_monthly: sek("0.00"), income_this_month: sek("0.00"), upcoming: [], has_records: true } });
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { level: 2, name: "Start with your transactions" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add an expense" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Upload a file" })).toHaveCount(0);
   });
@@ -796,7 +796,7 @@ test.describe("round 2", () => {
     await openPrompt(page, context, info);
     // Default fixture: 98 rows analysed, 1 transfer left out. The report holds the other 97.
     await analyseToReport(page);
-    await expect(page.getByTestId("report-strip")).toContainText("97 · 85 expenses · 12 earnings");
+    await expect(page.getByTestId("report-strip")).toContainText("97 of 98 included · 85 expenses · 12 earnings");
     await expect(page.getByRole("button", { name: /^Review transactions/ })).toHaveText("Review transactions (98), 1 left out by default");
     await expect(page.getByTestId("breakdown")).toContainText("85 expenses · 12 earnings entries"); // 97 ticked
     await page.getByTestId("discard").click();
@@ -804,7 +804,7 @@ test.describe("round 2", () => {
     // No row left out: all three say the same 97.
     await upload(page, "mock-plain.csv");
     await expect(page.getByRole("heading", { level: 2, name: "Your report" })).toBeVisible();
-    await expect(page.getByTestId("report-strip")).toContainText("97 · 85 expenses · 12 earnings");
+    await expect(page.getByTestId("report-strip")).toContainText("97 included · 85 expenses · 12 earnings");
     await expect(page.getByRole("button", { name: /^Review transactions/ })).toHaveText("Review transactions (97)");
     await expect(page.getByTestId("breakdown")).toContainText("85 expenses · 12 earnings entries");
   });
@@ -844,7 +844,9 @@ test.describe("round 2", () => {
     await page.getByRole("button", { name: "Remove" }).click();
     await upload(page, "mock-warning.csv"); // answers at once
     await expect(page.getByTestId("report-warnings")).toBeVisible();
-    await page.waitForTimeout(6500); // the first answer is long gone by now
+    // Wait until the mock has answered the first (slow) request too, instead of sleeping: its answer is then
+    // ready, and it must not replace the second file's report.
+    await expect.poll(async () => (await importCalls(me)).analyze_answered, { timeout: 15_000 }).toBe(2);
     await expect(page.getByTestId("report-warnings")).toBeVisible(); // still the second file's report
     await expect(page.getByTestId("analysing")).toHaveCount(0);
     expect((await importCalls(me)).analyze_count).toBe(2);
@@ -937,5 +939,54 @@ test.describe("round 2", () => {
     await page.keyboard.press("Tab"); // from the checkbox to Analyse
     await expect(analyse(page)).toBeFocused();
     await snap(page, info, "focus-ring-analyse", { view: true });
+  });
+});
+
+// HEM-037: the HEM-034 designer follow-ups.
+test.describe("HEM-034 follow-ups", () => {
+  test("after a save, Back to Overview shows the reloaded figures, not the prompt", async ({ page, context }, info) => {
+    const { me } = await openPrompt(page, context, info);
+    // The mock's summary says "no records" until something is imported, then "records"; the figures are the seeded ones.
+    await seedDashboard(me, {
+      dashboard: {
+        month: new Date().toISOString().slice(0, 7),
+        spent_this_month: { amount: "345.67", currency: "SEK" },
+        recurring_monthly: { amount: "0.00", currency: "SEK" },
+        income_this_month: { amount: "0.00", currency: "SEK" },
+        upcoming: [],
+        has_records: false,
+      },
+    });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Choose file" })).toBeEnabled(); // hydrated: a file chosen before that is lost
+    await analyseToReport(page);
+    await page.getByTestId("save").click();
+    await expect(page.getByTestId("import-done")).toBeVisible();
+    await expect(page.getByTestId("saved-note")).toContainText("You can edit or delete any of these later. Look for the Imported tag.");
+    await page.getByRole("button", { name: "Back to Overview" }).click();
+    await expect(page.getByTestId("dashboard")).toBeVisible();
+    await expect(page.getByTestId("figure-spent")).toContainText("345,67 kr");
+    await expect(page.getByTestId("dashboard-import")).toHaveCount(0);
+  });
+
+  test("the error panel's action is an outline button, so only one primary shows", async ({ page, context }, info) => {
+    await openPrompt(page, context, info);
+    await upload(page, "mock-server_error.csv");
+    const panel = page.getByTestId("analysis-error");
+    await expect(panel).toBeVisible();
+    const action = panel.getByRole("button", { name: "Try again" });
+    await expect(action).toBeVisible();
+    expect(await action.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+      await page.getByTestId("analyse").evaluate((el) => getComputedStyle(el).backgroundColor),
+    );
+    await expect(action).toHaveClass(/border-input/);
+  });
+
+  test("on a phone the heading and lead above the prompt are left-aligned with the page title", async ({ page, context }, info) => {
+    await openPrompt(page, context, info);
+    const h1 = (await page.getByRole("heading", { level: 1, name: "Overview" }).boundingBox())!;
+    const h2 = page.getByRole("heading", { level: 2, name: "Start with your transactions" });
+    expect(Math.abs((await h2.boundingBox())!.x - h1.x)).toBeLessThanOrEqual(2);
+    expect(await h2.evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(left|start)$/);
   });
 });

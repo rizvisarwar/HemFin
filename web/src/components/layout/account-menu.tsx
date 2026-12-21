@@ -38,7 +38,8 @@ function Identity({ user }: { user: ShellUser }) {
   return (
     <div className="min-w-0 px-3 pb-2 pt-1">
       {user.name ? <p className="truncate text-body-strong">{user.name}</p> : null}
-      <p className="truncate text-small text-muted-foreground">{user.email}</p>
+      {/* Wraps, so a long address is shown in full (it is the only place the email appears). */}
+      <p className="text-small text-muted-foreground [overflow-wrap:anywhere]">{user.email}</p>
     </div>
   );
 }

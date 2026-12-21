@@ -1,13 +1,12 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { HouseholdNotFound } from "@/components/households/household-not-found";
-import { SectionNav } from "@/components/households/section-nav";
+import { HouseholdHeader } from "@/components/households/household-header";
 import { PageHeader } from "@/components/layout/page-header";
 import { RetryButton } from "@/components/profile/retry-button";
 import { FormMessage } from "@/components/ui/form-message";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchSpace } from "@/lib/api-server";
-import { canInvite } from "@/lib/households/households";
 
 async function HouseholdFrame({ params, children }: { params: Promise<{ spaceId: string }>; children: React.ReactNode }) {
   // Request-time work (session, API call) must come after a dynamic API (see HEM-007).
@@ -40,14 +39,7 @@ async function HouseholdFrame({ params, children }: { params: Promise<{ spaceId:
   const { space } = lookup;
   return (
     <>
-      <PageHeader
-        title={space.name}
-        space="household"
-        stackBadge
-        spaceName={space.name}
-        backLink={{ label: "Households", href: "/household" }}
-      />
-      <SectionNav spaceId={space.id} showInvitations={canInvite(space.role)} />
+      <HouseholdHeader spaceId={space.id} name={space.name} />
       {children}
     </>
   );

@@ -35,13 +35,26 @@ async function expectTapTarget(el: Locator, what: string) {
 }
 
 /** Opens /profile signed in as this test's own user, and waits until the forms are hydrated. */
-async function openProfile(page: Page, info: TestInfo, context: Parameters<typeof signInAs>[0], data: Parameters<typeof seed>[1] = {}) {
+async function openProfile(
+  page: Page,
+  info: TestInfo,
+  context: Parameters<typeof signInAs>[0],
+  data: Parameters<typeof seed>[1] = {},
+  opts: { expand?: boolean } = {},
+) {
   const user = uniqueUser(info);
   await seed(user, data);
   await signInAs(context, user);
   await page.goto("/profile");
   await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
   await expect(page.getByTestId("save-profile")).toBeEnabled();
+  if (opts.expand ?? true) {
+    for (const name of [/^Phone number/, /^Addresses/]) {
+      const trigger = page.getByRole("button", { name });
+      if ((await trigger.getAttribute("aria-expanded")) === "false") await trigger.click();
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    }
+  }
   return user;
 }
 
@@ -59,15 +72,14 @@ const message = (page: Page) => page.locator("#profile-form-message");
 test.describe("profile form", () => {
   test("loads the saved values, read-only email, and fits every viewport", async ({ page, context }, info) => {
     const user = await openProfile(page, info, context, SEEDED);
-    await expect(page.getByLabel("Display name")).toHaveValue("Sam Example");
-    const email = page.getByLabel("Email", { exact: true });
-    await expect(email).toHaveValue(user.email);
-    await expect(email).toHaveAttribute("readonly", "");
-    await expect(email).not.toHaveAttribute("name", /.+/); // never part of a form post
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Example");
+    // The email is text, not a field: it is never part of a form post.
+    await expect(page.getByTestId("profile-email")).toHaveText(user.email);
+    await expect(page.locator("main input[type=email]")).toHaveCount(0);
     await expect(page.getByText("It cannot be changed here")).toBeVisible();
     await expect(page.getByLabel("Phone country")).toHaveValue("Netherlands (+31)");
     await expect(phoneInput(page)).toHaveValue("612345678");
-    await expect(page.getByLabel("Locale")).toHaveValue("en");
+    await expect(page.getByLabel("Language")).toHaveValue("en");
     await expect(page.getByLabel("Base currency")).toHaveCount(0); // SEK only: not editable
     await expectNoHorizontalScroll(page);
     await shot(page, info, "populated-light");
@@ -79,7 +91,7 @@ test.describe("profile form", () => {
 
   test("a new user sees the defaults", async ({ page, context }, info) => {
     await openProfile(page, info, context);
-    await expect(page.getByLabel("Display name")).toHaveValue("");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
     await expect(phoneInput(page)).toHaveValue("");
     await expect(page.getByTestId("addresses").getByText("No addresses yet")).toBeVisible();
     await shot(page, info, "empty-light");
@@ -91,10 +103,10 @@ test.describe("profile form", () => {
   test("form controls are at least 44 px tall", async ({ page, context }, info) => {
     await openProfile(page, info, context, SEEDED);
     const targets: [Locator, string][] = [
-      [page.getByLabel("Display name"), "display name"],
+      [page.getByLabel("Name", { exact: true }), "display name"],
       [page.getByLabel("Phone country"), "phone country"],
       [phoneInput(page), "phone"],
-      [page.getByLabel("Locale"), "locale"],
+      [page.getByLabel("Language"), "locale"],
       [page.getByTestId("save-profile"), "save"],
     ];
     for (const [el, what] of targets) await expectTapTarget(el, what);
@@ -102,9 +114,9 @@ test.describe("profile form", () => {
 
   test("saves, shows inline success, and the values persist after a reload", async ({ page, context }, info) => {
     await openProfile(page, info, context, SEEDED);
-    await page.getByLabel("Display name").fill("Sam Q. Example");
+    await page.getByLabel("Name", { exact: true }).fill("Sam Q. Example");
     await phoneInput(page).fill("06 98765432");
-    await page.getByLabel("Locale").selectOption("nl-NL");
+    await page.getByLabel("Language").selectOption("nl-NL");
     await page.getByTestId("save-profile").click();
 
     await expect(message(page)).toHaveText("Profile saved.");
@@ -115,8 +127,8 @@ test.describe("profile form", () => {
 
     await page.reload();
     await expect(page.getByTestId("save-profile")).toBeEnabled();
-    await expect(page.getByLabel("Display name")).toHaveValue("Sam Q. Example");
-    await expect(page.getByLabel("Locale")).toHaveValue("nl-NL");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Q. Example");
+    await expect(page.getByLabel("Language")).toHaveValue("nl-NL");
     await expect(page.getByLabel("Phone country")).toHaveValue("Netherlands (+31)");
     await expect(phoneInput(page)).toHaveValue("698765432");
   });
@@ -158,13 +170,13 @@ test.describe("profile form", () => {
   test("a server error that is not about one field is shown for the whole form", async ({ page, context }, info) => {
     await openProfile(page, info, context, SEEDED);
     // A locale the API rejects (the select cannot send one, so bypass the control).
-    await page.getByLabel("Locale").evaluate((el: HTMLSelectElement) => {
+    await page.getByLabel("Language").evaluate((el: HTMLSelectElement) => {
       el.add(new Option("bad", "not a locale"));
       el.value = "not a locale";
     });
     await page.getByTestId("save-profile").click();
     await expect(page.locator("#locale-error")).toContainText("BCP-47");
-    await expect(page.getByLabel("Locale")).toBeFocused();
+    await expect(page.getByLabel("Language")).toBeFocused();
   });
 
   test("the delete-account placeholder is hidden until Phase 10 (minimal-ui.md 10.5)", async ({ page, context }, info) => {
@@ -183,9 +195,10 @@ test.describe("before JavaScript is ready", () => {
     await page.goto("/profile");
     const form = page.getByTestId("profile-form");
     await expect(form).toBeVisible();
-    await expect(form.locator('button[type="submit"]')).toBeDisabled();
+    await expect(page.getByTestId("save-profile")).toBeDisabled(); // outside the form element, tied to it by its form attribute
+    await expect(page.getByTestId("save-profile")).toHaveAttribute("form", "profile-form");
     await expect(form).toHaveAttribute("method", "post");
-    await page.getByLabel("Display name").fill("leak-check-name");
+    await page.getByLabel("Name", { exact: true }).fill("leak-check-name");
     await phoneInput(page).fill("0699999999");
     // requestSubmit() bypasses the disabled button: the worst case. The form posts to the page, which
     // is a full navigation we can wait for.
@@ -205,9 +218,10 @@ test.describe("before JavaScript is ready", () => {
     await signInAs(context, user);
     await page.route("**/_next/static/**", (route) => route.abort());
     await page.goto("/profile");
-    await expect(page.getByTestId("address-card")).toBeVisible();
+    // The addresses sit in a closed disclosure: in the page, hidden.
+    await expect(page.getByTestId("address-card")).toHaveCount(1);
     await expect(page.locator("main form")).toHaveCount(1);
-    for (const button of await page.getByTestId("addresses").getByRole("button").all()) {
+    for (const button of await page.getByTestId("addresses").locator("button").all()) {
       await expect(button).toHaveAttribute("type", "button");
     }
   });
@@ -227,7 +241,7 @@ test.describe("before JavaScript is ready", () => {
       await route.continue();
     });
     await page.goto("/profile", { waitUntil: "domcontentloaded" });
-    const name = page.getByLabel("Display name");
+    const name = page.getByLabel("Name", { exact: true });
     await name.fill("Typed Early");
     await phoneInput(page).fill("655500011");
     const save = page.getByTestId("save-profile");
@@ -357,7 +371,7 @@ test.describe("addresses", () => {
     await expect(confirm).toBeHidden();
     await expect(cards).toHaveCount(1);
     await expect(page.locator("#addresses-message")).toHaveText("Office was deleted.");
-    await expect(page.getByRole("heading", { name: "Addresses" })).toBeFocused(); // focus does not fall to the page body
+    await expect(page.getByRole("button", { name: /^Addresses/ })).toBeFocused(); // focus does not fall to the page body
   });
 
   test("deleting the default address does not promote another one", async ({ page, context }, info) => {
@@ -396,25 +410,39 @@ test.describe("addresses", () => {
     await expect(dialog).toBeHidden();
   });
 
-  test("cards stack on phone and sit in two columns from tablet up; nothing scrolls sideways", async ({ page, context }, info) => {
+  test("addresses are a row list in one column at every width; nothing scrolls sideways", async ({ page, context }, info) => {
     const long = { label: "A".repeat(40), line1: "B".repeat(90), city: "C".repeat(60), country: "NL" };
     await openProfile(page, info, context, { addresses: [HOME, WORK, long] });
     const cards = page.getByTestId("address-card");
     await expect(cards).toHaveCount(3);
     const a = (await cards.nth(0).boundingBox())!;
     const b = (await cards.nth(1).boundingBox())!;
-    if (info.project.name === "phone") {
-      expect(Math.abs(a.x - b.x)).toBeLessThan(2); // one column
-      expect(b.y).toBeGreaterThan(a.y + a.height - 1);
-    } else {
-      expect(b.x).toBeGreaterThan(a.x + a.width - 1); // second column
-      expect(Math.abs(a.y - b.y)).toBeLessThan(2);
-    }
+    expect(Math.abs(a.x - b.x)).toBeLessThan(2); // one column
+    expect(b.y).toBeGreaterThan(a.y + a.height - 1);
+    expect(a.width).toBeLessThanOrEqual(672);
+    await expect(page.locator("main table")).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     for (const card of await cards.all()) {
       for (const button of await card.getByRole("button").all()) await expectTapTarget(button, "address action");
     }
     await expectTapTarget(page.getByTestId("addresses").getByRole("button", { name: "Add address" }), "add address");
+  });
+
+  test("the phone number and the addresses are disclosures: closed when empty, the phone open when a number is saved", async ({ page, context }, info) => {
+    await openProfile(page, info, context, {}, { expand: false });
+    await expect(page.getByRole("button", { name: "Phone number" })).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("button", { name: "Addresses (0)" })).toHaveAttribute("aria-expanded", "false");
+    await expect(phoneInput(page)).toBeHidden();
+    await page.getByRole("button", { name: "Phone number" }).click();
+    await expect(phoneInput(page)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    // With a number saved the phone disclosure starts open, and the addresses count follows the list.
+    const second = await openProfile(page, info, context, { ...SEEDED, addresses: [HOME, WORK] }, { expand: false });
+    expect(second.email).toBeTruthy();
+    await expect(page.getByRole("button", { name: "Phone number" })).toHaveAttribute("aria-expanded", "true");
+    await expect(phoneInput(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Addresses (2)" })).toHaveAttribute("aria-expanded", "false");
+    expect((await page.getByRole("button", { name: "Addresses (2)" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 
   test("the 20-address cap: the API's 409 shows a friendly message", async ({ page, context }, info) => {
@@ -535,12 +563,12 @@ test.describe("review round 1", () => {
   test("a stored number with an unlisted calling code is shown whole and survives a save", async ({ page, context }, info) => {
     await openProfile(page, info, context, { profile: { phone_e164: "+80012345678", locale: "en" } });
     await expect(phoneInput(page)).toHaveValue("+80012345678");
-    await page.getByLabel("Display name").fill("Changed name");
+    await page.getByLabel("Name", { exact: true }).fill("Changed name");
     await page.getByTestId("save-profile").click();
     await expect(message(page)).toHaveText("Profile saved.");
     await page.reload();
     await expect(page.getByTestId("save-profile")).toBeEnabled();
-    await expect(page.getByLabel("Display name")).toHaveValue("Changed name");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Changed name");
     await expect(phoneInput(page)).toHaveValue("+80012345678"); // not cleared
   });
 
@@ -555,10 +583,10 @@ test.describe("review round 1", () => {
 
   test("a display name is counted in characters, not UTF-16 units", async ({ page, context }, info) => {
     await openProfile(page, info, context, SEEDED);
-    await page.getByLabel("Display name").fill("\u{1F600}".repeat(80)); // 80 characters, 160 UTF-16 units
+    await page.getByLabel("Name", { exact: true }).fill("\u{1F600}".repeat(80)); // 80 characters, 160 UTF-16 units
     await page.getByTestId("save-profile").click();
     await expect(message(page)).toHaveText("Profile saved.");
-    await page.getByLabel("Display name").fill("\u{1F600}".repeat(81));
+    await page.getByLabel("Name", { exact: true }).fill("\u{1F600}".repeat(81));
     await page.getByTestId("save-profile").click();
     await expect(page.locator("#display_name-error")).toContainText("Use at most 80 characters.");
   });
@@ -571,11 +599,11 @@ test.describe("review round 1", () => {
     expect(hits["GET /api/v1/me"]).toBe(1);
   });
 
-  test("the header has no space badge, and the empty state title is an h3", async ({ page, context }, info) => {
+  test("the header has no space badge, and the addresses disclosure says how many there are", async ({ page, context }, info) => {
     await openProfile(page, info, context);
     await expect(page.locator('[data-slot="page-header"]').getByText("Personal")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 3, name: "No addresses yet" })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Addresses" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Addresses (0)" })).toBeVisible();
+    await expect(page.getByTestId("addresses").getByText("No addresses yet")).toBeVisible();
   });
 
   test("set-as-default has an accessible name that starts with its visible text", async ({ page, context }, info) => {
@@ -585,15 +613,12 @@ test.describe("review round 1", () => {
     await expect(button).toBeVisible();
   });
 
-  test("on phone an address card shows a two-line summary", async ({ page, context }, info) => {
-    test.skip(info.project.name !== "phone", "the compact summary is phone-only");
+  test("an address row shows its summary on one line and the country on the next", async ({ page, context }, info) => {
     await openProfile(page, info, context, { addresses: [WORK] });
-    const summary = page.getByTestId("address-card").locator("address .line-clamp-2");
-    await expect(summary).toBeVisible();
-    await expect(summary).toHaveText("Station Road 12, Floor 3, EC1A 1BB London, Greater London");
-    await expect(page.getByTestId("address-card").getByTestId("address-country")).toBeVisible();
-    await expect(page.getByTestId("address-card").getByTestId("address-country")).toHaveText("United Kingdom");
-    await expect(summary).toHaveCSS("-webkit-line-clamp", "2");
+    const card = page.getByTestId("address-card");
+    await expect(card).toContainText("Station Road 12, Floor 3, EC1A 1BB London, Greater London");
+    await expect(card.getByTestId("address-country")).toBeVisible();
+    await expect(card.getByTestId("address-country")).toHaveText("United Kingdom");
   });
 
   test("a failed profile load shows an alert with Retry, and Retry loads the page", async ({ page, context }, info) => {
@@ -609,7 +634,7 @@ test.describe("review round 1", () => {
     await seed(user, { fail_profile: false });
     await retry.click();
     await expect(page.getByTestId("profile-form")).toBeVisible();
-    await expect(page.getByLabel("Display name")).toHaveValue("Sam Example");
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Example");
   });
 
   test("the whole page and the edit dialog, in light and dark", async ({ page, context }, info) => {

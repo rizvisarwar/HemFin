@@ -120,8 +120,14 @@ export function ApprovalPanel({
         Saves to Personal
       </p>
       <p className="mt-2 text-small" aria-live="polite" data-testid="breakdown">
-        <span className="text-muted-foreground">To save: </span>
-        {breakdownText(counts) || "Nothing selected"}
+        {ready ? (
+          <>
+            <span className="text-muted-foreground">To save: </span>
+            {breakdownText(counts)}
+          </>
+        ) : (
+          "Nothing selected"
+        )}
       </p>
 
       {contracts.length > 0 || sources.length > 0 ? (

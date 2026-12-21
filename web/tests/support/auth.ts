@@ -372,6 +372,8 @@ export interface ImportCalls {
   /** What the last analyse request carried: the file's name and size, and the `ai_consent` field. */
   analyze: { space_id: string; filename: string | null; size: number; ai_consent: string | null; parts: string[] } | null;
   analyze_count: number;
+  /** Analyses whose answer is ready (the slow ones count only after their delay). */
+  analyze_answered: number;
   /** How many commit requests reached the API (a failed or repeated one counts). */
   commit_count: number;
   /** The last commit request body. */

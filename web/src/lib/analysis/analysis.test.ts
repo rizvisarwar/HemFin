@@ -18,6 +18,7 @@ import {
   parseRetryAfter,
   proposalsLabel,
   reviewLabel,
+  includedText,
   periodText,
   retryMinutes,
   rowTags,
@@ -183,6 +184,12 @@ test("formatShare: whole percent in sv-SE, and <1 % for a small share", () => {
   assert.match(formatShare("0.0000"), /^0\s%$/);
   assert.match(formatShare("1.0000"), /^100\s%$/);
   assert.equal(formatShare("n/a"), "n/a");
+});
+
+test("includedText says how many of the analysed rows are in the report", () => {
+  assert.equal(includedText(97, 98), "97 of 98 included");
+  assert.equal(includedText(97, 97), "97 included");
+  assert.equal(includedText(0, 0), "0 included");
 });
 
 test("periodText and morePlacesText", () => {

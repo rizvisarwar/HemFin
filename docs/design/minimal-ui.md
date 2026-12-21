@@ -26,6 +26,18 @@ Example data is fictional. Names, merchants and amounts are invented. The copy m
 - **3.1 and 11.2, signed-out landing.** Until HEM-034 adds the upload prompt, `/` is the wordmark, one sentence ("See where your money goes.") and one "Continue with Google" button. No hero, feature cards, header links or API status. Signed-in visitors are redirected to Overview.
 - **8.6, 10.5 and 10.6, Settings.** Settings has Appearance and Earnings sources. Profile (with addresses) is reached from the account menu, and sign out is in the account menu. This replaces the older HEM-035 ticket wording.
 
+### Amendments (HEM-037, as built, 2026-12-20)
+
+- **7.2 and 9.5, the exception and the tables are gone.** `WIDE_COLUMN_PREFIXES` and the 960 px opt-in are deleted. Every page fits the 672 px column. Only the report and the import review keep 960 px (a scoped block from xl while the report shows). `data-table.tsx`, `responsive-list.tsx` and the filter bar are deleted. No `<table>` is left on the minimal screens.
+- **11.3, 16.1, file size.** The limit is **900 KB** (900,000 bytes, the API's `MAX_BYTES`), not 2 MB. The format hint reads "CSV or Excel (.xlsx), up to 900 KB" and E4 says "The limit is 900 KB."
+- **11.6, the strip.** The period reads "2026-01 to 2026-10 (10 months)". The count line is "Transactions  N of M included" (N is the report's count, M every analysed row; "N included" when nothing is left out), followed by the expense and earnings counts.
+- **11.7, Done.** The Done state is: h2 "Imported", the line "Added to Personal: ...", the note "You can edit or delete any of these later. Look for the Imported tag.", then "Go to Transactions" (primary) and "Back to Overview" (text link). There is no separate "Saved." sentence. An error panel's action is an outline (secondary) button, because the Analyse or Save button is on screen too, so only one primary shows. An empty selection reads "Nothing selected" (no "To save:" prefix).
+- **10.1, Overview.** With records, Overview has one Add button (Spending, Earnings, Contract) and no Import entry: "Upload a file" is on Transactions (header and empty state) and, while there are no transactions, in the Personal Overview's upload prompt. "Coming up" shows three rows at most, with "See all" (underlined, with a chevron) to Contracts. "Recurring cost" is the subline on Contracts. A household space with no records shows a plain empty panel and the Add button; the Personal space with no transactions shows the prompt.
+- **10.3, Contracts.** Two lists: active contracts, and ended ones behind "Ended (n)" ("Ended (25+)" when more are waiting). The status and applies-to filters are removed. Category stays (M8) behind one "Filter" disclosure and applies to both lists. A row shows the name, a meta line (the kind of contract unless it repeats the name, who it is for, the provider), a line with the renewal and notice dates that wraps and never truncates, and one badge (the most urgent date). The recurring cost is the subline.
+- **10.4, Household.** `/household/[spaceId]` is the one page. `/members` and `/invitations` redirect to it (308), and `/invitations` goes to `#pending`, which opens the disclosure. "Pending invitations (n)" lists pending and expired invitations (both can be resent or revoked); accepted, declined and revoked ones are history and are not listed. The invite form is a dialog (email, role select).
+- **10.5 and 10.6.** The Profile phone number is in a disclosure (open when a number is saved) and the addresses are a disclosure "Addresses (n)", with rows instead of cards. Earnings sources has one primary in its empty state ("Add an earnings source"); the "Record a one-off earning instead" link is removed (earnings are added from Transactions).
+- **M8 and 16.4, the contract filter.** The contract filter is not a control, but the Transactions list still reads `?contract=ID` from the contract page's "Expenses for this contract" link (the detail page keeps that link until it is simplified) and shows it as a removable chip. The chip stays because the link needs it.
+
 ---
 
 ## 1. Purpose and scope
@@ -775,7 +787,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 
 **Empty state (Personal space, no expenses and no earnings yet).** The upload prompt (11.3) fills the main area, centred. It has the title "Start with your transactions" and the text "Upload a bank file and we will sort it for you, or add one item by hand." The wireframe is in 11.3.
 
-- The prompt's analyse flow is the one in 11.3 and 11.9. Its "Add one item by hand" link opens the Add menu on Transactions (the Expense or Earnings sheet).
+- The prompt's analyse flow is the one in 11.3 and 11.9. Its "Add one by hand" link opens the spending sheet on Transactions (`/transactions?type=spending&new=1`); the Add menu there offers Earnings and Contract.
 - Contracts do not hide the prompt. A household space shows its own empty state from 10.4, without the prompt (Q21).
 - Once records exist, the prompt is gone from Overview. Uploads continue from Transactions "Upload a file".
 
@@ -919,7 +931,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 ```
 
 - The amount column shows the amount with "a month" or "a year" in the meta line, not a separate column.
-- Active contracts are shown by default. Ended ones are behind the "Ended (n)" disclosure. There is no status filter.
+- Active contracts are shown by default. Ended ones are behind the "Ended (n)" disclosure. There is no status filter. Category is the one filter, behind a "Filter" disclosure (M8).
 
 **Desktop.** The same list, in a column 672 px wide.
 
@@ -958,7 +970,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 
 **Empty state.** Title "No contracts yet". Body "Add insurance, subscriptions and bills in one place. We will remind you before each one renews." Primary "Add a contract". No secondary link.
 
-**Removed.** The FilterBar with the applies-to filter and status filter. The "Learn how reminders work" link (its target does not exist). The upcoming events timeline (see above). The recurring-cost stat card on Overview (moved here).
+**Removed.** The FilterBar with the applies-to filter and the status filter (Category stays behind "Filter"). The "Learn how reminders work" link (its target does not exist), the upcoming events timeline, and the recurring-cost stat card on Overview (moved here).
 
 ### 10.4 Household (`/household`, `/household/new`, `/household/[spaceId]`, settings)
 
@@ -995,6 +1007,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 - Row menu (44 px): "Change role", "Remove from household". Remove opens an alertdialog: title "Remove {name}?", body "They lose access to this household's records. Their own records stay with them.", confirm "Remove member", cancel "Keep member". (Wording from `households.md` 6.5, shortened.)
 - "Pending invitations (n)" disclosure: each row shows the email, "Expires {date}", and two text buttons, "Resend" and "Revoke". Revoke opens the existing alertdialog from `households.md` 6.6.
 - The section nav with three tabs (Members, Invitations, Settings) is removed. `/members` redirects to `/household/[spaceId]`. `/invitations` redirects to `/household/[spaceId]` and opens the pending disclosure with a `#pending` anchor.
+- Under "Members (n)" two lines stay from `households.md` 6.3: "Owners and admins manage who has access." and, as a privacy disclosure for the emails shown in the rows, "Email addresses are shown to members of this household only."
 - Household settings (`/household/[spaceId]/settings`) keeps rename, leave and delete as they are in `households.md` 6.7, restyled. It is reached from the link, not from a tab.
 
 **Empty state inside a household.** Title "Only you are here for now". Body "Invite a partner or family member by email. They see only what you share." Primary "Invite someone". This keeps the copy from `households.md` 6.3, shortened.
@@ -1098,7 +1111,7 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
                                   +-- Save these to your account (11.7)
                                   |        |
                                   |   S4 Saving, then Done: "Imported",
-                                  |      Overview with the figures and the Saved note
+                                  |      the added line and the note, then Go to Transactions or Back to Overview (figures reload)
                                   |
                                   +-- Discard, after a confirm (11.7) --> S1, empty
 ```
@@ -1178,7 +1191,7 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 |  |                                            |  |
 |  |      [ Choose file                      ]  |  |  secondary, 44 px
 |  |                                            |  |
-|  |   CSV or Excel (.xlsx), up to 2 MB         |  |  text-small muted
+|  |   CSV or Excel (.xlsx), up to 900 KB       |  |  text-small muted
 |  |                                            |  |
 |  |   [file row when a file is chosen:]        |  |
 |  |   [doc] bank-export-2026.csv    [Remove]   |  |  Remove is a 44 px ghost button
@@ -1219,7 +1232,7 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 | Lead on `/transactions/import` | Add transactions from your bank. We sort them, and you check them before anything is saved. |
 | Prompt | Drop a file here, or |
 | Button | Choose file |
-| Format hint | CSV or Excel (.xlsx), up to 2 MB |
+| Format hint | CSV or Excel (.xlsx), up to 900 KB |
 | Drag state | Release to choose this file |
 | File row remove | Remove |
 | Consent label (DRAFT) | I agree that transaction descriptions from this file can be sent to an AI service (Anthropic) to be read and sorted. |
@@ -1235,7 +1248,7 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 
 **Rules**
 - The file input is labelled "Choose a CSV or Excel file" and has `accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"`.
-- Client checks before any upload: extension `.csv` or `.xlsx`, size 2 MB or less, not empty. Other types show E2 at once and nothing is sent. The server checks the content again, not only the name.
+- Client checks before any upload: extension `.csv` or `.xlsx`, size 900 KB or less (the API limit is 900,000 bytes), not empty. Other types show E2 at once and nothing is sent. The server checks the content again, not only the name.
 - **The consent box starts unticked on every visit, every time.** It is never remembered, including after a save. Analyse stays disabled until both the file and the box are ready. The consent flag is sent only with the analyse request (`ai_consent: true`).
 - The analyse request goes to the signed-in route for the Personal space (16.1). The Personal space id comes from `GET /api/v1/me`.
 - Choosing a second file replaces the first. "Remove" clears it.
@@ -1312,7 +1325,7 @@ Errors replace the analysing state and return to the upload prompt, with the fil
 | E1 | Unreadable file (422, `unreadable_layout`, `no_rows`, `low_parse_rate`, `bad_encoding`, `too_many_rows`) | We couldn't read this file | We could not find a list of transactions in it. Check that it is the export from your bank, with one row per transaction. | Choose another file (primary) | No |
 | E2 | Unsupported format (client check, or 415 `not_supported_format`) | This file type is not supported yet | CSV or Excel (.xlsx) is supported for now. Export your transactions as one of these and try again. | Choose another file | No |
 | E3 | Excel cannot be opened (422 `unreadable_excel`) | We couldn't open this Excel file | If the file has a password, save a copy without it and try again. | Choose another file | No |
-| E4 | Too large (client check, or 413 `file_too_large`) | This file is too large | The limit is 2 MB. Export a shorter period, such as 3 months, and try again. | Choose another file | No |
+| E4 | Too large (client check, or 413 `file_too_large`) | This file is too large | The limit is 900 KB. Export a shorter period, such as 3 months, and try again. | Choose another file | No |
 | E5 | Too many requests for this account (429, `rate_limited`) | Please wait a little | You can analyse up to 5 files an hour. Try again in {n} minutes. Your file was not sent. | "Analyse transactions" is disabled until the time passes, then enabled. The file stays. | Yes |
 | E6 | Network error or timeout | We could not reach the server | Check your connection and try again. Your file was not saved. | Try again (keeps the file) | Yes |
 | E7 | Service busy (503, `ai_unavailable`) | The analysis service is busy | Your file was not sent. Try again in a few minutes. | Try again (keeps the file) | Yes |
@@ -1341,8 +1354,9 @@ Rules:
 |  Overview                                        |  h1 (on /transactions/import: "Upload a file")
 |  Your report                                     |  h2 serif
 |                                                  |
-|  Period covered  Jan 2026 to Oct 2026 (10 months)|  header strip: label + value, text-small
-|  Transactions    226 · 202 expenses · 24 earnings|
+|  Period covered  2026-01 to 2026-10 (10 months)  |  header strip: label + value, text-small
+|  Transactions    226 of 228 included              |
+|                  202 expenses · 24 earnings      |
 |  Amounts in SEK                                  |
 |                                                  |
 |  +--------------------------------------------+  |  card 1: Earnings
@@ -1380,8 +1394,8 @@ Rules:
 +------------------------------------------------------------------------------+
 | Sidebar or rail          |  Overview                                         |
 |                          |  Your report                                      |
-|                          |  Period covered  Jan 2026 to Oct 2026 (10 months) |
-|                          |  Transactions    226 · 202 expenses · 24 earnings |
+|                          |  Period covered  2026-01 to 2026-10 (10 months)   |
+|                          |  Transactions    226 of 228 included · 202 expenses · 24 earnings |
 |                          |  Amounts in SEK                                   |
 |                          |                                                   |
 |                          |  +-----------------------+ +-------------------+  |
@@ -1602,7 +1616,7 @@ Category names are sentence case. The examples column is for the designer and th
 | Step 4 done with four links | Replaced by one panel and two links (11.7) | |
 | Button "Analyse file" | "Analyse transactions" | Owner's wording |
 | Page title "Import from CSV" | "Upload a file" | Plain and format-neutral |
-| Limits: CSV only, 2 MB, 5,000 rows | CSV and `.xlsx`, 2 MB, 5,000 rows | Owner asked for Excel. XLSX was out of scope in import.md section 1 |
+| Limits: CSV only, 2 MB, 5,000 rows | CSV and `.xlsx`, 900 KB, 5,000 rows | Owner asked for Excel. XLSX was out of scope in import.md section 1 |
 
 ---
 
@@ -1699,7 +1713,7 @@ The response has the `import.md` 11.1 fields, plus the additions below. Where a 
 |---|---|---|---|
 | `import_id` | string (UUID) | Sent back on save. It is the idempotency key | import.md 11.1 (Q12 asks that it is in the response; it is) |
 | `summary.months_covered` | `{count, from, to}` (`from` and `to` as `YYYY-MM`) | Header strip "Period covered" | Reused, import.md 11.1 |
-| `summary.transactions.count` | int | Header strip "226" | New: the total of expense and earnings rows |
+| `summary.transactions.count` | int | Header strip "226 of 228 included" (N of M: the report count, and every analysed row) | New: the total of expense and earnings rows |
 | `summary.expenses` | `{count, total: Money}` | Expenses column caption and total | Reused, import.md 11.1. Counts come from `count` |
 | `summary.income` | `{count, total: Money}` | Earnings column caption and total | Reused, import.md 11.1. API name stays `income` (M13) |
 | `summary.categories[]` | Expense groups: `{key, name, count, total: Money, share, items[], items_truncated, places_count}` | Expenses column rows | Extends import.md 11.1 `summary.categories[]`. `id` is now `key`, as HEM-033 names it |
@@ -1723,7 +1737,7 @@ Error problem codes (RFC 7807 `type` suffixes):
 |---|---|---|
 | `consent_required` | 422 | `ai_consent` not `true` |
 | `not_supported_format` | 415 | Anything other than CSV or `.xlsx` (E2) |
-| `file_too_large` | 413 | Over 2 MB (E4) |
+| `file_too_large` | 413 | Over 900 KB (E4) |
 | `unreadable_excel` | 422 | Corrupt or password-protected `.xlsx` (E3) |
 | `unreadable_layout`, `no_rows`, `low_parse_rate`, `bad_encoding`, `too_many_rows` | 422 | As import.md 6.2 and 6.3 (E1) |
 | `rate_limited` | 429 | E5, per account. With `Retry-After` in seconds |

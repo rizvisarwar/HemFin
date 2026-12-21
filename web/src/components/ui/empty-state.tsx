@@ -1,12 +1,13 @@
+import * as React from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SpaceType } from "@/components/layout/types";
 
 type EmptyStateAction =
-  | { label: string; href: string; onClick?: never; ghost?: boolean }
-  | { label: string; onClick: () => void; href?: never; ghost?: boolean };
+  | { label: string; href: string; onClick?: never; ghost?: boolean; disabled?: never }
+  | { label: string; onClick: () => void; href?: never; ghost?: boolean; disabled?: boolean };
 
 export interface EmptyStateProps {
   icon: LucideIcon;
@@ -14,6 +15,8 @@ export interface EmptyStateProps {
   description: string; // one or two sentences
   primaryAction?: EmptyStateAction; // optional only for inline states inside a card whose page already has the action
   secondaryAction?: { label: string; href: string };
+  /** A control that is not a link (for example the Add menu as a text link), shown where `secondaryAction` would be. */
+  secondaryNode?: React.ReactNode;
   space?: SpaceType | "active"; // "active" follows the shell's active space via CSS. Tints the icon circle with the space accent
   variant?: "page" | "inline"; // default "page"
   titleAs?: "h2" | "h3"; // heading level of the title, default "h2". Use "h3" inside a section that has its own h2
@@ -25,6 +28,7 @@ export function EmptyState({
   description,
   primaryAction,
   secondaryAction,
+  secondaryNode,
   space,
   variant = "page",
   titleAs: Title = "h2",
@@ -44,7 +48,7 @@ export function EmptyState({
       data-slot="empty-state"
       className={cn(
         "flex",
-        inline ? "items-start gap-4 text-left" : "flex-col items-center px-4 pt-12 text-center",
+        inline ? "items-start gap-4 text-left" : "flex-col items-center px-4 pt-12 text-center md:items-start md:px-0 md:text-left",
       )}
     >
       <div
@@ -56,25 +60,22 @@ export function EmptyState({
       >
         <Icon aria-hidden="true" className={inline ? "size-5" : "size-8"} />
       </div>
-      <div className={cn(inline ? "min-w-0 flex-1" : "mt-4 flex max-w-md flex-col items-center")}>
+      <div className={cn(inline ? "min-w-0 flex-1" : "mt-4 flex max-w-md flex-col items-center md:items-start")}>
         <Title className={cn(inline ? "text-card-title" : "text-section-title")}>{title}</Title>
         <p className={cn("mt-2 text-body text-muted-foreground", inline && "text-small")}>
           {description}
         </p>
         <div className={cn(
-            primaryAction || secondaryAction ? "mt-6 flex w-full flex-col" : "hidden",
-            inline ? "items-start" : "items-center md:flex-row md:justify-center md:gap-4",
+            primaryAction || secondaryAction || secondaryNode ? "mt-6 flex w-full flex-col" : "hidden",
+            inline ? "items-start" : "items-center md:flex-row md:justify-start md:gap-4",
           )}>
           {!primaryAction ? null : primaryAction.href !== undefined ? (
-            <Button
-              nativeButton={false}
-              render={<Link href={primaryAction.href} />}
-              className={inline ? undefined : "w-full sm:w-auto"}
-            >
+            // A real link (navigation) dressed as a button, so it keeps the link role.
+            <Link href={primaryAction.href} className={buttonVariants({ className: inline ? undefined : "w-full sm:w-auto" })}>
               {primaryAction.label}
-            </Button>
+            </Link>
           ) : (
-            <Button variant={primaryAction.ghost ? "ghost" : "default"} onClick={primaryAction.onClick} className={inline ? undefined : "w-full sm:w-auto"}>
+            <Button variant={primaryAction.ghost ? "ghost" : "default"} disabled={primaryAction.disabled} onClick={primaryAction.onClick} className={inline ? undefined : "w-full sm:w-auto"}>
               {primaryAction.label}
             </Button>
           )}
@@ -86,6 +87,7 @@ export function EmptyState({
               {secondaryAction.label}
             </Link>
           ) : null}
+          {secondaryNode ?? null}
         </div>
       </div>
     </div>

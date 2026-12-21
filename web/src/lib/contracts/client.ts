@@ -1,4 +1,4 @@
-import type { ContractResponse } from "@/lib/api";
+import type { ContractResponse, DashboardResponse } from "@/lib/api";
 import { call, listAll } from "@/lib/finance/client";
 import { filtersToQuery, type ContractFilters, type ContractPayload } from "./contracts";
 
@@ -23,6 +23,11 @@ export function listAllContracts(spaceId: string) {
       api.GET("/api/v1/spaces/{space_id}/contracts", { params: { path: { space_id: spaceId }, query: { limit: 100, cursor } } }),
     ),
   );
+}
+
+/** The Overview summary, read here only for its "recurring cost a month" figure (the Contracts subline, minimal-ui.md 10.3). The API does the sum. */
+export function getRecurringCost(spaceId: string) {
+  return call<DashboardResponse>((api) => api.GET("/api/v1/spaces/{space_id}/dashboard", { params: { path: { space_id: spaceId } } }));
 }
 
 export function getContract(spaceId: string, contractId: string) {

@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import { createBrowserApi, type AddressResponse } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { HemCard } from "@/components/ui/hem-card";
+import { Disclosure } from "@/components/ui/disclosure";
+import { Row, RowList } from "@/components/ui/row-list";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import { FormMessage } from "@/components/ui/form-message";
 import { addressLines, MAX_ADDRESSES } from "@/lib/profile/address";
@@ -23,7 +23,7 @@ type Editing = { address: AddressResponse | null } | null;
  */
 export function AddressesSection({ initial }: { initial: AddressResponse[] }) {
   const router = useRouter();
-  const heading = React.useRef<HTMLHeadingElement>(null);
+  const heading = React.useRef<HTMLButtonElement>(null);
   const [list, setList] = React.useState(initial);
   const [editing, setEditing] = React.useState<Editing>(null);
   const [deleting, setDeleting] = React.useState<AddressResponse | null>(null);
@@ -95,127 +95,113 @@ export function AddressesSection({ initial }: { initial: AddressResponse[] }) {
   }
 
   return (
-    <section aria-labelledby="addresses-heading" className="space-y-4" data-testid="addresses">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 id="addresses-heading" ref={heading} tabIndex={-1} className="text-h2 outline-none">
-            Addresses
-          </h2>
-          <p className="mt-1 text-body text-muted-foreground">Places you use for home, work or billing. One of them is your default.</p>
-        </div>
-        {list.length > 0 ? (
-          <Button
-            type="button"
-            className="w-full sm:w-auto"
-            disabled={full}
-            onClick={() => {
-              setMessage(null);
-              setEditing({ address: null });
-            }}
-          >
-            Add address
-          </Button>
+    <section aria-label="Addresses" className="mt-6" data-testid="addresses">
+      <Disclosure id="addresses-list" label={`Addresses (${list.length})`} triggerRef={heading} keepMounted>
+        <p className="text-small text-muted-foreground">Places you use for home, work or billing. One of them is your default.</p>
+
+        <FormMessage kind={message?.kind ?? "info"} id="addresses-message">
+          {message?.text}
+        </FormMessage>
+        {full ? (
+          <p className="rounded-md bg-warning-subtle px-3 py-2 text-small text-warning" data-testid="address-limit">
+            {ADDRESS_LIMIT_MESSAGE}
+          </p>
         ) : null}
-      </div>
 
-      <FormMessage kind={message?.kind ?? "info"} id="addresses-message">
-        {message?.text}
-      </FormMessage>
-      {full ? (
-        <p className="rounded-md bg-warning-subtle px-3 py-2 text-small text-warning" data-testid="address-limit">
-          {ADDRESS_LIMIT_MESSAGE}
-        </p>
-      ) : null}
-
-      {list.length === 0 ? (
-        <HemCard>
-          <EmptyState
-            variant="inline"
-            icon={MapPin}
-            titleAs="h3"
-            title="No addresses yet"
-            description="Add your home address and any others you use. Your first one becomes the default."
-            primaryAction={{ label: "Add address", onClick: () => setEditing({ address: null }) }}
-          />
-        </HemCard>
-      ) : (
-        <ul className="grid gap-4 md:grid-cols-2" aria-label="Your addresses">
-          {list.map((a) => (
-            <li key={a.id} className="min-w-0">
-              <HemCard className="flex h-full flex-col" data-testid="address-card">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="min-w-0 break-words text-h3">{a.label}</h3>
-                  {a.is_default ? (
-                    <Badge variant="secondary" className="shrink-0">
-                      <Star aria-hidden="true" data-icon="inline-start" />
-                      Default
-                    </Badge>
-                  ) : null}
-                </div>
-                <address className="mt-2 flex-1 text-body not-italic text-muted-foreground">
-                  {/* Phone: one summary clamped to two lines, so cards stay compact. md and up: every line. */}
-                  <span className="md:hidden">
-                    <span className="line-clamp-2 block break-words">{addressLines(a).slice(0, -1).join(", ")}</span>
-                    {/* The country is the last line and always stays visible. */}
-                    <span className="block break-words" data-testid="address-country">
-                      {addressLines(a).at(-1)}
-                    </span>
-                  </span>
-                  <span className="hidden md:block">
-                    {addressLines(a).map((line, i) => (
-                      <span key={i} className="block break-words">
-                        {line}
+        {list.length === 0 ? (
+          <div className="mt-3" data-testid="addresses-empty">
+            <p className="text-body font-medium">No addresses yet</p>
+            <p className="mt-1 text-body text-muted-foreground">Add your home address and any others you use. Your first one becomes the default.</p>
+          </div>
+        ) : (
+          <RowList label="Your addresses" className="mt-2">
+            {list.map((a) => {
+              const lines = addressLines(a);
+              return (
+                <Row
+                  key={a.id}
+                  testId="address-card"
+                  title={a.label}
+                  trailing={
+                    a.is_default ? (
+                      <Badge variant="secondary">
+                        <Star aria-hidden="true" data-icon="inline-start" />
+                        Default
+                      </Badge>
+                    ) : undefined
+                  }
+                  // The street and city on one line, and the country always on the next (it is the last line and stays visible).
+                  meta={
+                    <>
+                      <span className="block truncate">{lines.slice(0, -1).join(", ")}</span>
+                      <span className="block truncate" data-testid="address-country">
+                        {lines.at(-1)}
                       </span>
-                    ))}
-                  </span>
-                </address>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {!a.is_default ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busyId !== null}
-                      onClick={() => makeDefault(a)}
-                      // The accessible name starts with the visible text (WCAG 2.5.3, Label in Name).
-                      aria-label={busyId === a.id ? undefined : `Set as default: ${a.label}`}
-                      aria-busy={busyId === a.id || undefined}
-                    >
-                      {busyId === a.id ? "Saving…" : "Set as default"}
-                    </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setMessage(null);
-                      setEditing({ address: a });
-                    }}
-                    aria-label={`Edit ${a.label}`}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => {
-                      setMessage(null);
-                      setDeleteError(undefined);
-                      setDeleting(a);
-                    }}
-                    aria-label={`Delete ${a.label}`}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </HemCard>
-            </li>
-          ))}
-        </ul>
-      )}
+                    </>
+                  }
+                  footer={
+                    <div className="-ml-3 flex flex-wrap gap-1">
+                      {!a.is_default ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={busyId !== null}
+                          onClick={() => makeDefault(a)}
+                          // The accessible name starts with the visible text (WCAG 2.5.3, Label in Name).
+                          aria-label={busyId === a.id ? undefined : `Set as default: ${a.label}`}
+                          aria-busy={busyId === a.id || undefined}
+                        >
+                          {busyId === a.id ? "Saving…" : "Set as default"}
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setMessage(null);
+                          setEditing({ address: a });
+                        }}
+                        aria-label={`Edit ${a.label}`}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => {
+                          setMessage(null);
+                          setDeleteError(undefined);
+                          setDeleting(a);
+                        }}
+                        aria-label={`Delete ${a.label}`}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  }
+                />
+              );
+            })}
+          </RowList>
+        )}
+
+        <Button
+          type="button"
+          variant="secondary"
+          className="mt-4 w-full sm:w-auto"
+          disabled={full}
+          onClick={() => {
+            setMessage(null);
+            setEditing({ address: null });
+          }}
+        >
+          Add address
+        </Button>
+      </Disclosure>
 
       <AddressFormDialog
         key={editing?.address?.id ?? "new"}

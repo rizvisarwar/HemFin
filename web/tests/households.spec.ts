@@ -3,6 +3,7 @@ import {
   failLists,
   removeFromHousehold,
   seed,
+  seedInvitation,
   seedHouseholds,
   signInAs,
   storedSpace,
@@ -64,42 +65,55 @@ async function setup(context: BrowserContext, info: TestInfo, households: SeedHo
 const LEE = "The Lee family";
 
 test.describe("household list", () => {
-  test("a new user sees the empty state and the personal reference card", async ({ page, context }, info) => {
+  test("a new user sees the empty state, with one way to create a household", async ({ page, context }, info) => {
     await setup(context, info, []);
     await page.goto("/household");
-    await expect(page.getByRole("heading", { level: 1, name: "Households" })).toBeVisible();
-    await expect(page.getByTestId("personal-card")).toContainText("Only you can see it. It is not listed here.");
-    await expect(page.getByRole("heading", { name: "Share finances with family" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Household" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Share with your family" })).toBeVisible();
+    await expect(page.getByRole("main")).toContainText("They see only what you share.");
     // No space is active on this list, so no space badge in the page header.
     await expect(page.locator("[data-slot=page-header] [data-space]")).toHaveCount(0);
     await expectNoHorizontalScroll(page);
-    // The empty state's action (a link styled as a button) and the header's link both start the flow.
+    // The empty state's action (a link styled as a button) is the only one: there is no header button.
     await expect(page.getByRole("main").getByRole("link", { name: "Create a household" })).toHaveCount(1);
-    await page.getByRole("main").getByRole("button", { name: "Create a household" }).click();
+    await page.getByRole("main").getByRole("link", { name: "Create a household" }).click();
     await expect(page).toHaveURL(/\/household\/new$/);
   });
 
-  test("lists households with role and member count, sorted by name, each card one link", async ({ page, context }, info) => {
+  test("rows: Personal, then households by name with member count and role; each row is one link", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [
       { name: LEE, role: "owner", members: [jordan_(info), sam_(info)], extra_members: 1 },
       { name: "Lee cousins", role: "member", members: [jordan_(info)] },
     ]);
     await page.goto("/household");
     const list = page.getByTestId("household-list");
-    const cards = list.getByRole("link");
-    await expect(cards).toHaveCount(2);
+    await expect(page.locator("main table")).toHaveCount(0);
+    // Personal first: a tap makes it the active space and opens its Overview.
+    await expect(list.getByTestId("personal-row")).toContainText("Personal");
+    const rows = list.getByTestId("household-row");
+    await expect(rows).toHaveCount(2);
     // Sorted by name: "Lee cousins" before "The Lee family".
-    await expect(cards.nth(0)).toHaveAccessibleName("Lee cousins, Member");
-    await expect(cards.nth(1)).toHaveAccessibleName(`${LEE}, Owner`);
-    await expect(cards.nth(0)).toContainText("2 members");
-    await expect(cards.nth(1)).toContainText("4 members");
-    // The household cards are 56 px tall at least (design spec section 10).
-    const box = await cards.nth(0).boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(56);
+    await expect(rows.nth(0).getByRole("link")).toHaveAccessibleName("Lee cousins, 2 members, Member");
+    await expect(rows.nth(1).getByRole("link")).toHaveAccessibleName(`${LEE}, 4 members, Owner`);
+    await expect(rows.nth(0)).toContainText("2 members · Member");
+    await expect(rows.nth(1)).toContainText("4 members · Owner");
+    // The rows are 56 px tall at least (minimal-ui.md 9.5).
+    for (const row of await list.getByRole("listitem").all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(56);
     await expectNoHorizontalScroll(page);
-    await cards.nth(1).click();
-    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}/members$`));
+    await rows.nth(1).getByRole("link").click();
+    // The household page itself, not the old members tab.
+    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}$`));
     await expect(page.getByRole("heading", { level: 1, name: LEE })).toBeVisible();
+  });
+
+  test("the Personal row opens the personal Overview and makes Personal the active space", async ({ page, context }, info) => {
+    const { ids, personalId } = await setup(context, info, [{ name: LEE, role: "owner" }]);
+    await context.addCookies([{ name: "hemfin-space", value: ids[0], url: "http://127.0.0.1:3100", httpOnly: true, sameSite: "Lax" }]);
+    await page.goto("/household");
+    await page.getByTestId("personal-row").getByRole("button").click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect.poll(async () => (await context.cookies()).find((c) => c.name === "hemfin-space")?.value).toBe(personalId);
+    await expect(page.locator("header[data-space]").first()).toHaveAttribute("data-space", "personal");
   });
 
   test("a load error shows a message with Retry, and Retry loads the list", async ({ page, context }, info) => {
@@ -112,6 +126,50 @@ test.describe("household list", () => {
     await error.getByRole("button", { name: "Retry" }).click();
     await expect(page.getByTestId("household-list")).toBeVisible();
     await expect(page.getByTestId("list-error")).toHaveCount(0);
+  });
+});
+
+test.describe("household redirects", () => {
+  test("/members goes to the household page, once, with no loop", async ({ page, context }, info) => {
+    const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info)] }]);
+    const hops: string[] = [];
+    page.on("response", (r) => {
+      if (r.request().resourceType() === "document" && r.status() >= 300 && r.status() < 400) hops.push(`${r.status()} ${new URL(r.url()).pathname}`);
+    });
+    await page.goto(`/household/${ids[0]}/members`);
+    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}$`));
+    await expect(page.getByRole("heading", { level: 2, name: "Members (2)" })).toBeVisible();
+    // One permanent redirect, and the page it lands on does not redirect again.
+    expect(hops).toEqual([`308 /household/${ids[0]}/members`]);
+    // A reload of the landing page stays on it.
+    await page.reload();
+    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}$`));
+    await expect(page.getByRole("heading", { level: 2, name: "Members (2)" })).toBeVisible();
+  });
+
+  test("/invitations goes to the household page with the pending disclosure open", async ({ page, context }, info) => {
+    const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info)] }]);
+    await seedInvitation({ space_id: ids[0], email: `taylor.${cast(info).me.email}` });
+    const hops: string[] = [];
+    page.on("response", (r) => {
+      if (r.request().resourceType() === "document" && r.status() >= 300 && r.status() < 400) hops.push(`${r.status()} ${new URL(r.url()).pathname}`);
+    });
+    await page.goto(`/household/${ids[0]}/invitations`);
+    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}#pending$`));
+    expect(hops).toEqual([`308 /household/${ids[0]}/invitations`]);
+    const pending = page.getByRole("button", { name: /^Pending invitations/ });
+    await expect(pending).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("invitation-row")).toHaveCount(1);
+    // No tabs are left: the section navigation is gone.
+    await expect(page.getByRole("navigation", { name: "Household sections" })).toHaveCount(0);
+  });
+
+  test("a household that is not yours is the same not-found screen from either old address", async ({ page, context }, info) => {
+    await setup(context, info, []);
+    for (const tail of ["members", "invitations"]) {
+      await page.goto(`/household/11111111-1111-4111-8111-111111111111/${tail}`);
+      await expect(page.getByTestId("household-not-found")).toBeVisible();
+    }
   });
 });
 
@@ -133,15 +191,15 @@ test.describe("create a household", () => {
     await page.locator("#name").fill(`  ${LEE}  `);
     await submit.click();
 
-    await expect(page).toHaveURL(/\/household\/[0-9a-f-]{36}\/members$/);
+    await expect(page).toHaveURL(/\/household\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { level: 1, name: LEE })).toBeVisible();
     await expect(page.getByTestId("toast")).toHaveText(/Household created\./);
     // The creator is the owner, alone: the "Invite your family" card shows.
-    await expect(page.getByTestId("only-owner")).toContainText("Invite your family");
+    await expect(page.getByTestId("only-owner")).toContainText("Only you are here for now");
     // D5: the new household is the selected space, in the shell and in the cookie.
     await expect(page.getByRole("button", { name: `Active space: ${LEE}. Switch space.` })).toBeVisible();
     await expect(page.locator("header[data-space]").first()).toHaveAttribute("data-space", "household");
-    const id = /household\/([0-9a-f-]{36})\//.exec(page.url())![1];
+    const id = /household\/([0-9a-f-]{36})(?:\/|$)/.exec(page.url())![1];
     await expect.poll(async () => (await context.cookies()).find((c) => c.name === "hemfin-space")?.value).toBe(id);
     await expect.poll(async () => (await storedSpace(id)).name).toBe(LEE);
   });
@@ -192,7 +250,7 @@ test.describe("create a household", () => {
     await expect(page.getByText("Use at most 80 characters.")).toBeHidden();
     await input.tap();
     await submit.tap();
-    await expect(page).toHaveURL(/\/household\/[0-9a-f-]{36}\/members$/);
+    await expect(page).toHaveURL(/\/household\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { level: 1, name: LEE })).toBeVisible();
   });
 
@@ -234,51 +292,59 @@ test.describe("create a household", () => {
   });
 });
 
+/** Opens a member's row menu (the "..." button) and picks an item. */
+async function pickMemberAction(page: Page, name: string, item: "Change role" | "Remove from household") {
+  await page.getByRole("button", { name: `Actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 test.describe("members", () => {
-  test("an owner sees every member, the role badges, and actions on admins and members only", async ({ page, context }, info) => {
+  test("an owner sees every member, the roles, and a row menu on admins and members only", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info), sam_(info)] }]);
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByRole("heading", { level: 1, name: LEE })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Members (3)" })).toBeVisible();
-    await expect(page.locator("[data-slot=page-header] [data-space=household]")).toContainText(LEE);
-    // Section links: owners see Invitations.
-    const nav = page.getByRole("navigation", { name: "Household sections" });
-    await expect(nav.getByRole("link")).toHaveText(["Members", "Invitations", "Settings"]);
-    await expect(nav.getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
-    // The owner's own row has no actions; admins and members have Change role and Remove.
-    await expect(page.getByRole("button", { name: "Change role for Alex Lee" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Remove Alex Lee" })).toHaveCount(0);
-    for (const name of ["Jordan Kim", "Sam Lee"]) {
-      await expect(page.getByRole("button", { name: `Change role for ${name}` })).toBeVisible();
-      await expect(page.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
-    }
-    // "You" marks the viewer's own row.
-    await expect(page.getByText("You", { exact: true }).filter({ visible: true })).toHaveCount(1);
+    // The badge says the space, and the privacy line is under the title.
+    await expect(page.locator("[data-slot=page-header] [data-space=household]")).toContainText("Household");
+    await expect(page.locator("[data-slot=page-header]")).toContainText("Members see only what you share.");
+    // One page: no section tabs. Settings is a link at the end.
+    await expect(page.getByRole("navigation", { name: "Household sections" })).toHaveCount(0);
+    await expect(page.getByTestId("household-settings-link")).toHaveAttribute("href", `/household/${ids[0]}/settings`);
+    const rows = page.getByTestId("member-row");
+    await expect(rows).toHaveCount(3);
+    // The owner's own row has no menu; admins and members have one.
+    await expect(page.getByRole("button", { name: "Actions for Alex Lee" })).toHaveCount(0);
+    for (const name of ["Jordan Kim", "Sam Lee"]) await expect(page.getByRole("button", { name: `Actions for ${name}` })).toBeVisible();
+    // The role is in each row, with its icon and word, and "(you)" marks the viewer's own row.
+    await expect(rows.filter({ hasText: "Alex Lee" }).locator("[data-slot=role-badge]")).toHaveAttribute("data-role", "owner");
+    await expect(rows.filter({ hasText: "Jordan Kim" }).locator("[data-slot=role-badge]")).toHaveAttribute("data-role", "admin");
+    await expect(rows.filter({ hasText: "(you)" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "(you)" })).toContainText("Alex Lee");
+    // The menu offers Change role and Remove from household for an admin or a member.
+    await page.getByRole("button", { name: "Actions for Sam Lee" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Change role", "Remove from household"]);
+    await page.keyboard.press("Escape");
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(page.getByRole("main"));
   });
 
-  test("phone shows cards and tablet and desktop show a table, with Joined only from xl", async ({ page, context }, info) => {
+  test("members are a row list at every width: no table, rows of 56 px, one 672 px column", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info)] }]);
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByRole("heading", { name: "Members (2)" })).toBeVisible();
-    const table = page.getByRole("table");
-    const cards = page.getByTestId("member-card");
-    if (info.project.name === "phone") {
-      await expect(table).toBeHidden();
-      await expect(cards).toHaveCount(2);
-    } else {
-      await expect(cards.first()).toBeHidden();
-      await expect(table).toBeVisible();
-      await expect(table.getByRole("columnheader", { name: "Joined" })).toBeVisible({ visible: info.project.name === "desktop" });
-      await expect(table.getByRole("columnheader", { name: "Role" })).toBeVisible();
-    }
+    await expect(page.locator("main table")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Members" })).toBeVisible();
+    const rows = page.getByTestId("member-row");
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+    await expect(rows.filter({ hasText: "Jordan Kim" })).toContainText(/Joined \d{1,2} \S+ \d{4}/);
+    expect((await page.getByTestId("household-page").boundingBox())!.width).toBeLessThanOrEqual(672);
   });
 
   test("an owner changes a role, sees the message, and the API stored it", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info), sam_(info)] }]);
-    await page.goto(`/household/${ids[0]}/members`);
-    await page.getByRole("button", { name: "Change role for Sam Lee" }).click();
+    await page.goto(`/household/${ids[0]}`);
+    await pickMemberAction(page, "Sam Lee", "Change role");
     const dialog = page.getByRole("dialog", { name: "Change role for Sam Lee" });
     await expect(dialog.getByRole("radio", { name: /Member/ })).toBeChecked();
     await expect(dialog.getByRole("radio", { name: /Member/ })).toBeFocused();
@@ -291,36 +357,37 @@ test.describe("members", () => {
     await expect(page.getByRole("heading", { name: "Members (3)" })).toBeFocused(); // focus goes to the section heading
     await expect.poll(async () => (await storedSpace(ids[0])).members.find((m) => m.email.startsWith("sam."))?.role).toBe("admin");
     // The row updates after the refresh (the owner can still manage Sam).
-    await expect(page.getByRole("button", { name: "Remove Sam Lee" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Actions for Sam Lee" })).toBeVisible();
+    await expect(page.getByTestId("member-row").filter({ hasText: "Sam Lee" }).locator("[data-slot=role-badge]")).toHaveAttribute("data-role", "admin");
   });
 
   test("an owner removes a member after a confirmation that starts on Cancel", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info), sam_(info)] }]);
-    await page.goto(`/household/${ids[0]}/members`);
-    const trigger = page.getByRole("button", { name: "Remove Sam Lee" });
-    await trigger.click();
+    await page.goto(`/household/${ids[0]}`);
+    const trigger = page.getByRole("button", { name: "Actions for Sam Lee" });
+    await pickMemberAction(page, "Sam Lee", "Remove from household");
     const dialog = page.getByRole("alertdialog", { name: "Remove Sam Lee?" });
     await expect(dialog).toContainText(`Sam Lee loses access to the shared records of ${LEE}. They keep their personal space.`);
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
-    // Escape cancels and returns focus to the button that opened it.
+    // Escape cancels and returns focus to the menu button that opened it.
     await page.keyboard.press("Escape");
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(trigger).toBeFocused();
     expect((await storedSpace(ids[0])).members).toHaveLength(3);
 
-    await trigger.click();
+    await pickMemberAction(page, "Sam Lee", "Remove from household");
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove member" }).click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page.locator("#members-message")).toHaveText(`Sam Lee was removed from ${LEE}.`);
     await expect(page.getByRole("heading", { name: "Members (2)" })).toBeFocused();
-    await expect(page.getByRole("button", { name: "Remove Sam Lee" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Actions for Sam Lee" })).toHaveCount(0);
     expect((await storedSpace(ids[0])).members.map((m) => m.email.split(".")[0])).not.toContain("sam");
   });
 
   test("an owner transfers ownership and becomes an admin", async ({ page, context }, info) => {
     const { ids, me } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info)] }]);
-    await page.goto(`/household/${ids[0]}/members`);
-    await page.getByRole("button", { name: "Change role for Jordan Kim" }).click();
+    await page.goto(`/household/${ids[0]}`);
+    await pickMemberAction(page, "Jordan Kim", "Change role");
     await page.getByRole("dialog").getByRole("button", { name: "Transfer ownership" }).click();
     const alert = page.getByRole("alertdialog", { name: "Make Jordan Kim the owner?" });
     await expect(alert).toContainText("Jordan Kim becomes the only owner.");
@@ -330,61 +397,65 @@ test.describe("members", () => {
     const stored = await storedSpace(ids[0]);
     expect(stored.members.find((m) => m.email === me.email)?.role).toBe("admin");
     expect(stored.members.find((m) => m.email.startsWith("jordan."))?.role).toBe("owner");
-    // The viewer is an admin now: no Change role, and Jordan (the owner) has no actions.
-    await expect(page.getByRole("button", { name: "Change role for Jordan Kim" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Remove Jordan Kim" })).toHaveCount(0);
+    // The viewer is an admin now: no menu on Jordan (the owner).
+    await expect(page.getByRole("button", { name: "Actions for Jordan Kim" })).toHaveCount(0);
   });
 
-  test("an admin removes members only: no role changes, no actions on the owner or other admins", async ({ page, context }, info) => {
+  test("an admin removes members only: no role changes, no menu on the owner or other admins", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [
       { name: LEE, role: "admin", members: [{ email: `owner.${cast(info).me.email}`, display_name: "Casey Owner", role: "owner" }, jordan_(info), sam_(info)] },
     ]);
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByRole("heading", { name: "Members (4)" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Change role/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Remove Sam Lee" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Remove Casey Owner" })).toHaveCount(0); // the owner
-    await expect(page.getByRole("button", { name: "Remove Jordan Kim" })).toHaveCount(0); // another admin
-    await expect(page.getByRole("button", { name: "Remove Alex Lee" })).toHaveCount(0); // themselves
-    await expect(page.getByRole("navigation", { name: "Household sections" }).getByRole("link", { name: "Invitations" })).toBeVisible();
-    await page.getByRole("button", { name: "Remove Sam Lee" }).click();
+    await expect(page.getByRole("button", { name: "Actions for Sam Lee" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Actions for Casey Owner" })).toHaveCount(0); // the owner
+    await expect(page.getByRole("button", { name: "Actions for Jordan Kim" })).toHaveCount(0); // another admin
+    await expect(page.getByRole("button", { name: "Actions for Alex Lee" })).toHaveCount(0); // themselves
+    // An admin can invite, so the invite button and the pending disclosure are there.
+    await expect(page.getByRole("button", { name: "Invite someone" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Pending invitations/ })).toBeVisible();
+    await page.getByRole("button", { name: "Actions for Sam Lee" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Remove from household"]); // no Change role
+    await page.getByRole("menuitem", { name: "Remove from household" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove member" }).click();
     await expect(page.locator("#members-message")).toHaveText(`Sam Lee was removed from ${LEE}.`);
   });
 
-  test("a member sees no actions and no Invitations section; its URL redirects to Members", async ({ page, context }, info) => {
+  test("a member sees no menus, no invite button and no pending list; /invitations leads to the page", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [
       { name: LEE, role: "member", members: [{ email: `owner.${cast(info).me.email}`, display_name: "Casey Owner", role: "owner" }, jordan_(info)] },
     ]);
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByRole("heading", { name: "Members (3)" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^(Change role|Remove)/ })).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Household sections" }).getByRole("link")).toHaveText(["Members", "Settings"]);
+    await expect(page.getByRole("button", { name: /^Actions for/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Invite someone" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Pending invitations/ })).toHaveCount(0);
+    await expect(page.getByTestId("household-settings-link")).toBeVisible();
     await page.goto(`/household/${ids[0]}/invitations`);
-    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}(#pending)?$`));
+    await expect(page.getByRole("heading", { name: "Members (3)" })).toBeVisible();
   });
 
-  test("owners and admins reach the invitations section from the invite prompt", async ({ page, context }, info) => {
+  test("alone in a household, the empty state has the one Invite someone button, and it opens the dialog", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [{ name: LEE, role: "owner" }]);
-    await page.goto(`/household/${ids[0]}/members`);
-    // Only the owner is in the household: the invite prompt links to the Invitations section (HEM-016).
-    await page.getByRole("button", { name: "Invite a member" }).click();
-    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}/invitations$`));
-    await expect(page.getByRole("heading", { level: 2, name: "Invite someone" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Household sections" }).getByRole("link", { name: "Invitations" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await expect(page.locator("main form")).toHaveCount(1); // the invite form
+    await page.goto(`/household/${ids[0]}`);
+    const empty = page.getByTestId("only-owner");
+    await expect(empty).toContainText("Only you are here for now");
+    await expect(empty).toContainText("Invite a partner or family member by email. They see only what you share.");
+    // One primary: the page-level button is not shown while the empty state has it.
+    await expect(page.getByRole("button", { name: "Invite someone" })).toHaveCount(1);
+    await empty.getByRole("button", { name: "Invite someone" }).click();
+    await expect(page.getByRole("dialog", { name: "Invite someone" })).toBeVisible();
+    await expect(page.locator("#invite-email")).toBeVisible();
   });
 
   test("a refusal from the API shows its message in the dialog and keeps it open", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info), sam_(info)] }]);
-    await page.goto(`/household/${ids[0]}/members`);
-    await expect(page.getByRole("button", { name: "Remove Sam Lee" })).toBeEnabled();
+    await page.goto(`/household/${ids[0]}`);
+    await expect(page.getByRole("button", { name: "Actions for Sam Lee" })).toBeEnabled();
     // Sam is removed elsewhere while this page is open.
     await removeFromHousehold(cast(info).sam, ids[0]);
-    await page.getByRole("button", { name: "Remove Sam Lee" }).click();
+    await pickMemberAction(page, "Sam Lee", "Remove from household");
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove member" }).click();
     await expect(page.getByRole("alertdialog")).toContainText("Member not found.");
     await expect(page.getByRole("alertdialog")).toBeVisible();
@@ -392,13 +463,12 @@ test.describe("members", () => {
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
   });
 
-  test("a load error keeps the header and section links and offers Retry", async ({ page, context }, info) => {
+  test("a load error keeps the header and offers Retry", async ({ page, context }, info) => {
     const { ids, me } = await setup(context, info, [{ name: LEE, role: "owner" }]);
     await failLists(me, { members: true });
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByTestId("members-error")).toContainText("We could not load members just now.");
     await expect(page.getByRole("heading", { level: 1, name: LEE })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Household sections" })).toBeVisible();
     await failLists(me, { members: false });
     await page.getByTestId("members-error").getByRole("button", { name: "Retry" }).click();
     await expect(page.getByRole("heading", { name: "Members (1)" })).toBeVisible();
@@ -410,7 +480,7 @@ test.describe("members", () => {
     const { ids } = await setup(context, info, [
       { name: longName, role: "owner", members: [{ email: longEmail, display_name: "Alexandra Constantina Papadopoulos-Lee", role: "admin" }] },
     ]);
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByRole("heading", { level: 1, name: longName })).toBeVisible();
     await expectNoHorizontalScroll(page);
     await page.goto("/household");
@@ -419,6 +489,19 @@ test.describe("members", () => {
     await page.goto(`/household/${ids[0]}/settings`);
     await expect(page.getByTestId("rename-form")).toBeVisible();
     await expectNoHorizontalScroll(page);
+  });
+
+  test("settings is reached from the link, and its header leads back to the household", async ({ page, context }, info) => {
+    const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info)] }]);
+    await page.goto(`/household/${ids[0]}`);
+    await page.getByTestId("household-settings-link").click();
+    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}/settings$`));
+    await expect(page.getByRole("heading", { level: 1, name: LEE })).toBeVisible();
+    await expect(page.getByTestId("rename-form")).toBeVisible();
+    if (info.project.name === "phone") {
+      await page.getByRole("link", { name: "Household", exact: true }).first().click();
+      await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}$`));
+    }
   });
 });
 
@@ -501,7 +584,7 @@ test.describe("settings", () => {
     await expect(leave).toBeDisabled();
     await expect(leave).toHaveAccessibleDescription("You are the owner. Transfer ownership to another member before you leave.");
     await page.getByRole("link", { name: "Go to members to transfer ownership" }).click();
-    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}$`));
   });
 
   test("leaving: confirm, go to the list with a message, and the personal space is selected again", async ({ page, context }, info) => {
@@ -522,7 +605,7 @@ test.describe("settings", () => {
 
     await expect(page).toHaveURL(/\/household$/);
     await expect(page.locator("#flash-message")).toHaveText(`You left ${LEE}.`);
-    await expect(page.getByRole("heading", { name: "Share finances with family" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Share with your family" })).toBeVisible();
     await expect(page.locator("header[data-space]").first()).toHaveAttribute("data-space", "personal");
     await expect.poll(async () => (await context.cookies()).find((c) => c.name === "hemfin-space")?.value).toBe(personalId);
     // Leaving on purpose is not "lost access": no toast about it.
@@ -762,13 +845,13 @@ test.describe("space switcher", () => {
   test("on a household page, choosing another space opens its dashboard; choosing the same one keeps the page", async ({ page, context }, info) => {
     const { ids, personalId } = await setup(context, info, [{ name: LEE, role: "owner" }, { name: "Lee cousins", role: "member" }]);
     const cookie = async () => (await context.cookies()).find((c) => c.name === "hemfin-space")?.value;
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     // The same household as the page: the page stays.
     let { menu } = await openSwitcher(page);
     await menu.getByRole("menuitemradio", { name: new RegExp(LEE) }).click();
     await expect.poll(cookie).toBe(ids[0]);
     await expect(page.locator("[data-space-sync]")).toHaveAttribute("data-space-sync", "idle");
-    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${ids[0]}$`));
     await expect(page.getByRole("heading", { level: 1, name: LEE })).toBeVisible();
     // Another space: the dashboard of that space.
     ({ menu } = await openSwitcher(page));
@@ -926,11 +1009,12 @@ test.describe("before JavaScript is ready", () => {
   test("members and settings actions are disabled and the list has no forms before JavaScript", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info)] }]);
     await page.route("**/_next/static/**", (route) => route.abort());
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByRole("heading", { name: "Members (2)" })).toBeVisible();
     await expect(page.locator("main form")).toHaveCount(0);
-    for (const button of await page.getByRole("main").getByRole("button").all()) {
-      if (await button.isVisible()) await expect(button).toBeDisabled();
+    // The disclosure triggers open and close with no script (they are the page's own toggles); every action is off.
+    for (const button of await page.getByRole("main").getByRole("button", { disabled: false }).all()) {
+      if (await button.isVisible()) expect(await button.getAttribute("aria-controls")).not.toBeNull();
     }
     await page.goto("/household");
     await expect(page.getByTestId("household-list")).toBeVisible();
@@ -942,9 +1026,34 @@ test.describe("keeps the earlier flows working", () => {
   test("the Household nav item stays active on every household route", async ({ page, context }, info) => {
     const { ids } = await setup(context, info, [{ name: LEE, role: "owner" }]);
     test.skip(info.project.name === "phone", "the phone has no side nav; Household sits under More");
-    for (const path of ["/household", "/household/new", `/household/${ids[0]}/members`, `/household/${ids[0]}/settings`]) {
+    for (const path of ["/household", "/household/new", `/household/${ids[0]}`, `/household/${ids[0]}/members`, `/household/${ids[0]}/settings`]) {
       await page.goto(path);
       await expect(page.getByTestId("side-nav").getByRole("link", { name: "Household" })).toHaveAttribute("aria-current", "page");
     }
+  });
+});
+
+// HEM-037 round 2.
+test.describe("household page: review round 1", () => {
+  test("the page says who manages access and who sees the email addresses", async ({ page, context }, info) => {
+    const { ids } = await setup(context, info, [{ name: LEE, role: "owner", members: [jordan_(info)] }]);
+    await page.goto(`/household/${ids[0]}`);
+    await expect(page.getByRole("heading", { level: 2, name: "Members (2)" })).toBeVisible();
+    await expect(page.getByText("Owners and admins manage who has access.")).toBeVisible();
+    await expect(page.getByTestId("email-note")).toHaveText("Email addresses are shown to members of this household only.");
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("a failed switch to Personal stays on the list with a message, and does not open the old Overview", async ({ page, context }, info) => {
+    const { ids } = await setup(context, info, [{ name: LEE, role: "owner" }]);
+    await context.addCookies([{ name: "hemfin-space", value: ids[0], url: "http://127.0.0.1:3100", httpOnly: true, sameSite: "Lax" }]);
+    await page.goto("/household");
+    await expect(page.getByTestId("personal-row").getByRole("button")).toBeEnabled();
+    // The space switch is a server action: refuse it.
+    await page.route("**/household", (route) => (route.request().headers()["next-action"] ? route.abort() : route.continue()));
+    await page.getByTestId("personal-row").getByRole("button").click();
+    await expect(page.getByTestId("personal-row")).toContainText("We could not switch to Personal just now.");
+    await expect(page).toHaveURL(/\/household$/);
+    expect((await context.cookies()).find((c) => c.name === "hemfin-space")?.value).toBe(ids[0]);
   });
 });

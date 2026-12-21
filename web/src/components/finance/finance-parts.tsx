@@ -211,21 +211,19 @@ export function DeleteButton({ label, onClick, disabled }: { label: string; onCl
   );
 }
 
-/** Skeleton cards on phone and rows from md up, with the same heights as the content (finance.md 5.1). */
-export function ListSkeleton({ label, testId, cardClass = "h-28" }: { label: string; testId: string; cardClass?: string }) {
+/**
+ * Skeleton rows with the height of a row (minimal-ui.md 9.5), the same at every width. The words are for
+ * screen readers in browse mode. The announcement is the screen's own `result-count` live region: it is
+ * in the page from the first render and says "Loading ..." while the list reads, because a region that
+ * appears together with its text is often not announced.
+ */
+export function ListSkeleton({ label, testId }: { label: string; testId: string }) {
   return (
     <div aria-busy="true" data-testid={testId}>
-      <p className="sr-only" role="status">
-        {label}
-      </p>
-      <div className="space-y-3 md:hidden">
+      <p className="sr-only">{label}</p>
+      <div className="space-y-2">
         {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className={`${cardClass} w-full`} />
-        ))}
-      </div>
-      <div className="hidden space-y-2 md:block">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-16 w-full" />
+          <Skeleton key={i} className="h-14 w-full" />
         ))}
       </div>
     </div>

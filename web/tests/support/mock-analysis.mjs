@@ -239,6 +239,8 @@ export function registerAnalysisRoutes(h) {
       }
       if (code === "slow") await new Promise((r) => setTimeout(r, 6000));
       if (code === "hang") await new Promise((r) => setTimeout(r, 25000));
+      // Counted when the answer is ready, so a test can wait for a slow one to be over instead of sleeping.
+      me.analyze_answered = (me.analyze_answered ?? 0) + 1;
       seq += 1;
       const importId = uuidFor(`import:${space.id}:${seq}:${Math.random()}`);
       return [200, buildAnalysis({ uuidFor, importId, categories: analysisCategories(), categoryId, variant: ["empty", "warning", "plain", "hostile"].includes(code) ? code : "report" })];
@@ -311,6 +313,6 @@ export function registerAnalysisRoutes(h) {
   });
   addRoute("POST", /^\/__test\/import-last$/, async ({ body }) => {
     const me = userState({ sub: userIdOf(body.email), email: body.email });
-    return [200, { analyze: me.last_analyze ?? null, analyze_count: me.analyze_count ?? 0, commit_count: me.commit_count ?? 0, commit: me.last_commit ?? null }];
+    return [200, { analyze: me.last_analyze ?? null, analyze_count: me.analyze_count ?? 0, analyze_answered: me.analyze_answered ?? 0, commit_count: me.commit_count ?? 0, commit: me.last_commit ?? null }];
   });
 }

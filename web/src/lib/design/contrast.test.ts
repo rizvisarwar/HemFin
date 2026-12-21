@@ -57,6 +57,8 @@ const TEXT_PAIRS: [string, string, number][] = [
   ["input", "background", 3],
   ["ring", "background", 3],
   ["ring", "card", 3],
+  ["ring", "muted", 3], // the focus outline on a row that is also hovered (bg-muted/50 is lighter still)
+  ["ring", "accent", 3],
 ];
 
 // The spec's measured values, to one decimal, for the pairs it lists (light, then dark).
