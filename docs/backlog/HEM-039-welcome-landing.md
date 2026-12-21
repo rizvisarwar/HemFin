@@ -22,4 +22,15 @@ A signed-in user who opens the app must see, at once, a welcome and one obvious 
 
 ## Handoff log
 
+### 2026-12-21, Engineer (Sonnet): In Review
+PR: https://github.com/rizvisarwar/HemFin/pull/66 (branch `hem-039-welcome-landing`). Web only, no API or client change.
+
+Done: welcome "Welcome to HemFin" + "Upload a file with your bank transactions and we will sort them into earnings and spending." with the prompt (file button "Upload a file" is the one filled button until a file is chosen); compact "Add more transactions" card for Personal users with data; "Add" renamed "Add by hand" (secondary, or a text link) everywhere; Transactions header is Upload first, then Add by hand; household keeps its empty state (wording points at "Add by hand"). Privacy line now "Nothing is saved until you approve it. You can edit any record later." Copy says "a file" only (unit test guards it). `docs/design/minimal-ui.md` 10.1, 10.2, 11.3 amended. Specs updated plus `tests/welcome-hem039.spec.ts`.
+
+Verify: `cd web && npm run lint && npm test && npm run build && npx playwright test`. Screenshots in `web/test-results/screenshots/hem039/{phone,tablet,desktop}/` (new-user, with-data, household, transactions-header; light and dark; gitignored, regenerate by running `tests/welcome-hem039.spec.ts`).
+
+Local results: lint clean, unit 171/171, build ok. Playwright full run 1087 passed, 20 failed (stale spec expectations, since fixed), 21 skipped; dashboard, welcome and transactions specs after the fix 168 passed, 1 tablet flake that passes on re-run. Later full runs were invalid because another agent's server held ports 3100 and 3199. Clean full run left to CI.
+
+Known limits and follow-ups: no first name in the welcome (not loaded on this page, no new request). Designer to review the screenshots. While the Transactions list is loading in a space with no data, the header "Add by hand" shows briefly and disappears (existing behaviour; tests now target the empty state's control). HEM-040 (several files) not built.
+
 ## Review
