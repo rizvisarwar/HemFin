@@ -112,6 +112,9 @@ Minimal UI and the analysis journey, gated by Google sign-in (owner decision 202
 | HEM-036 | Transactions: one merged list (API and web) | Engineer | Done | #59 |
 | HEM-037 | Web: simplify the remaining screens, remove the 960 px column exception | Engineer | Done (folded into #45) | #45 (was #62) |
 | HEM-038 | Contract detail page and follow-ups from HEM-037 | Engineer | Todo | |
+| HEM-039 | Web: welcome landing that says where to start ("Upload a file" first, "Add by hand" secondary) | Engineer | Done. Follow-ups: keep "not stored" in the privacy line, spec 11.3 wording for `/transactions/import`, empty-state copy vs welcome copy, exact dialog name in `transactions.spec.ts`, per-worktree Playwright ports, designer nits 4, 5, 6, 8, 9, 12 | #66 |
+| HEM-040 | Analyse several files in one go (API and web) | Designer, Engineer | Parked (owner 2026-12-21: single file first). Spec PR #64 open, not merged | #64 |
+| HEM-041 | Upload limit lowered to 100 KB (PM security review) | Engineer | Done. Follow-up: stabilise the "Show N more rows" Playwright click | #65 |
 
 ## Phase 5 tickets
 

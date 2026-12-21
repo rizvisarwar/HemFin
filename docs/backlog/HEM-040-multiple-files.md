@@ -1,6 +1,6 @@
 # HEM-040: Analyse more than one file in one go
 
-**Phase:** 5c · **Status:** Todo (needs a design decision first) · **Owner:** Designer, then Engineer · **Depends on:** HEM-039
+**Phase:** 5c · **Status:** Parked (owner, 2026-12-21: "start with a single file analysis first"; API work stopped before anything was pushed; spec PR #64 left open, not merged) · **Owner:** Designer, then Engineer · **Depends on:** HEM-039
 
 ## Goal
 Owner request 2026-12-21: the user uploads "one or more transaction documents" and gets one analysis. Today the API analyses one file per request.
