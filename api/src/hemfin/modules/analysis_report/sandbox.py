@@ -14,7 +14,9 @@ only hard limits.
 import json
 import sys
 
-MAX_INPUT_BYTES = 1_000_000
+MAX_INPUT_BYTES = (
+    100_000  # the upload cap (imports.parsing.MAX_BYTES); this module stays stdlib-only
+)
 MEMORY_LIMIT_BYTES = 400 * 1024 * 1024
 CPU_LIMIT_SECONDS = 8
 OPEN_FILES_LIMIT = 64

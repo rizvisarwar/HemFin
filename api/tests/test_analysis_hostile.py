@@ -61,7 +61,7 @@ def refused_fast(data: bytes) -> CodedHTTPException:
 
 
 def shared_string_bomb() -> bytes:
-    """One 1,000,000-character shared string referenced by 90,000 cells (a hand-built sheet)."""
+    """One 1,000,000-character shared string referenced by 30,000 cells (a hand-built sheet)."""
     sst = (
         b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" '
         b'uniqueCount="1"><si><t>' + b"x" * 1_000_000 + b"</t></si></sst>"
@@ -71,7 +71,7 @@ def shared_string_bomb() -> bytes:
         f'<row r="{r}">'.encode()
         + b"".join(f'<c r="{c}{r}" t="s"><v>0</v></c>'.encode() for c in cols)
         + b"</row>"
-        for r in range(1, 3001)
+        for r in range(1, 1001)
     )
     sheet = (
         b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
@@ -95,7 +95,7 @@ def shared_string_bomb() -> bytes:
 
 def test_huge_shared_string_is_cheap_and_bounded_in_memory() -> None:
     data = shared_string_bomb()
-    assert len(data) < 900_000
+    assert len(data) < 100_000
     tracemalloc.start()
     try:
         err = refused_fast(data)
