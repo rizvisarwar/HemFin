@@ -227,3 +227,26 @@ Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 431 passed; 
 - Web lint, build, test and Playwright: not run. No web code changed in round 3 and the ticket has no UI.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+### 2026-12-21 - Engineer (Sonnet): exact duplicate check (owner decision, option A)
+
+**Problem.** The duplicate-against-existing check compared masked text, so two payments to one shop that differ only by a long reference number (masked to `[number]`) could match and be skipped as `duplicate_existing`.
+
+**What changed**
+- A row is `duplicate_existing` only when an existing expense or income entry in the space has the same date, the same amount and the exact same description (trimmed, case-folded, whitespace-collapsed; NOT masked, NOT AI-cleaned). The merchant is no longer part of the key.
+- The stored description is masked, so exact text cannot be compared from it. Instead the parser keeps the cleaned, unmasked text in memory (`ParsedRow.exact_text`, never stored or returned) and the service hashes it, salted with the space id (`sha256(space_id|normalised text)`). The hash goes out as `fingerprint` on each analysed row, the browser echoes it back on commit, and commit stores it in the new `import_fingerprint` column on `expenses` and `income_entries` (migration 0012, nullable, no new index). Manual records have no fingerprint, so they are hashed from their stored description when compared.
+- One query per table, bounded to the file's date range, using the `(space_id, date ...)` indexes from 0010. No text or description is logged.
+- Commit no longer re-checks duplicates (the 409 `rows_changed` path is gone from the API). It stays idempotent per `import_id`. The in-file `possible_duplicate` flag is unchanged.
+- Client regenerated (`fingerprint` on `AnalyzedRow`, optional on `CommitRow`). Web `buildCommitRequest` passes it through. `docs/design/import.md` (I11 and the `duplicate_existing` row) and the copy in `web/src/lib/analysis/analysis.ts` now say same date, amount and exact description.
+
+**Tests** (`api/tests/test_import_db.py`): exact match skipped (incl. case and spacing); same shop, date and amount with a different reference NOT skipped, and other date or amount are not skipped either; commit no longer re-checks and replay still returns the stored result; re-uploading the same file after commit skips every row. The old "recheck at commit" test and the 409 step in the invalid-commit test were removed.
+
+**How to verify.** Upload a CSV with two lines `SHOP A REF 1111111111` and `SHOP A REF 2222222222` (same day and amount), commit, upload it again: both rows are in `skipped` as `duplicate_existing`. Add a third line with another reference: it is analysed as a new row.
+
+**Known limitations and follow-ups**
+- The hash is salted only by space id. A low-entropy value in a description (a phone number) could be brute-forced from the hash by someone with database access. If that matters, switch to an HMAC with a server secret (needs a new secret setting).
+- Records imported before this change have no fingerprint, so they are compared by their stored (masked) description and only match lines with no masked part.
+- Editing an imported record's description later does not change its fingerprint.
+- The web still has a `rows_changed` handler in `describeSaveFailure` that the API no longer returns. It is harmless; remove it in a later web ticket.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
