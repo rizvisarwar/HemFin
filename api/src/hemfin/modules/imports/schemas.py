@@ -180,7 +180,7 @@ class CommitRow(AmountIn):
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
     original_description: Annotated[str, StringConstraints(max_length=200)]
     # From the analysed row, unchanged. Stored for the duplicate check on a later upload.
-    fingerprint: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
+    fingerprint: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
     kind: RowKind
     category_id: UUID
     # The row's report category key. When it has no close seeded category and the row sits in

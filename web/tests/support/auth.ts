@@ -359,7 +359,7 @@ export function failFinance(who: { email: string }, flags: { list?: boolean; sav
 // ---- Bank file analysis (HEM-034) ----------------------------------------------------------------
 
 /** Makes the next `times` commit calls fail (500, 401 or 409), or `null` to stop failing. */
-export function failCommit(who: { email: string }, commit: { status: 500 | 401 | 409; code?: "rows_changed" | "import_in_progress"; times: number } | null) {
+export function failCommit(who: { email: string }, commit: { status: 500 | 401 | 409; code?: "import_in_progress"; times: number } | null) {
   return post<void>("/__test/import-mode", { email: who.email, commit_fail: commit });
 }
 

@@ -515,22 +515,6 @@ test.describe("approval", () => {
     await expect(panel.getByTestId("google-button")).toBeVisible();
   });
 
-  test("rows_changed: the spec copy, no retry, and Choose another file starts over", async ({ page, context }, info) => {
-    const { me, personalId } = await openPrompt(page, context, info);
-    await analyseToReport(page);
-    await failCommit(me, { status: 409, code: "rows_changed", times: 1 });
-    await page.getByTestId("save").click();
-    const panel = page.getByTestId("save-error");
-    await expect(panel).toContainText("Some rows changed since you reviewed them. Nothing was added. Choose the file again to review it.");
-    await expect(panel.getByRole("button", { name: "Try again" })).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: "Retry" })).toHaveCount(0);
-    await snap(page, info, "error-save-rows-changed");
-    await panel.getByRole("button", { name: "Choose another file" }).click();
-    await expect(page.getByTestId("upload-prompt")).toBeVisible();
-    await expect(page.getByTestId("file-row")).toHaveCount(0);
-    expect(await storedFinance(personalId, "expenses")).toHaveLength(0);
-  });
-
   test("import_in_progress is transient: 'Still saving', Retry reuses the same import_id and succeeds", async ({ page, context }, info) => {
     const { me } = await openPrompt(page, context, info);
     await analyseToReport(page);

@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: SecretStr | None = None
     # Shared secret for /internal/jobs/*; without it those endpoints return 503.
     JOB_SECRET: SecretStr | None = None
+    # Required in every deployment: the HMAC key for the import duplicate check (HEM-029). The
+    # app refuses to start without it (see `require_import_fingerprint_key`). Set once; changing
+    # it makes the fingerprints of already imported records stop matching.
+    IMPORT_FINGERPRINT_KEY: SecretStr | None = None
 
     # Non-secret settings
     # Defaults to production so nothing local-only (HS256 tokens, test mode) is on unless the
@@ -89,7 +93,12 @@ class Settings(BaseSettings):
         return v
 
     @field_validator(
-        "RESEND_API_KEY", "JOB_SECRET", "SUPABASE_JWT_SECRET", "ANTHROPIC_API_KEY", mode="before"
+        "RESEND_API_KEY",
+        "JOB_SECRET",
+        "SUPABASE_JWT_SECRET",
+        "ANTHROPIC_API_KEY",
+        "IMPORT_FINGERPRINT_KEY",
+        mode="before",
     )
     @classmethod
     def _blank_secret_is_unset(cls, v: Any) -> Any:
@@ -119,6 +128,14 @@ class Settings(BaseSettings):
                 "DATABASE_URL in SECRETS_DIR, or in .env."
             )
         return self.DATABASE_URL.get_secret_value()
+
+    def require_import_fingerprint_key(self) -> bytes:
+        if self.IMPORT_FINGERPRINT_KEY is None:
+            raise MissingSecretError(
+                "IMPORT_FINGERPRINT_KEY is not configured. Set it as an env var, a secret file "
+                "named IMPORT_FINGERPRINT_KEY in SECRETS_DIR, or in .env."
+            )
+        return self.IMPORT_FINGERPRINT_KEY.get_secret_value().encode()
 
 
 def load_settings(secrets_dir: str | Path | None = None) -> Settings:

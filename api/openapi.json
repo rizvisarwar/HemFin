@@ -691,16 +691,9 @@
             "type": "string"
           },
           "fingerprint": {
-            "anyOf": [
-              {
-                "pattern": "^[0-9a-f]{64}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fingerprint"
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Fingerprint",
+            "type": "string"
           },
           "flags": {
             "default": [],
@@ -742,6 +735,7 @@
           "date",
           "description",
           "original_description",
+          "fingerprint",
           "kind",
           "category_id"
         ],
@@ -5863,7 +5857,7 @@
             "content": {
               "application/problem+json": {}
             },
-            "description": "Rows already exist in the space (`rows_changed`)"
+            "description": "The same import is still being saved (`import_in_progress`)"
           },
           "422": {
             "content": {

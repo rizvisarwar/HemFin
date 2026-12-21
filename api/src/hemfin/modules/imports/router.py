@@ -51,7 +51,7 @@ _ANALYZE_ERRORS: dict[int | str, dict[str, Any]] = {
 }
 _COMMIT_ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"description": "Not a member", **_P},
-    409: {"description": "Rows already exist in the space (`rows_changed`)", **_P},
+    409: {"description": "The same import is still being saved (`import_in_progress`)", **_P},
     422: {"description": "Validation error, or an invalid selection", **_P},
 }
 
@@ -115,6 +115,7 @@ async def analyze_import(
             analyzer=analyzer,
             today=today,
             gate=lambda: None,  # the limit was applied above, before the file was read
+            fingerprint_key=settings.require_import_fingerprint_key(),
             file_kind=file_kind,
         )
     except AnalyzerUnavailable:

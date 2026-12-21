@@ -1,8 +1,10 @@
 """Bank CSV import API (DB-backed; runs in CI against Postgres). The AI is a fake: no network,
 no key. Every file and name below is synthetic."""
 
+import hashlib
 from collections.abc import Iterator
 from datetime import date
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -15,12 +17,13 @@ from authkit import TestKey
 from hemfin.core import db
 from hemfin.core.config import Settings, get_settings
 from hemfin.modules.contracts.router import get_today
+from hemfin.modules.expenses.models import Expense
 from hemfin.modules.imports import parsing, service
 from hemfin.modules.imports.analyzer import get_analyzer_provider
 from hemfin.modules.imports.masking import safe_description
 from hemfin.modules.imports.models import ImportBatch
 from hemfin.modules.imports.ratelimit import get_limiter
-from hemfin.modules.income.models import IncomeSource
+from hemfin.modules.income.models import IncomeEntry, IncomeSource
 from importkit import GOOD_LAYOUT, HEADER, FakeAnalyzer, down
 from test_expenses_income_db import API, _cat, _household, _mk_expense, _user
 
@@ -565,6 +568,126 @@ async def test_same_shop_date_amount_with_a_different_reference_is_not_skipped(
     assert len(a["rows"]) == 3
     assert {r["original_description"] for r in a["rows"]} == {"SHOP A REF [number]"}
     assert all(len(r["fingerprint"]) == 64 for r in a["rows"])
+
+
+async def test_same_text_as_the_other_kind_does_not_match(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    food = await _cat(aclient, h, space, "food")
+    await _mk_expense(aclient, h, space, food, amount="75.00", spent_on="2040-03-02",
+                      description="Same words")  # fmt: skip
+    r = await aclient.post(
+        f"{API}/{space}/income-entries",
+        json={"amount": "80.00", "received_on": "2040-03-03", "description": "Same words"},
+        headers=h,
+    )
+    assert r.status_code == 201, r.text
+    a = await analyse(
+        aclient,
+        h,
+        space,
+        csv_text(
+            "2040-03-02;Same words;75,00;1,00",  # income, but only an expense has that text
+            "2040-03-03;Same words;-80,00;1,00",  # expense, but only an income has that text
+        ),
+    )
+    assert a["skipped"] == []
+    assert sorted(r["kind"] for r in a["rows"]) == ["expense", "income"]
+
+
+async def test_blank_description_does_not_match_a_manual_record_without_one(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    food = await _cat(aclient, h, space, "food")
+    await _mk_expense(aclient, h, space, food, amount="10.00", spent_on="2040-03-04")  # no text
+    a = await analyse(aclient, h, space, csv_text("2040-03-04;;-10,00;1,00"))
+    assert a["skipped"] == []
+    assert len(a["rows"]) == 1
+
+
+async def test_lines_that_differ_only_after_400_characters_do_not_match(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    head = "SHOP " + "X" * 400
+    first = await analyse(aclient, h, space, csv_text(f"2040-03-04;{head} ONE;-20,00;1,00"))
+    assert (await commit(aclient, h, space, commit_body(first))).status_code == 201
+    a = await analyse(
+        aclient,
+        h,
+        space,
+        csv_text(f"2040-03-04;{head} TWO;-20,00;1,00", f"2040-03-04;{head} ONE;-20,00;1,00"),
+    )
+    assert [s["row_number"] for s in a["skipped"]] == [3]
+    assert len(a["rows"]) == 1
+
+
+async def test_stored_fingerprint_equals_the_analysed_one_and_is_never_listed(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    text = csv_text(
+        "2040-03-02;SHOP A REF 1111111111;-50,00;1,00",
+        "2040-03-05;Lön Northwind;28 500,00;1,00",
+    )
+    a = await analyse(aclient, h, space, text)
+    r = await commit(aclient, h, space, commit_body(a))
+    assert r.status_code == 201, r.text
+    by_kind = {row["kind"]: row["fingerprint"] for row in a["rows"]}
+    async with db.get_session_ctx() as s:
+        exp = (
+            await s.scalars(
+                select(Expense.import_fingerprint).where(Expense.space_id == UUID(space))
+            )
+        ).all()
+        inc = (
+            await s.scalars(
+                select(IncomeEntry.import_fingerprint).where(IncomeEntry.space_id == UUID(space))
+            )
+        ).all()
+    assert exp == [by_kind["expense"]] and inc == [by_kind["income"]]
+    # The value is keyed: the same text hashes differently under another key and never equals
+    # a plain hash of the text.
+    k1 = get_settings().require_import_fingerprint_key()
+    plain = hashlib.sha256(f"{space}|shop a ref 1111111111".encode()).hexdigest()
+    assert by_kind["expense"] == service.fingerprint(k1, UUID(space), "SHOP A REF 1111111111")
+    assert by_kind["expense"] != service.fingerprint(
+        b"another-key", UUID(space), "SHOP A REF 1111111111"
+    )
+    assert by_kind["expense"] != plain
+    for path in ("expenses", "income-entries"):
+        resp = await aclient.get(f"{API}/{space}/{path}", headers=h)
+        assert resp.status_code == 200
+        assert "fingerprint" not in resp.text
+        assert by_kind["expense"] not in resp.text and by_kind["income"] not in resp.text
+
+
+async def test_commit_rejects_a_missing_or_malformed_fingerprint(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    a = await analyse(aclient, h, space, csv_text("2040-03-02;Cafe Test;-30,00;1,00"))
+    for bad in ("not-a-hash", "A" * 64, "a" * 63, "a" * 65, ""):
+        body = commit_body(a)
+        body["rows"] = [{**a["rows"][0], "fingerprint": bad}]
+        r = await commit(aclient, h, space, body)
+        assert r.status_code == 422, (bad, r.text)
+    missing = {k: v for k, v in a["rows"][0].items() if k != "fingerprint"}
+    r = await commit(aclient, h, space, {**commit_body(a), "rows": [missing]})
+    assert r.status_code == 422, r.text
+    assert len(await listing(aclient, h, space, "expenses")) == 0
+
+
+def test_parsed_row_repr_never_shows_the_exact_text() -> None:
+    row = parsing.ParsedRow(2, TODAY, Decimal("1.00"), "expense", "[number]", "ref 1234567890")
+    assert "1234567890" not in repr(row)
 
 
 async def test_commit_does_not_recheck_duplicates(

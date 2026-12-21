@@ -11,6 +11,7 @@ Privacy and safety rules kept here:
 """
 
 import hashlib
+import hmac
 import logging
 import time
 from collections import Counter, defaultdict
@@ -204,17 +205,18 @@ def _money(amount: Decimal) -> MoneyBase:
 _Existing = set[tuple[date, Decimal, str]]
 
 
-def fingerprint(space_id: UUID, text: str) -> str:
-    """Salted hash of the exact text of a bank line: cleaned like a file cell, then trimmed,
-    case-folded and whitespace-collapsed. Not masked, so two lines that differ only in a
-    reference number get different hashes. The stored description is masked; the text itself is
-    never stored, logged or returned."""
-    key = rules.normalise(clean_text(text, 400))
-    return hashlib.sha256(f"{space_id}|{key}".encode()).hexdigest()
+def fingerprint(key: bytes, space_id: UUID, text: str) -> str:
+    """Keyed hash (HMAC-SHA256, hex) of the space and the exact text of a bank line: cleaned like
+    a file cell, then trimmed, case-folded and whitespace-collapsed, never cut. Not masked, so two
+    lines that differ only in a reference number get different hashes. The key is a server
+    secret, so the digit runs the stored description masks cannot be recovered from the
+    database. The text itself is never stored, logged or returned."""
+    normal = rules.normalise(clean_text(text, parsing.MAX_BYTES))
+    return hmac.new(key, f"{space_id}|{normal}".encode(), hashlib.sha256).hexdigest()
 
 
 async def _existing_keys(
-    session: AsyncSession, space_id: UUID, lo: date, hi: date
+    session: AsyncSession, key: bytes, space_id: UUID, lo: date, hi: date
 ) -> tuple[_Existing, _Existing]:
     """(date, amount, fingerprint) of existing expenses and income entries in the date range,
     one query per table. Imported records carry their fingerprint; manual ones are hashed from
@@ -227,7 +229,7 @@ async def _existing_keys(
         ).where(Expense.space_id == space_id, Expense.spent_on >= lo, Expense.spent_on <= hi)
     )
     for day, amount, description, stored in rows:
-        fp = stored or (fingerprint(space_id, description) if description else None)
+        fp = stored or (fingerprint(key, space_id, description) if description else None)
         if fp:
             exp.add((day, amount.quantize(_CENT), fp))
     entries = await session.execute(
@@ -243,7 +245,7 @@ async def _existing_keys(
         )
     )
     for day, amount, description, stored in entries:
-        fp = stored or (fingerprint(space_id, description) if description else None)
+        fp = stored or (fingerprint(key, space_id, description) if description else None)
         if fp:
             inc.add((day, amount.quantize(_CENT), fp))
     return exp, inc
@@ -257,6 +259,7 @@ async def analyze(
     analyzer: ImportAnalyzer,
     today: date,
     gate: Callable[[], None],
+    fingerprint_key: bytes,
     file_kind: str = "csv",
 ) -> AnalyzeOut:
     """Read, classify and summarise a bank CSV or xlsx. Reads the database, writes nothing.
@@ -311,7 +314,7 @@ async def analyze(
     if parsed.rows:
         lo = min(r.date for r in parsed.rows)
         hi = max(r.date for r in parsed.rows)
-        exp_keys, inc_keys = await _existing_keys(session, space_id, lo, hi)
+        exp_keys, inc_keys = await _existing_keys(session, fingerprint_key, space_id, lo, hi)
     else:
         exp_keys, inc_keys = set(), set()
 
@@ -321,7 +324,7 @@ async def analyze(
         merchant = (verdict.merchant if verdict else "") or r.original_description or "Unknown"
         merchant = merchant[:80]
         kind = RowKind(r.kind)
-        row_fp = fingerprint(space_id, r.exact_text)
+        row_fp = fingerprint(fingerprint_key, space_id, r.exact_text)
         pool = exp_keys if r.kind == RowKind.expense.value else inc_keys
         if r.exact_text and (r.date, r.amount.quantize(_CENT), row_fp) in pool:
             skipped.append(

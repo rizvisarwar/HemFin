@@ -889,7 +889,7 @@ export interface components {
             /** Description */
             description: string;
             /** Fingerprint */
-            fingerprint?: string | null;
+            fingerprint: string;
             /**
              * Flags
              * @default []
@@ -3570,7 +3570,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Rows already exist in the space (`rows_changed`) */
+            /** @description The same import is still being saved (`import_in_progress`) */
             409: {
                 headers: {
                     [name: string]: unknown;

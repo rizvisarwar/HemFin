@@ -86,8 +86,12 @@ jobs:
       - name: Smoke run against the Postgres container
         run: |
           # Host networking so the container reaches Postgres on 127.0.0.1:5432.
+          # A per-run random key: the API refuses to start without IMPORT_FINGERPRINT_KEY.
+          IMPORT_FINGERPRINT_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$IMPORT_FINGERPRINT_KEY"
+          export IMPORT_FINGERPRINT_KEY
           docker run -d --name api --network host \
-            -e APP_ENV=local -e PORT=8000 -e DATABASE_URL \
+            -e APP_ENV=local -e PORT=8000 -e DATABASE_URL -e IMPORT_FINGERPRINT_KEY \
             hemfin-api:ci
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/health/ready; then

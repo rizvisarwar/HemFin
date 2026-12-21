@@ -47,6 +47,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     ):
         # Invitation links are built from this, so emails would carry a dead link.
         log.warning("WEB_BASE_URL is unset or points to localhost in production")
+    # Fail fast if the import fingerprint key is missing (names the variable only).
+    settings.require_import_fingerprint_key()
     # Fail fast at startup if the DB secret is missing or malformed (names the variable only).
     if not settings.HEMFIN_TEST_MODE:
         db.parse_database_url(settings.require_database_url())

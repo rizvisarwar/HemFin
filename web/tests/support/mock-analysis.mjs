@@ -256,8 +256,7 @@ export function registerAnalysisRoutes(h) {
       if (failing && failing.times > 0) {
         failing.times -= 1;
         if (failing.status === 401) return problem(401, "Not authenticated.");
-        if (failing.status === 409 && failing.code === "import_in_progress") return coded(409, "import_in_progress", "This import is in progress.");
-        if (failing.status === 409) return coded(409, "rows_changed", "Some rows already exist in this space. Nothing was added.");
+        if (failing.status === 409) return coded(409, "import_in_progress", "This import is in progress.");
         return [500, { type: "about:blank", title: "Internal Server Error", status: 500 }, "application/problem+json"];
       }
       me.commit_count = (me.commit_count ?? 0) + 1;

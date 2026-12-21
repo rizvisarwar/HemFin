@@ -49,7 +49,7 @@ A member uploads a bank CSV, gets back an analysis to review, then approves it a
 - Layering: `layout.py` (strict `Layout` schema), `parsing.py` (decode UTF-8/UTF-16 BOM/Windows-1252, content checks, deterministic parse with `Decimal`, heuristic layout fallback), `masking.py` (the single masking rule, also applied to `original_description`), `rules.py` (recurrence, transfer hint, proposal ids), `analyzer.py` (`ImportAnalyzer` protocol, `HaikuImportAnalyzer` on the official `anthropic` SDK, forced tool call with a JSON schema), `service.py`, `router.py`, `ratelimit.py`, `models.py`.
 - Step 1 layout: model sees at most 16 masked raw lines; output validated against `Layout`; whole file parsed deterministically; below 95% parse rate or invalid layout gives one retry with parse-error counts as feedback, then heuristics, then 422 problem+json titled "We couldn't read this file" with `code` in `not_csv | no_rows | unreadable_layout | low_parse_rate | bad_encoding | too_many_rows`. Step 2: unique masked descriptions only (cap 500, chunks of 100), no amounts or dates; every answer validated (category id must be in the space's visible categories and match the row kind, else "Other" plus `unknown_category`; merchant cleaned and masked).
 - Response: `import_id`, `summary` (`months_covered`, `expenses`, `income`, `categories[]` with `share` as a fraction string such as "0.1912"), top-level `categories` (the space's categories, for the per-row select), `proposed_contracts`, `proposed_income_sources`, `rows[]` (flat `amount`/`currency`, `kind`, `flags`, `included_by_default`, newest first), `skipped[]` (`row_number` = file line, codes `duplicate_existing`, `zero_amount`, `unreadable_row`, `other_currency`). Possible transfers are flagged and excluded by default; repeats inside the file are flagged `possible_duplicate` and included; duplicates of existing records (same date, amount and description or merchant) are skipped.
-- Commit: re-validates every row (amount via `validate_amount`, date not in the future, category visible to the space and of the row's kind, text re-cleaned and re-masked, SEK only), recomputes the proposals itself from the posted rows (a posted proposal id that does not match is a 422), 409 `rows_changed` if an included row now duplicates an existing record. One transaction; idempotent per `(space_id, import_id)` through `app.import_batches` (unique constraint plus `ON CONFLICT DO NOTHING`, so concurrent retries are safe). First commit returns 201, a replay returns 200 with the stored result.
+- Commit: re-validates every row (amount via `validate_amount`, date not in the future, category visible to the space and of the row's kind, text re-cleaned and re-masked, SEK only), recomputes the proposals itself from the posted rows (a posted proposal id that does not match is a 422), no duplicate re-check (see Round 5, accepted trade-off). One transaction; idempotent per `(space_id, import_id)` through `app.import_batches` (unique constraint plus `ON CONFLICT DO NOTHING`, so concurrent retries are safe). First commit returns 201, a replay returns 200 with the stored result.
 - Migration `0010` (schema `app`): `source` (`manual` | `import`, CHECK) on expenses, income entries, contracts, income sources; `import_batches`. `source` is in all four Out schemas and a `source` query filter is on the four list routes. Dashboard adds `has_expenses_or_income`.
 - Config: `ANTHROPIC_API_KEY` (`SecretStr`, optional, blank = unset, no default) in `Settings`, `api/.env.example` (commented placeholder), `render.yaml` (`sync: false`), `docs/deploy.md`. Plus `ANTHROPIC_MODEL` (default `claude-haiku-5-5`), `IMPORT_AI_TIMEOUT_SECONDS`, `IMPORT_RATE_LIMIT_PER_HOUR` (default 5, per user and per space). Missing key does not stop startup.
 - HEM-024 review nit: `AmountIn` now uses a `field_validator`, so `errors[].loc` is `["body","amount"]` again (tests added).
@@ -93,6 +93,51 @@ Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 431 passed; 
 - Both this branch and HEM-036 had an Alembic revision `0010`. HEM-036's (`20261220_0010_transactions_source_indexes.py`, already on `main`) keeps `0010` and adds `source` to `expenses` and `income_entries` plus the Transactions indexes. This branch's migration is renumbered to `0011` (`20261221_0011_bank_import.py`, `down_revision = "0010"`) and made additive: `source` (same type, default `manual`, NOT NULL, `ck_<table>_source` CHECK) on `contracts` and `income_sources` only, and the `import_batches` table. No HEM-029 behaviour or duplicate-detection logic changed.
 - `alembic/env.py` now imports `hemfin.modules.imports.models`, so `import_batches` is in the metadata and `alembic check` reports no drift (it listed the table as removed before).
 - Checked on Postgres 16: one head (`0011`); `upgrade head`, `downgrade -1`, `upgrade head`, and a full `downgrade 0009` then `upgrade head` all work; `alembic check`: "No new upgrade operations detected."; full API suite, web unit tests, and `check:api-drift` pass. Chain: `0006 -> 0008 -> 0009 -> 0010 -> 0011`.
+
+### 2026-12-21 - Engineer (Sonnet): exact duplicate check (owner decision, option A)
+
+**Problem.** The duplicate-against-existing check compared masked text, so two payments to one shop that differ only by a long reference number (masked to `[number]`) could match and be skipped as `duplicate_existing`.
+
+**What changed**
+- A row is `duplicate_existing` only when an existing expense or income entry in the space has the same date, the same amount and the exact same description (trimmed, case-folded, whitespace-collapsed; NOT masked, NOT AI-cleaned). The merchant is no longer part of the key.
+- The stored description is masked, so exact text cannot be compared from it. Instead the parser keeps the cleaned, unmasked text in memory (`ParsedRow.exact_text`, never stored or returned) and the service hashes it, salted with the space id (`sha256(space_id|normalised text)`). The hash goes out as `fingerprint` on each analysed row, the browser echoes it back on commit, and commit stores it in the new `import_fingerprint` column on `expenses` and `income_entries` (migration 0012, nullable, no new index). Manual records have no fingerprint, so they are hashed from their stored description when compared.
+- One query per table, bounded to the file's date range, using the `(space_id, date ...)` indexes from 0010. No text or description is logged.
+- Commit no longer re-checks duplicates (the 409 `rows_changed` path is gone from the API). It stays idempotent per `import_id`. The in-file `possible_duplicate` flag is unchanged.
+- Client regenerated (`fingerprint` on `AnalyzedRow`, optional on `CommitRow`). Web `buildCommitRequest` passes it through. `docs/design/import.md` (I11 and the `duplicate_existing` row) and the copy in `web/src/lib/analysis/analysis.ts` now say same date, amount and exact description.
+
+**Tests** (`api/tests/test_import_db.py`): exact match skipped (incl. case and spacing); same shop, date and amount with a different reference NOT skipped, and other date or amount are not skipped either; commit no longer re-checks and replay still returns the stored result; re-uploading the same file after commit skips every row. The old "recheck at commit" test and the 409 step in the invalid-commit test were removed.
+
+**How to verify.** Upload a CSV with two lines `SHOP A REF 1111111111` and `SHOP A REF 2222222222` (same day and amount), commit, upload it again: both rows are in `skipped` as `duplicate_existing`. Add a third line with another reference: it is analysed as a new row.
+
+**Known limitations and follow-ups**
+- The hash is salted only by space id. A low-entropy value in a description (a phone number) could be brute-forced from the hash by someone with database access. If that matters, switch to an HMAC with a server secret (needs a new secret setting).
+- Records imported before this change have no fingerprint, so they are compared by their stored (masked) description and only match lines with no masked part.
+- Editing an imported record's description later does not change its fingerprint.
+- The web still has a `rows_changed` handler in `describeSaveFailure` that the API no longer returns. It is harmless; remove it in a later web ticket.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+### 2026-12-21, Engineer (Sonnet): Round 5 fixes (Round 4 review of 2b9e735)
+
+Owner decisions applied as given. One line per finding:
+
+1. Fixed. The fingerprint is now HMAC-SHA256(key, `space_id|normalised text`), hex, with a new required secret `IMPORT_FINGERPRINT_KEY` (`Settings`, `SecretStr`, read with `.get_secret_value()` only in `require_import_fingerprint_key()`, a blank value counts as unset). A missing key stops startup with `MissingSecretError` naming the variable (checked in the lifespan, before the DB check). Added to `api/.env.example`, root `.env.example` and `docker-compose.yml` (compose), `render.yaml` (`sync: false`), `docs/deploy.md` (generate with `openssl rand -hex 32`, set-once, rotating makes older fingerprints stop matching, rotation section 3b), and CI (the Docker smoke run gets a per-run random key, masked). Tests use an obviously fake literal set in `tests/conftest.py`, not a default in `Settings`. Format validation on the commit schema is unchanged (64 lowercase hex, which an HMAC-SHA256 hex digest still is). Migration 0012 is unchanged: the column is still nullable text; the stored value now means HMAC, and nothing is in production.
+2. Accepted trade-off, by the owner. The commit-time duplicate re-check stays removed. Two saved analyses of the same file, or a re-upload between analyse and commit, create the rows twice. The user can delete imported records, and the Imported tag and the source filter make them easy to find. `docs/design/import.md` I11 now says duplicates are checked when the file is analysed and that saving gives no guarantee. The "rows changed" failure copy was also removed from the spec (6.7 / 11.7).
+3. Fixed. The exact text is no longer cut at 400 characters before hashing. It is cleaned and normalised in full (bounded by the 900 KB file cap and the cell-length limit). Test: two lines that differ only after character 400 do not match.
+4. Fixed. `ParsedRow.exact_text` is `field(repr=False)`. `_Row` holds only the parsed row (its repr uses that) and the HMAC value. Test on the repr.
+5. Accepted, no code change. Matching is set based: one stored record skips every identical same-day line in a file (two "Espresso House" -45,00 lines both skip). One-to-one matching is a possible follow-up.
+6. Fixed. `CommitRow.fingerprint` is required. The web client already sends it from the analysed row, so nothing else changed. Tests: a missing and a malformed value are both 422.
+7. Fixed. The OpenAPI 409 on commit now documents `import_in_progress`, the only 409 left. Removed the `rows_changed` branch and its `changed` kind from `describeSaveFailure`, its unit assertions, the Playwright test for it, and the mock's `rows_changed` answer. Client regenerated (`npm run gen:api`).
+8. Fixed. Added tests: malformed or missing fingerprint at commit is 422; an expense and an income entry with the same text do not match each other; a blank description does not match a manual record without a description; the stored `import_fingerprint` equals the analysed one (and is keyed: it differs under another key and from a plain sha256); the fingerprint is not in the expenses or income-entries list responses. Also startup without the key fails naming it, and the key is masked in `repr`.
+9. Fixed. The copy in `analysis.ts` and the spec now says: same date, amount and description (capital letters and extra spaces are ignored).
+10. Fixed. The 2026-12-21 exact-duplicate entry is moved from Review to this Handoff log (unchanged apart from position). Its "option A" and sha256 wording is superseded by finding 1 above.
+
+**Checks.** `api`: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run pytest` (592 passed, 3 skipped Windows-only guards, on a throwaway Postgres migrated to head). `web`: `npm run lint`, `npm test` (170 pass), `npm run build`. Root: `npm run check:api-drift`. Playwright not run here (one test removed, mock simplified).
+
+**Operator note.** `IMPORT_FINGERPRINT_KEY` must be set in Render (and in `api/.env` locally) before this deploys; the API will not start without it.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## Review
 
 ### 2026-12-09, Reviewer (Haiku): Round 1, PR #45 at a53c959
@@ -227,26 +272,3 @@ Checks: ruff, ruff format --check, mypy clean; pytest with Postgres 431 passed; 
 - Web lint, build, test and Playwright: not run. No web code changed in round 3 and the ticket has no UI.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
-
-### 2026-12-21 - Engineer (Sonnet): exact duplicate check (owner decision, option A)
-
-**Problem.** The duplicate-against-existing check compared masked text, so two payments to one shop that differ only by a long reference number (masked to `[number]`) could match and be skipped as `duplicate_existing`.
-
-**What changed**
-- A row is `duplicate_existing` only when an existing expense or income entry in the space has the same date, the same amount and the exact same description (trimmed, case-folded, whitespace-collapsed; NOT masked, NOT AI-cleaned). The merchant is no longer part of the key.
-- The stored description is masked, so exact text cannot be compared from it. Instead the parser keeps the cleaned, unmasked text in memory (`ParsedRow.exact_text`, never stored or returned) and the service hashes it, salted with the space id (`sha256(space_id|normalised text)`). The hash goes out as `fingerprint` on each analysed row, the browser echoes it back on commit, and commit stores it in the new `import_fingerprint` column on `expenses` and `income_entries` (migration 0012, nullable, no new index). Manual records have no fingerprint, so they are hashed from their stored description when compared.
-- One query per table, bounded to the file's date range, using the `(space_id, date ...)` indexes from 0010. No text or description is logged.
-- Commit no longer re-checks duplicates (the 409 `rows_changed` path is gone from the API). It stays idempotent per `import_id`. The in-file `possible_duplicate` flag is unchanged.
-- Client regenerated (`fingerprint` on `AnalyzedRow`, optional on `CommitRow`). Web `buildCommitRequest` passes it through. `docs/design/import.md` (I11 and the `duplicate_existing` row) and the copy in `web/src/lib/analysis/analysis.ts` now say same date, amount and exact description.
-
-**Tests** (`api/tests/test_import_db.py`): exact match skipped (incl. case and spacing); same shop, date and amount with a different reference NOT skipped, and other date or amount are not skipped either; commit no longer re-checks and replay still returns the stored result; re-uploading the same file after commit skips every row. The old "recheck at commit" test and the 409 step in the invalid-commit test were removed.
-
-**How to verify.** Upload a CSV with two lines `SHOP A REF 1111111111` and `SHOP A REF 2222222222` (same day and amount), commit, upload it again: both rows are in `skipped` as `duplicate_existing`. Add a third line with another reference: it is analysed as a new row.
-
-**Known limitations and follow-ups**
-- The hash is salted only by space id. A low-entropy value in a description (a phone number) could be brute-forced from the hash by someone with database access. If that matters, switch to an HMAC with a server secret (needs a new secret setting).
-- Records imported before this change have no fingerprint, so they are compared by their stored (masked) description and only match lines with no masked part.
-- Editing an imported record's description later does not change its fingerprint.
-- The web still has a `rows_changed` handler in `describeSaveFailure` that the API no longer returns. It is harmless; remove it in a later web ticket.
-
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

@@ -162,7 +162,8 @@ class ParsedRow:
     amount: Decimal  # positive, 2 decimals at most
     kind: str  # "expense" or "income"
     original_description: str  # cleaned and masked
-    exact_text: str = ""  # cleaned, NOT masked: only ever hashed, never stored or returned
+    # Cleaned, NOT masked: only ever hashed, never stored, returned or printed (repr=False).
+    exact_text: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)
@@ -266,7 +267,9 @@ def parse_records(records: list[tuple[int, list[str]]], layout: Layout, today: d
         raw_description = _cell(cells, layout.description_column) or ""
         description = safe_description(raw_description)
         result.rows.append(
-            ParsedRow(row_number, day, amount, kind, description, clean_text(raw_description, 400))
+            ParsedRow(
+                row_number, day, amount, kind, description, clean_text(raw_description, MAX_BYTES)
+            )
         )
     return result
 

@@ -286,14 +286,9 @@ test("addedText uses the commit's own counts and leaves zeros out", () => {
   assert.equal(addedText({ expenses: 1, income_entries: 0, contracts: 0, income_sources: 0 }), "Added to Personal: 1 transaction.");
 });
 
-test("save failures: 401 needs sign-in, rows_changed starts over, import_in_progress retries, others retry", () => {
+test("save failures: 401 needs sign-in, import_in_progress retries, others retry", () => {
   assert.equal(describeSaveFailure({ status: 401 }).kind, "session");
   assert.equal(describeSaveFailure({ status: 401 }).action, "sign_in");
-  const changed = describeSaveFailure({ status: 409, code: "rows_changed", detail: "Some rows already exist in this space. Nothing was added." });
-  assert.equal(changed.kind, "changed");
-  assert.equal(changed.action, "restart");
-  assert.equal(changed.actionLabel, "Choose another file");
-  assert.equal(changed.body, "Some rows changed since you reviewed them. Nothing was added. Choose the file again to review it.");
   // A transient 409 is not "already saved": it retries, with the same import id.
   const busy = describeSaveFailure({ status: 409, code: "import_in_progress", detail: "This import is in progress." });
   assert.equal(busy.kind, "in_progress");

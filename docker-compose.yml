@@ -35,6 +35,8 @@ services:
       LOG_LEVEL: INFO
       # Secret, assembled from .env. A password with URL-reserved characters must be URL-encoded.
       DATABASE_URL: postgresql://hemfin:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/hemfin
+      # Secret, required: HMAC key for the import duplicate check. Set it in .env (`openssl rand -hex 32`).
+      IMPORT_FINGERPRINT_KEY: ${IMPORT_FINGERPRINT_KEY:?Set IMPORT_FINGERPRINT_KEY in .env}
       # Opt-in telemetry: set OTEL_EXPORTER_OTLP_ENDPOINT in .env to export; empty means off.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:

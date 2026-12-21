@@ -296,7 +296,7 @@ export function warningLines(r: AnalysisResult): string[] {
 // ---- Skipped rows (11.8) ----------------------------------------------------------------------
 
 const SKIP_TEXT: Record<string, string> = {
-  duplicate_existing: "Already in HemFin. A record with the same date, amount and description exists (the description must match exactly).",
+  duplicate_existing: "Already in HemFin. A record with the same date, amount and description exists (capital letters and extra spaces are ignored).",
   zero_amount: "The amount is zero.",
   unreadable_row: "This row could not be read. Its date or amount is missing or not valid.",
   other_currency: "This row is not in SEK. Only SEK is supported for now.",
@@ -421,7 +421,7 @@ export function buildCommitRequest(r: AnalysisResult, review: Review): CommitReq
 
 /** How a failed save reads (11.7 failure). */
 export interface SaveErrorView {
-  kind: "session" | "changed" | "in_progress" | "failed";
+  kind: "session" | "in_progress" | "failed";
   title: string;
   body: string;
   /** What the panel offers: retry with the same `import_id`, start over from a new file, or sign in. */
@@ -432,16 +432,6 @@ export interface SaveErrorView {
 export function describeSaveFailure(f: { status: number; code?: string; detail?: string }): SaveErrorView {
   if (f.status === 401) {
     return { kind: "session", title: "Your session has ended", body: "Nothing was added. Sign in again and upload the file to continue.", action: "sign_in" };
-  }
-  if (f.code === "rows_changed") {
-    // Spec import.md 6.7: nothing changed, and a retry cannot help. The file is chosen again.
-    return {
-      kind: "changed",
-      title: "Some rows changed",
-      body: "Some rows changed since you reviewed them. Nothing was added. Choose the file again to review it.",
-      action: "restart",
-      actionLabel: "Choose another file",
-    };
   }
   if (f.code === "import_in_progress") {
     // The same import is still being written (a double tap, a slow request). It resolves by itself: retry with the same id.

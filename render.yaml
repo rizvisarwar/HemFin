@@ -30,6 +30,10 @@ services:
       # (see docs/deploy.md).
       - key: JOB_SECRET
         sync: false
+      # Secret, required: HMAC key for the bank import duplicate check (see docs/deploy.md). The
+      # API will not start without it. Set once; rotating it breaks older duplicate matches.
+      - key: IMPORT_FINGERPRINT_KEY
+        sync: false
       # Secret: Resend API key for invitation emails. Optional; without it invitations return 503.
       - key: RESEND_API_KEY
         sync: false
