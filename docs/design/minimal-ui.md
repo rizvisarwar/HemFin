@@ -1837,3 +1837,447 @@ Withdrawn on 2026-12-20 with the public journey: **Q1** (report in sessionStorag
 - [ ] Created records carry the Imported tag, and edit and delete work on them.
 - [ ] Errors E1 to E8 match the copy in 11.5. No error copy mentions an IP address, a limit per address or Turnstile.
 - [ ] DRAFT copy (the consent text) is marked for PM and legal review (Q4).
+
+---
+
+## 19. Several files in one analysis (HEM-040, web)
+
+Status: Designer spec, 2026-12-21. Built after the API part of HEM-040 (`file_index`, the combined report) and after HEM-039 (the Overview welcome). Until HEM-040 ships, sections 11.3 to 11.9 describe the app. When it ships, this section replaces the rules in 19.1 and the copy switches in 19.14. Sections 1 to 18 are not rewritten.
+
+The user chooses one or more bank files (CSV or `.xlsx`) and gets one analysis: one report, one review list, one save. One file works as before, with singular copy.
+
+### 19.1 Decisions and what they supersede
+
+| # | Decision | Why |
+|---|---|---|
+| F1 | One request carries 1 to 5 files. The web sends one `multipart` request, with the `file` field repeated once per file, in list order, and `ai_consent: true`. | HEM-040 decision: one request, one report, one save. |
+| F2 | Limits: 5 files, 900 KB (900,000 bytes) per file, 2.5 MB (2,500,000 bytes) in total. The browser checks them before anything is sent. The server checks them again. | The same numbers as the API. |
+| F3 | A pick adds the files that pass its checks, in the order they were picked. A file that breaks a rule is not added and is named in one notice. The rest of the list is untouched. | One bad file never costs the user the files already chosen. |
+| F4 | The server is all or nothing. If one file fails on the server, the whole request fails and the failed file is named. The other files stay in the list. The user removes the failed file and analyses again. | HEM-040 decision. The list is still on screen, so nothing has to be chosen again. |
+| F5 | Adding files is allowed at any time, up to the limits. The picker and drop zone stay on screen after the first file. | Users often add a second account after the first. |
+| F6 | Consent stays ticked while the list has files. It is unticked when the list becomes empty, on Discard, after a save, and on every new visit. | Removing a file or getting a server error should not make the user agree again. The copy says "the files above", so the agreement follows the list on screen. See Q-A. |
+| F7 | The report has one combined header and one review list. Review rows do not show their file name. Skipped rows do, because row numbers start again in each file. | HEM-040: the file name of each row's source is not needed. |
+| F8 | The file names are held in memory with the report, like the file itself, so that skipped rows can name their file. Names are never in a URL, in storage or in logs. | The report stays in memory only (11.1). |
+| F9 | Copy says "files" for two or more and "file" for one. | Plain words, sentence case. |
+| F10 | The rate limit is 5 analyses an hour per account. A request with several files counts once. The copy says "analyses", not "files". | HEM-040 keeps the limit at 5 requests an hour. The current E5 copy ("5 files an hour") is wrong for both one file and several. |
+| F11 | File sizes use one helper with decimal units (1 KB = 1,000 bytes, 1 MB = 1,000,000 bytes), a point as the decimal mark, and one decimal place for MB. Money keeps `sv-SE` (11.6). | The sizes match the byte limits, and the fixed copy "2.5 MB" reads the same everywhere. See Q-I. |
+| F12 | "Upload a file" stays as the entry label (the Transactions button, the empty state and the page h1). Only the words inside the prompt say "files". | HEM-039 uses "Upload a file" as the primary label on Overview. See Q-B. |
+
+**Superseded when HEM-040 ships:**
+- 11.3: "Choosing a second file replaces the first" (now: adds, F3 and F5). The single file row (now: the chosen-files list, 19.3). The "Choose file" button (now: "Choose files", then "Add more files"). The consent reset on a new file (now F6).
+- 11.5: E4 as a single-file message (now the client notice C3 and the file-scoped message in 19.7). E5 wording (F10). The "this file" wording in E6 to E8 (now "your files").
+- 11.6 and 11.8: "this file" wording in the report and review (19.8, 19.9).
+- 11.7: "Discard this file?" (now plural when there are several, 19.10).
+
+### 19.2 Picker and drop zone
+
+The block is the one in 11.3. Changes:
+
+- The file input has `multiple`. Its label is "Choose one or more CSV or Excel files". `accept` does not change.
+- The button reads "Choose files" while the list is empty and "Add more files" once it has a file. It is secondary, 44 px, full width on a phone.
+- The prompt reads "Drop one or more files here, or" while the list is empty and "Drop more files here, or" once it has a file.
+- Dragging over the box: the 2 px dashed `--warm` border and "Release to add these files" (the dashed border and the words carry the state, not colour alone).
+- The format hint reads "CSV or Excel (.xlsx). Up to 5 files, 2.5 MB in total, 900 KB each."
+- The drop zone is not focusable, so it still does not trap focus.
+
+**Phone (375 px), empty**
+
+```
++--------------------------------------------------+
+|  +--------------------------------------------+  |  box: 1 px --border, --card, radius 20 px
+|  |                                            |  |
+|  |          ( upload icon, 24 px )            |  |
+|  |     Drop one or more files here, or        |  |
+|  |                                            |  |
+|  |  [ Choose files                         ]  |  |  secondary, 44 px, full width
+|  |                                            |  |
+|  |  CSV or Excel (.xlsx). Up to 5 files,      |  |  text-small muted, wraps
+|  |  2.5 MB in total, 900 KB each.             |  |
+|  +--------------------------------------------+  |
++--------------------------------------------------+
+```
+
+**Tablet (768 px) and desktop (1280 px)**: the same box, 560 px wide. On Overview it is centred in the main area. On `/transactions/import` it sits under the h1 "Upload a file", left-aligned. The sidebar or rail stays visible.
+
+**Keyboard:** Tab to "Choose files" (Enter opens the picker). After the picker closes, focus stays on that button.
+
+### 19.3 The chosen-files list
+
+The list sits inside the box, under the format hint, after a hairline. It appears only when at least one file is chosen.
+
+- Label above the list: "Chosen files" (the 9.2 label style, `text-small`, weight 500). The list is a `ul` with `aria-labelledby` pointing at the label.
+- Each row is a row from the list pattern (9.5) with `wrapTitle`, so the full name shows:
+  - Title: the file name, `text-body-strong`, up to two lines. Long names without spaces break anywhere (`overflow-wrap: anywhere`). A name is never cut off silently.
+  - Meta: the size, `text-small`, muted ("412 KB").
+  - Trailing: a "Remove" ghost button, 44 px tall, with a visually hidden suffix so the accessible name is "Remove bank-export-2026.csv".
+  - A failed file also shows the tag "Could not be read" (19.7).
+- Under the list, a total line in `text-small` muted: "2 files · 1.5 MB of 2.5 MB". With one file: "1 file · 412 KB of 2.5 MB". The total line is plain text. Announcements are handled in 19.11.
+- Rows are the same at every width. The list never scrolls inside the box, so five files make a longer page, not a scroll region.
+
+**Phone (375 px), two files chosen**
+
+```
+|  +--------------------------------------------+  |
+|  |  Chosen files                              |  |  label, text-small 500
+|  |  ------------------------------------------ |  |
+|  |  bank-export-2026-current-account.csv      |  |  name, up to 2 lines
+|  |  412 KB                        [ Remove ]  |  |  44 px button
+|  |  ------------------------------------------ |  |
+|  |  card-statement-2026-10.xlsx               |  |
+|  |  1.1 MB                        [ Remove ]  |  |
+|  |  ------------------------------------------ |  |
+|  |  2 files · 1.5 MB of 2.5 MB                |  |  total, text-small muted
+|  +--------------------------------------------+  |
+```
+
+**Tablet and desktop:** the same rows inside the 560 px box. The row does not change with the width.
+
+### 19.4 Limits and client messages
+
+Checks run when a file is picked or dropped, one file at a time, in the order picked. The check reads only the name and the size. Nothing is read or sent.
+
+| Code | When | Message | Effect |
+|---|---|---|---|
+| C1 | The name does not end in `.csv` or `.xlsx` | "{name} is not a CSV or Excel (.xlsx) file. It was not added." | Not added |
+| C2 | The file is empty (0 bytes) | "{name} is empty. It was not added." | Not added |
+| C3 | Over 900,000 bytes | "{name} is larger than 900 KB. It was not added. Export a shorter period, such as 3 months." | Not added |
+| C4 | Adding it would make six or more files | "You can add up to 5 files. Not added: {names}." | Not added |
+| C5 | Adding it would take the total over 2.5 MB | "Together the files would be larger than 2.5 MB. Not added: {names}." | Not added |
+| C6 | Same name and size as a file already in the list | "{name} is already in the list. It was not added." | Not added |
+
+Rules:
+- Problems from one pick appear as one notice, with one line per problem. Names are joined with ", ".
+- The notice is `FormMessage kind="error"` (`role="alert"`, destructive text, CircleAlert icon, 9.10). It sits under the box and above the consent box, with a "Dismiss" text button (44 px). It goes at the next pick or removal.
+- A notice never clears the list, and it never uses the blocking panel with "Choose another file". That panel is for server errors only.
+- Boundaries, for the tests: 900,000 bytes is accepted and 900,001 is refused (C3). A total of 2,500,000 bytes is accepted and 2,500,001 is refused (C5). Five files are accepted and the sixth is refused (C4).
+
+**Phone (375 px), after picking a file that would take the total over the limit**
+
+```
+|  +--------------------------------------------+  |
+|  | (!) Together the files would be larger     |  |  FormMessage error, role=alert
+|  |     than 2.5 MB. Not added:                |  |
+|  |     card-statement-2026-10.xlsx.           |  |
+|  |     [ Dismiss ]                            |  |  text button, 44 px
+|  +--------------------------------------------+  |
+```
+
+### 19.5 Adding more files
+
+- After the first file, the button reads "Add more files" and the prompt reads "Drop more files here, or". The pick works as in 19.4, against the list as it is at that moment.
+- Removing one file never clears the others.
+- Consent (F6): the box keeps its state when files are added or removed. It becomes unticked when the list becomes empty. The hint then reads "Choose one or more files and tick the box to continue."
+- Analyse is enabled when there is at least one file, the box is ticked, and no rate limit is in force. Otherwise it is disabled, with the hint in 19.14.
+- Five files is not a dead end. The picker stays enabled. Trying a sixth file gives C4.
+
+### 19.6 Analysing with several files
+
+The screen is 11.4. Only the first stage line changes, to name the count:
+
+| Time from start | 1 file | 2 or more files |
+|---|---|---|
+| 0 s | Reading your file | Reading {n} files |
+| 4 s | Sorting transactions | Sorting transactions |
+| 8 s | Grouping into categories | Grouping into categories |
+| 12 s | Preparing your report | Preparing your report |
+
+- The lines are timed, not real progress (11.4 and the code comment). No line says "file 2 of 3", a count of files read, or a percentage. The server answers once, so the design must not suggest otherwise.
+- The timer note stays: "These steps run on a timer. They do not show real progress."
+- Cancel returns to the prompt with the list and the box as they were (11.4). Nothing is saved.
+- The 90 s client timeout is unchanged (E6). The worst-case time for five files is Q-G.
+- Reduced motion: unchanged (a static ring, the same line).
+
+**Phone (375 px), three files**
+
+```
+|                    ( spinner 32 px )             |
+|           Analysing your transactions            |  h2, focused on start
+|                  Reading 3 files                 |  role=status, changes only on a new line
+|     These steps run on a timer. They do not      |
+|     show real progress.                          |
+|     Keep this page open. Nothing is saved.       |
+|                  [ Cancel ]                      |
+```
+
+### 19.7 A file that could not be read
+
+The server names the file that failed by its position in the request (`file_index`, 1-based, in list order, Q-F). The browser keeps the names of the files it sent, so the panel can name the file by position and by name, as the list showed it when it was sent.
+
+**The file panel** is `ProblemPanel` (9.10, blocking, above the box), with one addition: a detail line for the file name.
+- Title, h2, focus moves here: "File {n} could not be read".
+- Detail line, `text-small`: the file name as it was in the list when the request was sent. This copy is kept even after removals, so the panel never names the wrong file.
+- Body: the reason (the table below), then "Remove this file, then analyse again. Your other files are still here."
+- Action, outline button, 44 px: "Remove this file".
+
+**Phone (375 px)**
+
+```
++--------------------------------------------------+
+|  +--------------------------------------------+  |
+|  | (!) File 2 could not be read               |  |  h2, destructive text, focus here
+|  |     card-statement-2026-10.xlsx            |  |  detail line, text-small
+|  |     This Excel file cannot be opened. If   |  |
+|  |     the file has a password, save a copy   |  |
+|  |     without it and try again.              |  |
+|  |     Remove this file, then analyse again.  |  |
+|  |     Your other files are still here.       |  |
+|  |  [ Remove this file                     ]  |  |  outline, 44 px, full width
+|  +--------------------------------------------+  |
+|                                                  |
+|  Chosen files                                    |
+|  ------------------------------------------------ |
+|  bank-export-2026-current-account.csv            |
+|  412 KB                 (!) Could not be read    |  tag, icon and words, destructive text
+|  ------------------------------------------------ |
+|  card-statement-2026-10.xlsx                     |
+|  1.1 MB                              [ Remove ]  |
++--------------------------------------------------+
+```
+
+Reasons, by server code (file-scoped, with `file_index`):
+
+| Server reason | Title | Reason sentence |
+|---|---|---|
+| 422 `unreadable_layout`, `no_rows`, `low_parse_rate`, `bad_encoding`, `not_csv` (also an empty file) | File {n} could not be read | We could not find a list of transactions in it. Check that it is the export from your bank, with one row per transaction. |
+| 415 `not_supported_format` | File {n} could not be read | This file type is not supported. CSV or Excel (.xlsx) is supported for now. |
+| 422 `unreadable_excel` | File {n} could not be read | The API's sentence about the file, if it sends one, then: If the file has a password, save a copy without it and try again. |
+| 413 `file_too_large` with `file_index` | File {n} could not be read | This file is larger than 900 KB. The limit is 900 KB for each file. |
+
+Rules:
+- The tag "Could not be read" stays on the row until the panel goes. The icon and the words carry the state, not the colour.
+- The server stops at the first unreadable file, so the panel names one file. Other bad files show up on the next try (Q-H).
+- "Remove this file" removes that file from the list. It clears the panel and the tag, and it moves focus to "Analyse transactions" (enabled, because the box is still ticked, F6). If that was the only file, focus goes to "Choose files" instead, since Analyse is then disabled.
+- Announcement after "Remove this file": "{name} removed. {count} chosen, {size} of 2.5 MB. Analyse transactions to try again." (19.11).
+- Retrying without removing the file is not offered. The same file fails the same way.
+
+**Unindexed failures** (the server cannot name one file: the total is over 2.5 MB, the rows are over 5,000 together, or the count is over 5). The panel has no detail line and the action is "Remove a file".
+
+| Server reason | Title | Body |
+|---|---|---|
+| 413, total over 2.5 MB | These files are too large together | Together they are larger than 2.5 MB. Remove a file and try again. |
+| 422 `too_many_rows` | These files are too long together | Together they have more than 5,000 rows. Remove a file and try again. |
+| Too many files (422 or 400, code to confirm) | You can add up to 5 files | Remove a file and try again. |
+
+"Remove a file" clears the panel and moves focus to the Remove button of the last file. It removes nothing itself, so the user chooses which file goes.
+
+**The other errors** keep their behaviour from 11.5, with the plural copy:
+
+| # | Title (unchanged) | Body | Action | Keeps the list |
+|---|---|---|---|---|
+| E5 | Please wait a little | You can run up to 5 analyses an hour. Several files in one analysis count as one. Try again in {n} minutes. Your files were not sent. | Disabled until the time passes | Yes |
+| E6 | We could not reach the server | Check your connection and try again. Your files were not saved. | Try again | Yes |
+| E7 | The analysis service is busy | Your files were not sent. Try again in a few minutes. | Try again | Yes |
+| E8 | Your session has ended | Sign in again to continue. Your files were not sent. | Continue with Google | No (as before) |
+
+### 19.8 The report header for several files
+
+The report is 11.6. The strip gets one extra row, first, when two or more files were analysed. The rest of the header and both columns are unchanged.
+
+| Label | Value | Notes |
+|---|---|---|
+| Files | "3 files, one report" | Only when there are two or more files |
+| Period covered | "2026-01 to 2026-11 (11 months)" | The API's combined range, from the earliest month to the latest. The browser does not compute it |
+| Transactions | "226 of 228 included · 202 expenses · 24 earnings" | Combined counts |
+| Currency | "Amounts in SEK" | Unchanged |
+
+- With one file, there is no Files row and the copy is as in 11.6.
+- The Earnings and Expenses columns and their categories are the combined rows, in the API's order (biggest first), as in 11.6.
+- An empty column reads "No earnings found in these files." or "No expenses found in these files." (two or more files). If the whole report is empty: "We found no transactions in these files.", with "Choose other files" (secondary).
+- Warnings show once each, even if several files raise the same one. Warnings do not name a file in this version (Q-L).
+
+**Phone (375 px)**
+
+```
+|  Your report                                     |  h2
+|                                                  |
+|  Files           3 files, one report             |  dl, text-small, label column auto
+|  Period covered  2026-01 to 2026-11 (11 months)  |
+|  Transactions    226 of 228 included             |
+|                  202 expenses · 24 earnings      |
+|  Currency        Amounts in SEK                  |
+```
+
+### 19.9 Review rows and skipped rows
+
+**Review rows (11.8).**
+- The row list is unchanged. Rows do not show their file name (F7, Q-E).
+- The line above the list reads "Totals cover all the files. Changes here update the counts above." (single file: "Totals cover the whole file. Changes here update the counts above.").
+- With two or more files, one more line sits under it: "Some rows may appear in more than one file. They are marked Possible duplicate and are included by default."
+- The tags are unchanged. "Possible duplicate" also covers a statement that overlaps another file.
+- "Show 25 more rows" pages through the combined rows, newest first.
+
+**Skipped rows (11.8 disclosure).**
+- The summary by reason is unchanged.
+- A single file keeps "Row {n}: {reason}".
+- Two or more files: "{name}, row {n}: {reason}", with the name taken from the browser's list of sent names (F8). If a name is missing, which should not happen, use "File {k}, row {n}: {reason}".
+- Up to 20 rows are listed across all files, in the order the server sends them (file, then row).
+- The note "Skipped rows are not imported." is unchanged.
+
+**Phone (375 px), two files, disclosure open**
+
+```
+|  v Skipped rows (3)                              |  disclosure, 44 px, aria-expanded
+|    2 × The amount is zero.                       |
+|    1 × This row could not be read. Its date or   |
+|        amount is missing or not valid.           |
+|    bank-export-2026.csv, row 14: The amount      |
+|        is zero.                                  |
+|    card-statement-2026-10.xlsx, row 3: This row  |
+|        could not be read.                        |
+|    Skipped rows are not imported.                |
+```
+
+### 19.10 Approval, Discard and Done
+
+- The approval panel (11.7) is unchanged. Its breakdown and checkboxes use the combined counts.
+- Discard: the title is "Discard these files?" with two or more files, and "Discard this file?" with one. The body is "Nothing has been saved. The files and your review are removed from this screen." (one file: "The file and your review are removed from this screen."). Confirm "Discard" and cancel "Keep reviewing" are unchanged. Discard always asks first (11.7).
+- After Discard, the empty prompt is back and focus goes to the page h1 (11.7). The consent box is unticked (F6).
+- Done is unchanged: "Imported", "Added to Personal: {n} transactions, {m} contracts, {k} income sources.", the note, and "Go to Transactions" and "Back to Overview". Done does not list the files.
+- Save failure: unchanged ("We could not save the import", "Nothing was added. Try again. Your choices are still here.").
+
+### 19.11 Accessibility
+
+**Announcements.** The prompt has one visually hidden `role="status"` region (polite). Errors and notices use `role="alert"` (9.10). Sizes and counts follow the formats in 19.3 and F11.
+
+| Event | Announced | Focus afterwards |
+|---|---|---|
+| Files added | "2 files added. 4 files chosen, 2.1 MB of 2.5 MB." (one file: "1 file added. 1 file chosen, 412 KB of 2.5 MB.") | Stays on the picker button |
+| A pick refused (C1 to C6) | The notice text (`role="alert"`) | Stays on the picker button |
+| One file removed from its row | "{name} removed. {count} chosen, {size} of 2.5 MB." | The Remove button now in the same position. If it was the last row, the new last Remove button. If no rows remain, the picker button |
+| Last file removed | "{name} removed. No files chosen." | The picker button |
+| "Remove this file" in the failure panel | "{name} removed. {count} chosen, {size} of 2.5 MB. Analyse transactions to try again." | "Analyse transactions", or the picker button if no files remain |
+| Server failure | The panel title (`role="alert"`) | The panel title (h2), as in 9.10 |
+| Analysing | The stage line, only when it changes (11.4) | The h2 "Analysing your transactions" |
+| Report | None | The h2 "Your report" (11.6) |
+
+**Keyboard.**
+- Tab order: the picker button, then each file's Remove button from top to bottom, then the notice's Dismiss (if shown), then the failure panel's action (if shown), then the consent checkbox, then "Analyse transactions", then "How to export from your bank", then "Add one item by hand" (Overview only).
+- Enter or Space on Remove removes that file at once. There is no confirmation. Nothing is saved, and the file can be chosen again in one pick. Q-D asks whether the PM wants a confirmation anyway.
+- Every Remove button's accessible name includes the file name (19.3).
+- The list is a `ul` with a label, and each file is an `li`.
+
+**Other rules.**
+- Focus ring: 2 px `--ring` with a 2 px offset (7.5).
+- Tap targets, all at least 44 × 44 px: the picker button, each Remove, Dismiss, the failure action, the consent row, Analyse and the help disclosure.
+- No state is shown by colour alone. The failed-file tag has an icon and words. The drag state has a dashed border and words. Notices have an icon and words.
+- Reduced motion: the list changes without animation.
+
+### 19.12 Responsive behaviour
+
+| Element | 375 px | 768 px | 1280 px |
+|---|---|---|---|
+| Box (picker and drop zone) | Full width, 20 px gutters, centred text | 560 px column, centred (Overview) or left-aligned under the h1 (`/transactions/import`) | Same as 768 |
+| Choose files / Add more files | Full width, 44 px | Auto width, 44 px | Same as 768 |
+| Chosen-files list | Rows full width. Names wrap to two lines. Remove at the right, 44 px | Same, inside the 560 px box | Same as 768 |
+| Total line | Under the list, one line or two | Same | Same |
+| Notices (C1 to C6) and the failure panel | Full width under the box, action full width | 560 px, action auto width | Same as 768 |
+| Report strip | Label column, value wraps | Same, within the 960 px report | Same as 768 |
+| Two columns (Earnings and Expenses) | Stacked, Earnings first | Two columns, 960 px max | Same as 768 |
+| Skipped rows | Wrap | Wrap | Wrap |
+
+Rules:
+- No horizontal scroll at 375, 768 or 1280 px, with five files and names of up to 120 characters.
+- Names wrap inside `min-w-0`. Sizes and totals never wrap in the middle of a number (`whitespace-nowrap`).
+
+### 19.13 States
+
+| State | Trigger | What the user sees |
+|---|---|---|
+| Empty | No files | Box with "Choose files"; no list; Analyse disabled with "Choose one or more files and tick the box to continue." |
+| Chosen, box unticked | One or more files, no tick | List and total; Analyse disabled with "Tick the box to continue." |
+| Ready | Files and tick | Analyse enabled, no hint |
+| Notice | C1 to C6 | Notice under the box; list unchanged |
+| File failed | Server 422, 415, 413 with `file_index` | Failure panel with the file's name; tag on the row; "Remove this file" |
+| Failed, not one file | Server 413 total, `too_many_rows`, too many files | Failure panel without a name; "Remove a file" |
+| Rate limited | Server 429 | E5 panel; Analyse disabled until the time has passed; files kept |
+| No reply or timeout | E6 | Panel; "Try again" keeps the files |
+| Busy | E7 | Panel; "Try again" keeps the files |
+| Session ended | E8 | Sign-in panel; list cleared (as before) |
+| Analysing | Request sent | Timed lines (19.6); Cancel returns to the prompt with the list kept |
+| Report | Success | Combined report with the Files row (two or more files) and the approval step |
+| Report, empty | No rows in any file | "We found no transactions in these files." and "Choose other files" |
+| Saving, Done, Discard | As 11.7 | As 11.7 with the plural copy in 19.10 |
+
+### 19.14 Copy
+
+The copy switch has two parts. Strings that belong to this ticket ship with HEM-040. Overview copy that HEM-039 has already written switches only when HEM-040 merges, so HEM-039's text ships unchanged until then.
+
+| Where | Now (11.x) | With several files | Ships with |
+|---|---|---|---|
+| Overview lead (11.3) | Upload a bank file and we will sort it for you, or add one item by hand. | Upload one or more bank files and we will sort them for you, or add one item by hand. | HEM-040 switch, on top of HEM-039's welcome |
+| Transactions empty state body (10.2) | Upload a bank file and we will sort the rows for you, or add one by hand. | Upload one or more bank files and we will sort the rows for you, or add one by hand. | HEM-040 switch |
+| Input label (11.3) | Choose a CSV or Excel file | Choose one or more CSV or Excel files | HEM-040 |
+| Prompt (11.3) | Drop a file here, or | Drop one or more files here, or (empty) / Drop more files here, or (with files) | HEM-040 |
+| Button (11.3) | Choose file | Choose files (empty) / Add more files (with files) | HEM-040 |
+| Drag state (11.3) | Release to choose this file | Release to add these files | HEM-040 |
+| Format hint (11.3) | CSV or Excel (.xlsx), up to 900 KB | CSV or Excel (.xlsx). Up to 5 files, 2.5 MB in total, 900 KB each. | HEM-040 |
+| List label | (none) | Chosen files | HEM-040 |
+| Total line | (none) | 1 file · 412 KB of 2.5 MB / 2 files · 1.5 MB of 2.5 MB | HEM-040 |
+| Remove (row) | Remove | Remove (accessible name: Remove {name}) | HEM-040 |
+| Consent label (DRAFT, Q4) | I agree that transaction descriptions from this file can be sent to an AI service (Anthropic) to be read and sorted. | I agree that transaction descriptions from the files above can be sent to an AI service (Anthropic) to be read and sorted. | HEM-040 |
+| Hint, no file (11.3) | Choose a file to continue. | Choose one or more files to continue. | HEM-040 |
+| Hint, no file and no tick (11.3) | Choose a file and tick the box to continue. | Choose one or more files and tick the box to continue. | HEM-040 |
+| Hint, no tick (11.3) | Tick the box to continue. | Tick the box to continue. (unchanged) | n/a |
+| Page h1 and entry buttons (11.3, 11.9, 10.2) | Upload a file | Upload a file (unchanged, F12) | n/a |
+| Page lead (11.3) | Add transactions from your bank. We sort them, and you check them before anything is saved. | Unchanged | n/a |
+| Stage line 0 s (11.4) | Reading your file | Reading {n} files (one file: Reading your file) | HEM-040 |
+| Notices C1 to C6 (19.4) | (none) | As 19.4 | HEM-040 |
+| File failure title (11.5) | We couldn't read this file | File {n} could not be read (19.7) | HEM-040 |
+| Unindexed failure titles (19.7) | (none) | These files are too large together / These files are too long together / You can add up to 5 files | HEM-040 |
+| E4 body (11.5) | The limit is 900 KB. Export a shorter period, such as 3 months, and try again. | The limit is 900 KB for each file (file-scoped, 19.7). The client notice is C3 | HEM-040 |
+| E5 body (11.5) | You can analyse up to 5 files an hour. Try again in {n} minutes. Your file was not sent. | You can run up to 5 analyses an hour. Several files in one analysis count as one. Try again in {n} minutes. Your files were not sent. | HEM-040 (F10) |
+| E6 body (11.5) | Check your connection and try again. Your file was not saved. | Check your connection and try again. Your files were not saved. | HEM-040 |
+| E7 body (11.5) | Your file was not sent. Try again in a few minutes. | Your files were not sent. Try again in a few minutes. | HEM-040 |
+| E8 body (11.5) | Sign in again to continue. Your file was not sent. | Sign in again to continue. Your files were not sent. | HEM-040 |
+| Too many rows, E1 title and body (code) | This file is too long / It has more than 5,000 rows. | Single: unchanged. Several (unindexed): These files are too long together / Together they have more than 5,000 rows. Remove a file and try again. | HEM-040 |
+| Report strip, Files row (11.6) | (none) | Files: 3 files, one report | HEM-040 |
+| Column empty (11.6) | No earnings found in this file. | No earnings found in these files. | HEM-040 |
+| Whole report empty (11.6) | We found no transactions in this file. | We found no transactions in these files. | HEM-040 |
+| Empty report button (11.6) | Choose another file | Choose other files | HEM-040 |
+| Review line (11.8) | Totals cover the whole file. Changes here update the counts above. | Totals cover all the files. Changes here update the counts above. | HEM-040 |
+| Review note (11.8, new) | (none) | Some rows may appear in more than one file. They are marked Possible duplicate and are included by default. | HEM-040 |
+| Skipped row (11.8) | Row {n}: {reason} | {name}, row {n}: {reason} (fallback: File {k}, row {n}: {reason}) | HEM-040 |
+| Discard title (11.7) | Discard this file? | Discard these files? (one file: unchanged) | HEM-040 |
+| Discard body (11.7) | Nothing has been saved. The file and your review are removed from this screen. | Nothing has been saved. The files and your review are removed from this screen. | HEM-040 |
+
+### 19.15 Open questions for the PM
+
+| # | Question | Designer's recommendation |
+|---|---|---|
+| Q-A | **Consent across list changes (F6).** Keep the tick while files are added or removed, and clear it only when the list is empty? | Keep it. The copy says "the files above", the user sees the list, and a removal or a server error should not need a second tick. A stricter option (clear on every change) adds a tick after each change. |
+| Q-B | **"Upload a file" as the entry label and page h1 (F12).** Keep it, or change to "Upload files"? | Keep it. HEM-039 uses it on Overview, and it reads right for one or many. |
+| Q-C | **A pick over the limit (F3).** Add the files that fit and name the rest, or add nothing from that pick? | Add the files that fit, in order, and name the rest in the notice. It is the most useful result and the list stays predictable. |
+| Q-D | **No confirmation to remove a chosen file.** Nothing is saved and one pick adds it back. The global rule asks for confirmation on destructive actions. | No confirmation. It is not a data change. If testers lose work, add a confirm to the failure panel only. |
+| Q-E | **Show the file name on each review row.** Useful when two accounts are reviewed together. | Not in this ticket. It needs the file name on every row from the API. Revisit after testers use the combined review. |
+| Q-F | **`file_index` is 1-based and in list order** (the position in the request). | Yes, 1-based. "File 2" is what the user sees. The API owner confirms it before the web work starts. |
+| Q-G | **Time budget for five files (2.5 MB).** The timed lines stop at 12 s and the client gives up at 90 s (E6). | The API owner gives a worst-case time for five 900 KB files. If it is over about 60 s, the timer copy and the 90 s limit need a review. |
+| Q-H | **The server names only the first unreadable file.** | Yes. The user fixes one file and tries again. Reporting all bad files costs more server work and more copy. |
+| Q-I | **Decimal units for sizes (F11).** 1 KB = 1,000 bytes. | Yes, it matches the byte limits. A binary unit (KiB) would show 900 KB as 879 KB and confuse the copy. |
+| Q-J | **E5 copy (F10).** "5 analyses an hour" replaces "5 files an hour". | Approve. The limit rule is in HEM-040 and the copy should say what is counted. Also check Q22 in 17. |
+| Q-K | **A per-file summary in the report** (rows and totals for each file). | Not in this ticket. It needs API fields per file. Revisit if testers ask "which account was that". |
+| Q-L | **Warnings name the file.** For example, "the second file has several sheets". | Not in this version. Warnings show once each, without a name. |
+| Q-M | **An empty file (0 rows) is treated as unreadable** and fails the whole request (E1 with `file_index`). | Yes, this matches the all-or-nothing rule. An empty file is a broken export. |
+
+### 19.16 Acceptance notes (for the reviewer and the Playwright tests)
+
+- [ ] At 375, 768 and 1280 px, with five files and one name of 120 characters: `document.documentElement.scrollWidth <= clientWidth`. The name wraps, the size does not, and each Remove is at least 44 × 44 px.
+- [ ] The file input has `multiple` and the label "Choose one or more CSV or Excel files". The button reads "Choose files" with no file and "Add more files" with one or more.
+- [ ] Picking six files into an empty list adds the first five in pick order and gives C4 with the sixth's name. The sixth is not in the list.
+- [ ] A file of 900,000 bytes is accepted and one of 900,001 bytes is refused with C3. A total of 2,500,000 bytes is accepted, and 2,500,001 is refused with C5 and the list is unchanged.
+- [ ] A `.pdf` or `.txt` file is refused with C1 and no request is sent (checked in the network log). `.CSV` in upper case is accepted.
+- [ ] A zero-byte file is refused with C2. A file with the same name and size as one in the list is refused with C6.
+- [ ] Removing a middle row moves focus to the Remove button of the file that took its place. Removing the last row moves focus to the new last Remove button. Removing the only file moves focus to "Choose files".
+- [ ] Adding files announces "{n} files added. ..." and removing announces "{name} removed. ..." in one `role="status"` region. Each message is announced once.
+- [ ] Ticking the box and then adding a file keeps the tick. Removing every file unticks it. Analyse is disabled with no files, and enabled with files and the tick.
+- [ ] Analyse sends one `multipart` request with one `file` part per file, in list order, and `ai_consent` set to `true`. Any number of files makes one request.
+- [ ] Analysing shows "Reading 3 files" for three files and "Reading your file" for one. No stage line mentions a count of files read or a percentage.
+- [ ] A failure with `file_index` 2 shows the title "File 2 could not be read", the name of the second file as it was when sent (also after a removal above it), and the tag "Could not be read" on that row. "Remove this file" removes that file, clears the panel and the tag, and focuses "Analyse transactions".
+- [ ] A 413 with no `file_index` shows "These files are too large together". "Remove a file" focuses the last file's Remove button and removes nothing.
+- [ ] The E5 copy reads "You can run up to 5 analyses an hour" and never "5 files an hour".
+- [ ] A report from two files has "Files: 3 files, one report" as its first row. A report from one file has no Files row, and its copy matches 11.6.
+- [ ] Skipped rows read "{name}, row {n}: {reason}" for several files and "Row {n}: {reason}" for one.
+- [ ] No file name, row or report is in the URL, `localStorage`, `sessionStorage` or a cookie (the 18 check, for several files).
+- [ ] The Discard title is "Discard these files?" for two or more files and "Discard this file?" for one.
+- [ ] The Overview lead and the Transactions empty-state body switch to "one or more" only in the build where HEM-040 has merged. Tests use the shipped copy.
+- [ ] Destructive-text contrast in the tag and notices meets 5.3 in both themes. Every state has words or an icon as well as colour.
+- [ ] With reduced motion on, the list changes without animation.
