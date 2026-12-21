@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { ChevronDown, FileSpreadsheet, Lock, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox-row";
@@ -20,8 +19,10 @@ export interface UploadPromptProps {
   onRemove: () => void;
   onConsent: (consent: boolean) => void;
   onAnalyse: () => void;
-  /** Overview only: the "Add one item by hand" link under the prompt. */
-  showManualLink?: boolean;
+  /** Overview only: the quiet "Add by hand" control under the prompt. */
+  manualAdd?: React.ReactNode;
+  /** Overview welcome: the file button reads "Upload a file" while no file is chosen. */
+  welcome?: boolean;
 }
 
 /** The one hint under the button, by what is still missing (11.3). */
@@ -49,7 +50,8 @@ export function UploadPrompt({
   onRemove,
   onConsent,
   onAnalyse,
-  showManualLink,
+  manualAdd,
+  welcome,
 }: UploadPromptProps) {
   const hydrated = useHydrated();
   const input = React.useRef<HTMLInputElement>(null);
@@ -98,8 +100,16 @@ export function UploadPrompt({
             e.target.value = ""; // so choosing the same file again still fires
           }}
         />
-        <Button id="choose-file" type="button" variant="secondary" className="mt-3 w-full sm:w-auto" disabled={!hydrated} onClick={() => input.current?.click()}>
-          Choose file
+        {/* With no file yet this is the one filled button; once a file is chosen, Analyse takes over. */}
+        <Button
+          id="choose-file"
+          type="button"
+          variant={file ? "secondary" : "default"}
+          className="mt-3 w-full sm:w-auto"
+          disabled={!hydrated}
+          onClick={() => input.current?.click()}
+        >
+          {welcome && !file ? "Upload a file" : "Choose file"}
         </Button>
         <p className="mt-3 text-small text-muted-foreground">{FORMAT_HINT}</p>
         {file ? (
@@ -132,6 +142,7 @@ export function UploadPrompt({
         <Button
           type="button"
           // scroll-mb: when focus scrolls the button into view it clears the phone's bottom bar (WCAG 2.4.11).
+          variant={file ? "default" : "secondary"}
           className="w-full scroll-mb-28"
           disabled={!ready || !hydrated}
           aria-describedby={hint ? "analyse-hint" : undefined}
@@ -149,7 +160,7 @@ export function UploadPrompt({
 
       <p className="flex items-start gap-2 text-small text-muted-foreground">
         <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>Processed in memory and not stored. It is saved only if you choose to.</span>
+        <span>Nothing is saved until you approve it. You can edit any record later.</span>
       </p>
 
       <div>
@@ -169,14 +180,7 @@ export function UploadPrompt({
         </p>
       </div>
 
-      {showManualLink ? (
-        <Link
-          href="/transactions?type=spending&new=1"
-          className="inline-flex min-h-11 items-center text-small font-medium text-primary underline underline-offset-4"
-        >
-          Add one item by hand
-        </Link>
-      ) : null}
+      {manualAdd ?? null}
     </div>
   );
 }

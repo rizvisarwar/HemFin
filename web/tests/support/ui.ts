@@ -75,7 +75,7 @@ export async function signOut(page: Page) {
  * (minimal-ui.md M5, 10.2).
  */
 export async function addTransaction(page: Page, choice: "Spending" | "Earnings" | "Contract") {
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  if (isPhone(page)) await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: choice }).click();
+  await page.getByRole("button", { name: "Add by hand", exact: true }).click();
+  if (isPhone(page)) await page.getByRole("dialog", { name: "Add by hand", exact: true }).getByRole("button", { name: choice }).click();
   else await page.getByRole("menuitem", { name: choice }).click();
 }

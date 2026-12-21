@@ -20,7 +20,7 @@ const nbsp = (s: string) => s.replace(/\s/g, " ");
 async function openPrompt(page: Page, context: Parameters<typeof setup>[0], info: Parameters<typeof setup>[1]) {
   const s = await setup(context, info);
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { level: 2, name: "Start with your transactions" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Welcome to HemFin" })).toBeVisible();
   return s;
 }
 
@@ -84,8 +84,15 @@ test.describe("upload prompt", () => {
     await expect(page.getByTestId("dashboard-first-run")).toHaveCount(0); // the prompt replaces the first-run panel
     await expect(page.getByText("Drop a file here, or")).toBeVisible();
     await expect(page.getByText("CSV or Excel (.xlsx), up to 900 KB")).toBeVisible();
-    await expect(page.getByText("Processed in memory and not stored. It is saved only if you choose to.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Add one item by hand" })).toBeVisible();
+    await expect(page.getByText("Nothing is saved until you approve it. You can edit any record later.")).toBeVisible();
+    // The welcome (HEM-039): what to do, one file for now, and the one filled button is "Upload a file".
+    await expect(page.getByRole("heading", { level: 2, name: "Welcome to HemFin" })).toBeVisible();
+    await expect(page.getByText("Upload a file with your bank transactions and we will sort them into earnings and spending.")).toBeVisible();
+    await expect(page.getByTestId("import-prompt")).not.toContainText(/one or more|files\b/i);
+    await expect(page.getByRole("button", { name: "Upload a file" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add by hand" })).toHaveCount(1); // a quiet text link, not a filled button
+    expect(await page.getByRole("button", { name: "Add by hand" }).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0); // no unlabelled Add
     await expect(page.getByRole("button", { name: "How to export from your bank" })).toHaveAttribute("aria-expanded", "false");
     await expect(fileInput(page)).toHaveAttribute("accept", ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     await expect(fileInput(page)).toHaveAccessibleName("Choose a CSV or Excel file");
@@ -139,7 +146,7 @@ test.describe("upload prompt", () => {
   test("drag and drop chooses a file and shows the drop state", async ({ page, context }, info) => {
     await openPrompt(page, context, info);
     const zone = page.getByTestId("drop-zone");
-    await expect(page.getByRole("button", { name: "Choose file" })).toBeEnabled(); // hydrated: the drag handlers are attached
+    await expect(page.locator("#choose-file")).toBeEnabled(); // hydrated: the drag handlers are attached
     await zone.dispatchEvent("dragover", { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) });
     await expect(zone).toHaveAttribute("data-dragging", "true");
     await expect(page.getByText("Release to choose this file")).toBeVisible();
@@ -157,7 +164,7 @@ test.describe("upload prompt", () => {
   test("the Choose file button opens the picker", async ({ page, context }, info) => {
     await openPrompt(page, context, info);
     const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "Choose file" }).click();
+    await page.locator("#choose-file").click();
     await (await chooser).setFiles(csv("from-picker.csv"));
     await expect(page.getByTestId("file-name")).toHaveText("from-picker.csv");
   });
@@ -313,7 +320,7 @@ test.describe("report", () => {
     expect(cookies.every((c) => !/report|import|analysis/i.test(c.name + c.value))).toBe(true);
     await page.reload();
     await expect(page.getByRole("heading", { level: 2, name: "Your report" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 2, name: "Start with your transactions" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Welcome to HemFin" })).toBeVisible();
     await expect(page.getByTestId("file-row")).toHaveCount(0);
   });
 });
@@ -478,7 +485,7 @@ test.describe("approval", () => {
     await page.getByRole("button", { name: "Back to Overview" }).click();
     await expect(page.getByTestId("dashboard")).toBeVisible();
     await expect(page.getByTestId("dashboard-import")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0); // one Add button only (spec 10.1)
+    await expect(page.getByTestId("more-transactions")).toBeVisible(); // the compact "Add more transactions" line (spec 10.1)
   });
 
   test("a failed save keeps the choices and retries with the same import_id", async ({ page, context }, info) => {
@@ -636,7 +643,7 @@ test.describe("errors", () => {
     await page.getByRole("button", { name: "Choose another file" }).click();
     await expect(page.getByTestId("analysis-error")).toHaveCount(0);
     await expect(page.getByTestId("file-row")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Choose file" })).toBeFocused();
+    await expect(page.locator("#choose-file")).toBeFocused();
 
     await upload(page, "mock-service_busy.csv");
     await expect((await importCalls(me)).analyze_count).toBe(2);
@@ -716,8 +723,8 @@ test.describe("entry points", () => {
     await page.goto("/transactions/import");
     await expect(heading1(page, "Upload a file")).toBeVisible();
     await expect(page.getByText("Add transactions from your bank. We sort them, and you check them before anything is saved.")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Start with your transactions" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Add one item by hand" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2, name: "Welcome to HemFin" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add by hand" })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     await snap(page, info, "page-upload");
     await analyseToReport(page);
@@ -734,7 +741,7 @@ test.describe("entry points", () => {
     await page.goto("/transactions");
     await expect(page.getByTestId("transactions-empty")).toBeVisible();
     await expect(page.getByRole("link", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
-    await expect(page.getByText("Upload a bank file and we will sort the rows for you, or add one by hand.")).toBeVisible();
+    await expect(page.getByText("Upload a file with your bank transactions and we will sort them, or add one by hand.")).toBeVisible();
     await snap(page, info, "transactions-empty");
     await seedExpenses(spaceId, [{ spent_on: isoIn(0) }]);
     await page.goto("/transactions");
@@ -747,15 +754,15 @@ test.describe("entry points", () => {
     await expect(heading1(page, "Upload a file")).toBeVisible();
   });
 
-  test("Overview with records has one Add button, no prompt and no Upload button; the entry is on Transactions", async ({ page, context }, info) => {
+  test("Overview with records: no prompt, a compact Upload a file link first, then Add by hand", async ({ page, context }, info) => {
     const { me, spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [{ spent_on: isoIn(0) }]);
     const sek = (amount: string) => ({ amount, currency: "SEK" });
     await seedDashboard(me, { dashboard: { month: "2026-12", spent_this_month: sek("10.00"), recurring_monthly: sek("0.00"), income_this_month: sek("0.00"), upcoming: [], has_records: true } });
     await page.goto("/dashboard");
-    await expect(page.getByRole("heading", { level: 2, name: "Start with your transactions" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2, name: "Welcome to HemFin" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add by hand", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
     await expect(page.getByRole("button", { name: "Upload a file" })).toHaveCount(0);
   });
 
@@ -942,7 +949,7 @@ test.describe("HEM-034 follow-ups", () => {
       },
     });
     await page.reload();
-    await expect(page.getByRole("button", { name: "Choose file" })).toBeEnabled(); // hydrated: a file chosen before that is lost
+    await expect(page.locator("#choose-file")).toBeEnabled(); // hydrated: a file chosen before that is lost
     await analyseToReport(page);
     await page.getByTestId("save").click();
     await expect(page.getByTestId("import-done")).toBeVisible();
@@ -969,7 +976,7 @@ test.describe("HEM-034 follow-ups", () => {
   test("on a phone the heading and lead above the prompt are left-aligned with the page title", async ({ page, context }, info) => {
     await openPrompt(page, context, info);
     const h1 = (await page.getByRole("heading", { level: 1, name: "Overview" }).boundingBox())!;
-    const h2 = page.getByRole("heading", { level: 2, name: "Start with your transactions" });
+    const h2 = page.getByRole("heading", { level: 2, name: "Welcome to HemFin" });
     expect(Math.abs((await h2.boundingBox())!.x - h1.x)).toBeLessThanOrEqual(2);
     expect(await h2.evaluate((el) => getComputedStyle(el).textAlign)).toMatch(/^(left|start)$/);
   });

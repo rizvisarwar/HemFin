@@ -18,6 +18,8 @@ import {
   type AnalysisResult,
   type AnalyzeErrorView,
   type CommitResult,
+  WELCOME_TEXT,
+  WELCOME_TITLE,
   type Review,
   type SaveErrorView,
 } from "@/lib/analysis/analysis";
@@ -33,6 +35,8 @@ export type FlowPhase = "upload" | "analysing" | "report" | "done";
 export interface ImportFlowProps {
   /** `overview`: the centred prompt with its own h2. `page`: under the "Upload a file" h1. */
   variant: "overview" | "page";
+  /** Overview only: the quiet "Add by hand" control shown under the prompt. */
+  manualAdd?: React.ReactNode;
   /** Lets the Overview hide its figures while a report or the saved note is on screen. */
   onPhaseChange?: (phase: FlowPhase) => void;
   /** "Back to Overview" on the Overview itself: closes the flow. */
@@ -89,7 +93,7 @@ function focusPageHeading() {
   h1.focus();
 }
 
-function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlowProps & { spaceId: string }) {
+function PersonalFlow({ spaceId, variant, manualAdd, onPhaseChange, onFinished }: ImportFlowProps & { spaceId: string }) {
   const router = useRouter();
   const [phase, setPhase] = React.useState<FlowPhase>("upload");
   const [file, setFile] = React.useState<File | null>(null);
@@ -309,15 +313,16 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
     <div className="mx-auto w-full max-w-[560px] pb-24 md:mx-0 md:pb-0" data-testid="import-prompt">
       {variant === "overview" ? (
         <div className="mb-6">
-          <h2 className="text-h2">Start with your transactions</h2>
-          <p className="mt-2 text-lead text-muted-foreground">Upload a bank file and we will sort it for you, or add one item by hand.</p>
+          <h2 className="text-h2">{WELCOME_TITLE}</h2>
+          <p className="mt-2 text-lead text-muted-foreground">{WELCOME_TEXT}</p>
         </div>
       ) : null}
       <UploadPrompt
         file={file}
         consent={consent}
         blocked={blocked}
-        showManualLink={variant === "overview"}
+        welcome={variant === "overview"}
+        manualAdd={variant === "overview" ? manualAdd : undefined}
         errorPanel={
           error ? (
             <ProblemPanel

@@ -20,6 +20,14 @@ export type AnalysisCategory = components["schemas"]["CategoryOut"];
 export type CommitRequest = components["schemas"]["CommitIn"];
 export type CommitResult = components["schemas"]["CommitOut"];
 
+// ---- Welcome copy (minimal-ui.md 10.1) --------------------------------------------------------
+
+/** One file for now. Do not write "files" or "one or more" here until HEM-040 ships. */
+export const WELCOME_TITLE = "Welcome to HemFin";
+export const WELCOME_TEXT = "Upload a file with your bank transactions and we will sort them into earnings and spending.";
+/** The one line above the figures once the Personal space has data. */
+export const MORE_TRANSACTIONS_TEXT = "Add more transactions";
+
 // ---- File checks (client side only; the server checks the content again) ---------------------
 
 /** The API's limit (api/src/hemfin/modules/imports/parsing.py MAX_BYTES). The design spec's "2 MB" is superseded by it. */
