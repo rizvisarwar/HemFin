@@ -1244,7 +1244,7 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 | H1 on `/transactions/import` | Upload a file |
 | Lead on `/transactions/import` | Add transactions from your bank. We sort them, and you check them before anything is saved. |
 | Prompt | Drop a file here, or |
-| Button | Upload a file (on Overview and on `/transactions/import`); "Choose another file" once a file is chosen. One label per action (HEM-039). |
+| Button | Upload a file (on Overview and on `/transactions/import`); "Change file" once a file is chosen. One label per action (HEM-039). |
 | Format hint | CSV or Excel (.xlsx), up to 100 KB |
 | Drag state | Release to choose this file |
 | File row remove | Remove |

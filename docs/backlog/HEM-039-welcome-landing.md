@@ -33,4 +33,18 @@ Local results: lint clean, unit 171/171, build ok. Playwright full run 1087 pass
 
 Known limits and follow-ups: no first name in the welcome (not loaded on this page, no new request). Designer to review the screenshots. While the Transactions list is loading in a space with no data, the header "Add by hand" shows briefly and disappears (existing behaviour; tests now target the empty state's control). HEM-040 (several files) not built.
 
+### 2026-12-21, Engineer (Sonnet): fix round 1 (CI, designer blockers and nits)
+- Merge: merged origin/main (#65, 100 KB limit), kept both sides in `minimal-ui.md` and `analysis.spec.ts`.
+- A, CI `transactions.spec.ts:300` (tablet): my change caused it. In a household the longer title row wrapped the badge, which moved the "This month" select under the space menu that opens from the 64 px rail. The sidebar `aside` is sticky with no z-index, so the page select painted over the menu item "Personal" and Playwright could never click it. Fix: `z-20` on the side-nav `aside` (real stacking bug, not a timeout). `households-screens.spec.ts:89` "household list: empty" passed on retry in CI and I did not change that page; it did not reproduce locally (3 runs on 3 projects), so I treat it as a cold-start flake and have not changed it. Both specs: 3 runs on phone, tablet, desktop, all pass.
+- B1: viewport captures at 375x667 and 375x812 (top, file chosen, scrolled to end), light and dark: `web/test-results/screenshots/hem039/phone/phone-375x{667,812}-{top,file-chosen,bottom}-{light,dark}.png`. The bottom bar covers nothing; a spec asserts Analyse, the privacy line and "Add by hand" end above the bar. No padding change needed.
+- B2: `transactions-empty` captures at 375, 768, 1280 (light, dark) under `hem039/{phone,tablet,desktop}/`.
+- C3: `text-pretty` on the empty-state body, consent text and help, privacy line and page lead (no orphans such as "sorted.", "hidden.", "shares.").
+- C7: one label per action: "Upload a file" on the Overview and on `/transactions/import`; once a file is chosen the same button reads "Change file" (it replaces the file; "Choose another file" is taken by the error panel). Spec 11.3 updated.
+- C10: focus-ring captures `focus-upload-*` and `focus-add-by-hand-*` (keyboard Tab, 2 px ring asserted for Upload).
+- C11: "Add by hand" outline is `--input` on card: 3.60:1 light, 3.63:1 dark (3.33:1 on the page background). Above 3:1, no change.
+- Results: lint clean, unit 171/171, build ok, full Playwright 1113 passed, 1 failed, 23 skipped; the one failure (`analysis.spec.ts:786` phone, "three counts agree") passed 9 of 9 on re-run, a load flake in code I did not touch.
+
+Follow-ups (designer nits 4, 5, 6, 8, 9, 12, not required this round): left for a later pass.
+- Ports 3100 and 3199 are shared with other agents; concurrent Playwright runs reuse each other's servers. Worth a per-worktree port in `playwright.config.ts`.
+
 ## Review

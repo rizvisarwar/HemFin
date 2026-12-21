@@ -161,7 +161,7 @@ test.describe("upload prompt", () => {
     await expect(zone).not.toHaveAttribute("data-dragging", "true");
   });
 
-  test("the Choose file button opens the picker", async ({ page, context }, info) => {
+  test("the Upload a file button opens the picker", async ({ page, context }, info) => {
     await openPrompt(page, context, info);
     const chooser = page.waitForEvent("filechooser");
     await page.locator("#choose-file").click();

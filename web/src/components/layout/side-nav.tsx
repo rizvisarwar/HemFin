@@ -75,7 +75,9 @@ export function SideNav({
       data-testid="side-nav"
       data-sidebar={pref}
       data-expanded={expanded}
-      className="sticky top-0 hidden h-dvh shrink-0 md:block"
+      // z-20: the space and account menus open from here over the page, so the page's own positioned controls
+      // (the period select, the filters) must not paint on top of them on the 64 px rail.
+      className="sticky top-0 z-20 hidden h-dvh shrink-0 md:block"
     >
       {/* The width lives on the inner column, so it can follow data-sidebar. */}
       <div className="flex h-full w-16 flex-col gap-3 border-r border-border bg-background px-2 py-3 sb-open:w-60">

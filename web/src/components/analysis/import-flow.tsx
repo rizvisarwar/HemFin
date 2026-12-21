@@ -314,14 +314,13 @@ function PersonalFlow({ spaceId, variant, manualAdd, onPhaseChange, onFinished }
       {variant === "overview" ? (
         <div className="mb-6">
           <h2 className="text-h2">{WELCOME_TITLE}</h2>
-          <p className="mt-2 text-lead text-muted-foreground">{WELCOME_TEXT}</p>
+          <p className="mt-2 text-pretty text-lead text-muted-foreground">{WELCOME_TEXT}</p>
         </div>
       ) : null}
       <UploadPrompt
         file={file}
         consent={consent}
         blocked={blocked}
-        welcome={variant === "overview"}
         manualAdd={variant === "overview" ? manualAdd : undefined}
         errorPanel={
           error ? (

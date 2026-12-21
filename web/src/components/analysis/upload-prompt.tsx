@@ -21,8 +21,6 @@ export interface UploadPromptProps {
   onAnalyse: () => void;
   /** Overview only: the quiet "Add by hand" control under the prompt. */
   manualAdd?: React.ReactNode;
-  /** Overview welcome: the file button reads "Upload a file" while no file is chosen. */
-  welcome?: boolean;
 }
 
 /** The one hint under the button, by what is still missing (11.3). */
@@ -51,7 +49,6 @@ export function UploadPrompt({
   onConsent,
   onAnalyse,
   manualAdd,
-  welcome,
 }: UploadPromptProps) {
   const hydrated = useHydrated();
   const input = React.useRef<HTMLInputElement>(null);
@@ -109,7 +106,7 @@ export function UploadPrompt({
           disabled={!hydrated}
           onClick={() => input.current?.click()}
         >
-          {welcome && !file ? "Upload a file" : "Choose file"}
+          {file ? "Change file" : "Upload a file"}
         </Button>
         <p className="mt-3 text-small text-muted-foreground">{FORMAT_HINT}</p>
         {file ? (
@@ -160,7 +157,7 @@ export function UploadPrompt({
 
       <p className="flex items-start gap-2 text-small text-muted-foreground">
         <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>Nothing is saved until you approve it. You can edit any record later.</span>
+        <span className="text-pretty">Nothing is saved until you approve it. You can edit any record later.</span>
       </p>
 
       <div>

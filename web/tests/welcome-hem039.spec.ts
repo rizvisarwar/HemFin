@@ -66,6 +66,62 @@ test.describe("welcome landing", () => {
     await snap(page, info, "hem039", "household");
   });
 
+  test("Transactions empty state: Upload a file primary, Add by hand as a text link (captures)", async ({ page, context }, info) => {
+    await setup(context, info);
+    await page.goto("/transactions");
+    await expect(page.getByTestId("transactions-empty")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Upload a file" })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await snap(page, info, "hem039", "transactions-empty");
+  });
+
+  test("phone: the bottom bar covers neither Analyse nor the privacy line, at 375x667 and 375x812", async ({ page, context }, info) => {
+    test.skip(info.project.name !== "phone", "Bottom bar is the phone layout");
+    await setup(context, info);
+    for (const height of [667, 812]) {
+      await page.setViewportSize({ width: 375, height });
+      await page.goto("/dashboard");
+      await expect(page.locator("#choose-file")).toBeEnabled();
+      await snap(page, info, "hem039", `phone-375x${height}-top`, { view: true });
+      await page.getByTestId("file-input").setInputFiles({ name: "bank-export.csv", mimeType: "text/csv", buffer: Buffer.from("Datum;Text;Belopp\n2026-10-01;ICA MAXI;-100,00\n") });
+      await page.getByRole("checkbox", { name: /I agree that transaction descriptions/ }).check();
+      await expect(page.getByTestId("file-name")).toBeVisible();
+      await snap(page, info, "hem039", `phone-375x${height}-file-chosen`, { view: true });
+      // Scrolled to the very end: the last controls sit above the bar and can be reached.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const navTop = (await page.getByRole("navigation", { name: "Main" }).last().boundingBox())!.y;
+      const analyse = (await page.getByTestId("analyse").boundingBox())!;
+      const privacy = (await page.getByText("Nothing is saved until you approve it.").boundingBox())!;
+      const addByHand = (await page.getByRole("button", { name: "Add by hand" }).boundingBox())!;
+      expect(analyse.y + analyse.height).toBeLessThanOrEqual(navTop);
+      expect(privacy.y + privacy.height).toBeLessThanOrEqual(navTop);
+      expect(addByHand.y + addByHand.height).toBeLessThanOrEqual(navTop);
+      await snap(page, info, "hem039", `phone-375x${height}-bottom`, { view: true });
+    }
+  });
+
+  test("keyboard focus ring (2 px) on Upload a file and Add by hand (captures)", async ({ page, context }, info) => {
+    await setup(context, info);
+    await page.goto("/dashboard");
+    await expect(page.locator("#choose-file")).toBeEnabled();
+    const ring = (id: string) =>
+      page.evaluate((sel) => {
+        const s = getComputedStyle(document.querySelector(sel)!);
+        return { outline: s.outlineStyle === "none" ? 0 : parseFloat(s.outlineWidth), shadow: s.boxShadow };
+      }, id);
+    const tabTo = async (matches: () => Promise<boolean>) => {
+      for (let i = 0; i < 40 && !(await matches()); i++) await page.keyboard.press("Tab");
+      expect(await matches()).toBe(true);
+    };
+    await page.mouse.click(1, 1);
+    await tabTo(() => page.evaluate(() => document.activeElement?.id === "choose-file"));
+    const upload = await ring("#choose-file");
+    expect(upload.outline >= 2 || /\b[23]px\b/.test(upload.shadow)).toBe(true);
+    await snap(page, info, "hem039", "focus-upload", { view: true });
+    await tabTo(() => page.evaluate(() => document.activeElement?.textContent?.trim() === "Add by hand"));
+    await snap(page, info, "hem039", "focus-add-by-hand", { view: true });
+  });
+
   test("Transactions: Upload a file is the primary and comes before Add by hand", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedExpenses(spaceId, [{ spent_on: today() }]);
