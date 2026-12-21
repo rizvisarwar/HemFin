@@ -29,6 +29,9 @@ from hemfin.core.dates import check_not_future
 from hemfin.core.errors import CodedHTTPException
 from hemfin.core.money import CURRENCY, MINOR_UNITS, MoneyBase, validate_amount
 from hemfin.core.records import RecordSource
+from hemfin.modules.analysis_report import categories as report_categories
+from hemfin.modules.analysis_report import report as report_builder
+from hemfin.modules.analysis_report import xlsx
 from hemfin.modules.categories.schemas import CategoryOut
 from hemfin.modules.categories.service import list_categories
 from hemfin.modules.contracts.models import Contract, ContractStatus
@@ -142,6 +145,7 @@ class _Verdict:
     merchant: str
     category_id: str | None
     flag: str
+    report_category: str | None = None
 
 
 def _validate_verdicts(
@@ -158,10 +162,14 @@ def _validate_verdicts(
         merchant = item.get("merchant")
         cat = item.get("category_id")
         flag = item.get("flag")
+        rep = item.get("report_category")
         out[index] = _Verdict(
             merchant=safe_description(merchant, 80) if isinstance(merchant, str) else "",
             category_id=cat if isinstance(cat, str) and cat in allowed else None,
             flag=flag if isinstance(flag, str) and flag in _FLAGS else "none",
+            report_category=rep
+            if isinstance(rep, str) and rep in report_categories.BY_KEY
+            else None,
         )
     return out
 
@@ -184,6 +192,7 @@ class _Row:
     merchant: str
     category: CategoryOut
     flags: list[RowFlag]
+    report_category: str
 
 
 def _money(amount: Decimal) -> MoneyBase:
@@ -245,14 +254,19 @@ async def analyze(
     analyzer: ImportAnalyzer,
     today: date,
     gate: Callable[[], None],
+    file_kind: str = "csv",
 ) -> AnalyzeOut:
-    """Read, classify and summarise a bank CSV. Reads the database, writes nothing.
+    """Read, classify and summarise a bank CSV or xlsx. Reads the database, writes nothing.
 
-    `gate` runs once, after the cheap checks and just before the first AI call (the rate
-    limit), so an unreadable file never costs an analysis.
+    `gate` runs once, just before the first AI call. The HTTP route passes a no-op because it
+    applies the rate limit earlier, before any file content is read (HEM-033).
     """
     started = time.monotonic()
-    text = parsing.decode_upload(data)
+    sheet_warnings: list[str] = []
+    if file_kind == "xlsx":
+        text, sheet_warnings = await xlsx.xlsx_to_csv_async(data)
+    else:
+        text = parsing.decode_upload(data)
     lines = parsing.non_blank_lines(text)
     if len(lines) < 2:
         raise unreadable("no_rows", _REASON["no_rows"])
@@ -314,14 +328,19 @@ async def analyze(
         chosen = by_id.get(verdict.category_id) if verdict and verdict.category_id else None
         flags: list[RowFlag] = []
         default = _default_category(cats, kind)
+        seeded_key = chosen.key if chosen is not None and chosen.kind.value == kind.value else None
         if chosen is None or chosen.kind.value != kind.value or chosen.id == default.id:
             chosen = default
+            seeded_key = None
             flags.append(RowFlag.unknown_category)
+        report_key = verdict.report_category if verdict else None
+        if report_key is None or report_categories.BY_KEY[report_key].kind != kind.value:
+            report_key = report_categories.fallback_key(kind.value, seeded_key)
         if (verdict and verdict.flag == "transfer") or rules.looks_like_transfer(
             r.original_description
         ):
             flags.append(RowFlag.possible_transfer)
-        work.append(_Row(r, merchant, chosen, flags))
+        work.append(_Row(r, merchant, chosen, flags, report_key))
 
     # Repeats inside the file are flagged and still included.
     seen: Counter[tuple[str, date, Decimal, str]] = Counter()
@@ -341,6 +360,7 @@ async def analyze(
             currency=CURRENCY,
             kind=RowKind(w.parsed.kind),
             category_id=w.category.id,
+            report_category=w.report_category,
             flags=w.flags,
             included_by_default=RowFlag.possible_transfer not in w.flags,
         )
@@ -360,6 +380,20 @@ async def analyze(
         proposed_income_sources=sources,
         rows=rows_out,
         skipped=sorted(skipped, key=lambda s: s.row_number),
+        report=report_builder.build_report(
+            [  # only rows that would be saved by default: possible transfers are left out
+                report_builder.ReportItem(
+                    w.parsed.kind,
+                    w.parsed.date,
+                    w.merchant,
+                    w.parsed.amount,
+                    w.report_category,
+                )
+                for w in work
+                if RowFlag.possible_transfer not in w.flags
+            ],
+            sheet_warnings,
+        ),
     )
     log.info(
         "import analysed: rows=%d skipped=%d unique_descriptions=%d latency_ms=%d",
@@ -482,6 +516,10 @@ async def _stored(session: AsyncSession, space_id: UUID, import_id: UUID) -> Com
         )
     )
     return None if result is None else CommitOut.model_validate(result)
+
+
+async def already_committed(session: AsyncSession, space_id: UUID, import_id: UUID) -> bool:
+    return await _stored(session, space_id, import_id) is not None
 
 
 def _counts(ids: CreatedIds) -> CreatedCounts:

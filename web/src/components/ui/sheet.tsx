@@ -58,6 +58,10 @@ function SheetContent({
         )}
         {...props}
       >
+        {side === "bottom" ? (
+          // Decorative, like the form sheet's handle (minimal-ui.md 9.8): it is not a control.
+          <div aria-hidden="true" data-slot="sheet-handle" className="mx-auto -mb-2 mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
+        ) : null}
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close

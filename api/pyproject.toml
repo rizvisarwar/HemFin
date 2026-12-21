@@ -21,6 +21,8 @@ dependencies = [
     "pycountry>=24.6",
     "anthropic>=0.40",
     "python-multipart>=0.0.9",
+    "openpyxl==3.1.5",
+    "defusedxml==0.7.1",
 ]
 
 [dependency-groups]
@@ -29,6 +31,7 @@ dev = [
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
     "mypy>=1.11",
+    "types-openpyxl>=3.1.5.20261220",
 ]
 
 [build-system]

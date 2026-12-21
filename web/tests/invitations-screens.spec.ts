@@ -51,28 +51,33 @@ const heading = (page: Page, name: string | RegExp) => page.getByRole("heading",
 
 test.describe.configure({ timeout: 120_000 });
 
+// HEM-037: the invitations are part of the household page now (the invite form is a dialog, the list a disclosure).
 test.describe("invitations screens (admin)", () => {
-  test("empty, filled form, validation and the sent message", async ({ page, context }, info) => {
+  const url = (spaceId: string) => `/household/${spaceId}#pending`;
+  const rowFor = (page: Page, email: string) => page.getByTestId("invitation-row").filter({ hasText: email });
+
+  test("empty, the dialog, validation and the sent message", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info);
     const { sam } = cast(info);
-    await page.goto(`/household/${spaceId}/invitations`);
+    await page.goto(url(spaceId));
     await expect(page.getByTestId("invitations-empty")).toBeVisible();
     await snap(page, info, "invitations-empty");
 
+    await page.getByRole("button", { name: "Invite someone" }).click();
     await page.getByTestId("send-invitation").click();
     await expect(page.getByText("Enter the email address to invite.")).toBeVisible();
-    await snap(page, info, "invitations-validation");
+    await snap(page, info, "invitations-validation", { view: true });
 
     await page.locator("#invite-email").fill(sam);
-    await page.getByRole("radio", { name: /Admin/ }).check();
-    await snap(page, info, "invitations-form-filled");
+    await page.getByLabel("Role").selectOption("admin");
+    await snap(page, info, "invitations-form-filled", { view: true });
 
     await page.getByTestId("send-invitation").click();
     await expect(page.locator("#invite-notice")).toContainText("Invitation sent to");
     await snap(page, info, "invitations-sent");
   });
 
-  test("populated list with every status", async ({ page, context }, info) => {
+  test("populated list: pending and expired, the rest is history", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info);
     const { sam, taylor, jordan } = cast(info);
     await seedInvitation({ space_id: spaceId, email: `revoked.${jordan}`, status: "revoked" });
@@ -80,40 +85,44 @@ test.describe("invitations screens (admin)", () => {
     await seedInvitation({ space_id: spaceId, email: jordan, status: "accepted" });
     await seedInvitation({ space_id: spaceId, email: taylor, status: "expired", role: "admin" });
     await seedInvitation({ space_id: spaceId, email: sam });
-    await page.goto(`/household/${spaceId}/invitations`);
+    await page.goto(url(spaceId));
     await expect(page.getByTestId("invitations-error")).toHaveCount(0);
-    await expect(page.locator("[data-slot=status-chip]").filter({ visible: true })).toHaveCount(5);
+    await expect(page.getByTestId("invitation-row")).toHaveCount(2);
+    await expect(page.locator("[data-slot=status-chip]").filter({ visible: true })).toHaveCount(1); // Expired
     await snap(page, info, "invitations-list");
     await snap(page, info, "invitations-list-viewport", { view: true });
   });
 
-  test("conflicts: already a member and already invited", async ({ page, context }, info) => {
+  test("conflicts: already invited", async ({ page, context }, info) => {
     const { spaceId } = await setupAdmin(context, info);
     const { taylor } = cast(info);
     await seedInvitation({ space_id: spaceId, email: taylor });
-    await page.goto(`/household/${spaceId}/invitations`);
+    await page.goto(url(spaceId));
+    await page.getByRole("button", { name: "Invite someone" }).click();
     await page.locator("#invite-email").fill(taylor);
     await page.getByTestId("send-invitation").click();
     await expect(page.locator("#invite-email-error")).toContainText("already a pending invitation");
-    await snap(page, info, "invitations-409-already-invited");
+    await snap(page, info, "invitations-409-already-invited", { view: true });
   });
 
   test("email not sent, email not configured", async ({ page, context }, info) => {
     const { admin, spaceId } = await setupAdmin(context, info);
     const { sam } = cast(info);
-    await page.goto(`/household/${spaceId}/invitations`);
+    await page.goto(`/household/${spaceId}`);
     await invitationMode(admin, { email_mode: "not_sent" });
+    await page.getByRole("button", { name: "Invite someone" }).click();
     await page.locator("#invite-email").fill(sam);
     await page.getByTestId("send-invitation").click();
     await expect(page.locator("#invite-notice")).toContainText("We saved the invitation but couldn't send the email.");
-    await expect(page.getByTestId(/^invitation-email-(list|table)$/).filter({ visible: true })).toHaveText(sam);
+    await expect(page.getByTestId("invitation-email")).toHaveText(sam);
     await snap(page, info, "invitations-503-email-not-sent");
 
     await invitationMode(admin, { email_mode: "unconfigured" });
+    await page.getByRole("button", { name: "Invite someone" }).click();
     await page.locator("#invite-email").fill(`other.${sam}`);
     await page.getByTestId("send-invitation").click();
-    await expect(page.locator("#invite-notice")).toContainText("Invitations are not available right now.");
-    await snap(page, info, "invitations-503-unavailable");
+    await expect(page.locator("#invite-dialog-notice")).toContainText("Invitations are not available right now.");
+    await snap(page, info, "invitations-503-unavailable", { view: true });
   });
 
   test("resent, rate limited (countdown and daily cap), revoke dialog and revoked", async ({ page, context }, info) => {
@@ -122,9 +131,8 @@ test.describe("invitations screens (admin)", () => {
     await seedInvitation({ space_id: spaceId, email: jordan, resend_count: 3 });
     await seedInvitation({ space_id: spaceId, email: taylor, last_sent_seconds_ago: 30 });
     await seedInvitation({ space_id: spaceId, email: sam });
-    await page.goto(`/household/${spaceId}/invitations`);
-    const row = (email: string) =>
-      page.locator('[data-testid="invitation-row"], [data-testid="invitation-card"]').filter({ visible: true }).filter({ hasText: email });
+    await page.goto(url(spaceId));
+    const row = (email: string) => rowFor(page, email);
 
     await row(sam).getByRole("button", { name: /^Resend/ }).click();
     await expect(row(sam)).toContainText("Invitation resent. The old link no longer works.");
@@ -145,7 +153,7 @@ test.describe("invitations screens (admin)", () => {
   test("list error", async ({ page, context }, info) => {
     const { admin, spaceId } = await setupAdmin(context, info);
     await invitationMode(admin, { fail_invitations_list: true });
-    await page.goto(`/household/${spaceId}/invitations`);
+    await page.goto(url(spaceId));
     await expect(page.getByTestId("invitations-error")).toBeVisible();
     await snap(page, info, "invitations-list-error");
   });
@@ -153,13 +161,13 @@ test.describe("invitations screens (admin)", () => {
   test("loading skeletons", async ({ page, context }, info) => {
     test.skip(info.project.name === "phone", "WebKit hides streamed fallbacks until the stream ends");
     const { admin, spaceId } = await setupAdmin(context, info);
-    await failLists(admin, { delay_ms: 8000 });
-    await page.goto(`/household/${spaceId}/invitations`, { waitUntil: "commit" });
-    await expect(page.getByTestId("invitations-loading")).toBeVisible();
+    await failLists(admin, { delay_ms: 3000 });
+    await page.goto(url(spaceId), { waitUntil: "commit" });
+    await expect(page.getByTestId("invitations-loading")).toBeVisible({ timeout: 15_000 });
     await snap(page, info, "invitations-loading");
   });
 
-  test("members on the shared DataTable and ResponsiveList", async ({ page, context }, info) => {
+  test("the members as a row list", async ({ page, context }, info) => {
     const { admin } = cast(info);
     await seed(admin, { display_name: "Jordan Kim" });
     const { ids } = await seedHouseholds(admin, [
@@ -173,7 +181,7 @@ test.describe("invitations screens (admin)", () => {
       },
     ]);
     await signInAs(context, admin);
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByTestId("members")).toBeVisible();
     await snap(page, info, "members");
   });
@@ -250,7 +258,7 @@ test.describe("accept page screens", () => {
     const { token, spaceId } = await invited(context, info, { signedIn: true });
     await page.goto(`/invite#token=${token}`);
     await page.getByTestId("invite-accept").click();
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}$`));
     await expect(page.getByTestId("toast")).toBeVisible();
     await snap(page, info, "accept-K-members-toast", { view: true });
 
@@ -258,7 +266,7 @@ test.describe("accept page screens", () => {
     await expect(heading(page, `You joined ${LEE}`)).toBeVisible();
     await snap(page, info, "accept-F-joined");
     await page.getByRole("link", { name: "View members" }).click();
-    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}/members$`));
+    await expect(page).toHaveURL(new RegExp(`/household/${spaceId}$`));
     // toHaveURL passes on the history.pushState of a client-side navigation. If Next then falls
     // back to a full navigation to the same URL, a goto issued now is interrupted by it. Wait for
     // the members page to render and the document to finish loading first.

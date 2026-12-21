@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
       { source: "/income", destination: "/transactions?type=earnings", permanent: true },
       // Recurring earnings sources moved to Settings (10.6).
       { source: "/income/sources", destination: "/settings/earnings-sources", permanent: true },
+      // The household tabs merged into one page (10.4). The household page never redirects, so there is no loop.
+      // `/invitations` opens the "Pending invitations" disclosure through the `#pending` anchor.
+      { source: "/household/:spaceId/members", destination: "/household/:spaceId", permanent: true },
+      { source: "/household/:spaceId/invitations", destination: "/household/:spaceId#pending", permanent: true },
     ];
   },
   async headers() {

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createBrowserApi, type ProfileResponse } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Combobox, resolveOption } from "@/components/ui/combobox";
-import { HemCard } from "@/components/ui/hem-card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -46,7 +46,7 @@ const text = (fd: FormData, name: string) => String(fd.get(name) ?? "");
  * kept and nothing is ever put in the URL (the form posts, and the button is disabled until
  * hydrated). Values are never logged.
  */
-export function ProfileForm({ email, displayName, profile }: { email: string; displayName: string | null; profile: ProfileResponse }) {
+export function ProfileForm({ email, displayName, profile, children }: { email: string; displayName: string | null; profile: ProfileResponse; children?: React.ReactNode }) {
   const router = useRouter();
   const form = React.useRef<HTMLFormElement>(null);
   const hydrated = useHydrated();
@@ -120,13 +120,16 @@ export function ProfileForm({ email, displayName, profile }: { email: string; di
     setBusy(false);
   }
 
+  // The phone sits in a disclosure that is closed when there is no number and open when there is one (minimal-ui.md 10.5).
+  // Its fields stay in the page while it is closed, so they are still part of the form.
   return (
-    <HemCard>
-      <h2 id="profile-heading" className="text-h2">
+    <div>
+      <h2 id="profile-heading" className="sr-only">
         Your details
       </h2>
       {/* method="post": if the form is ever submitted without JavaScript, nothing goes into the URL. */}
       <form
+        id="profile-form"
         ref={form}
         method="post"
         noValidate
@@ -134,70 +137,37 @@ export function ProfileForm({ email, displayName, profile }: { email: string; di
         onInput={() => message?.kind === "success" && setMessage(null)}
         aria-labelledby="profile-heading"
         aria-busy={busy || undefined}
-        className="mt-4 space-y-5"
+        className="space-y-6"
         data-testid="profile-form"
       >
         <FormMessage kind={message?.kind ?? "info"} id="profile-form-message">
           {message?.text}
         </FormMessage>
 
-        <div key={version} className="space-y-5">
+        <div key={version} className="space-y-6">
           <Field
             id="display_name"
-            label="Display name"
+            label="Name"
             autoComplete="name"
             defaultValue={saved.displayName}
             hint="Shown to the people you share a household with."
             error={errors.display_name}
           />
 
-          <div className="space-y-2">
-            <Label htmlFor="email" className="text-body">
-              Email
-            </Label>
-            {/* Read-only and without a name, so it is never part of a form post. */}
-            <Input id="email" type="email" value={email} readOnly aria-describedby="email-hint" className="bg-muted text-muted-foreground" />
-            <p id="email-hint" className="text-small text-muted-foreground">
-              This is the email of the Google account you sign in with. It cannot be changed here.
+          <div>
+            <p className="text-body font-medium">Email</p>
+            {/* Plain text, not a field: it is never part of a form post. */}
+            <p className="mt-1 break-words text-body text-muted-foreground" data-testid="profile-email" aria-describedby="email-hint">
+              {email}
             </p>
-          </div>
-
-          <div className="space-y-2" role="group" aria-labelledby="phone-label">
-            <Label id="phone-label" htmlFor="phone" className="text-body">
-              Phone
-            </Label>
-            <div className="grid gap-2 md:grid-cols-[14rem_minmax(0,1fr)]">
-              <Combobox
-                id="phone_country"
-                name="phone_country"
-                label="Phone country"
-                listLabel="Phone countries"
-                options={phoneCountries}
-                textFor={phoneCountryText}
-                defaultText={phoneCountryDefault}
-                placeholder="Country"
-              />
-              <Input
-                id="phone"
-                name="phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel-national"
-                placeholder="6 1234 5678"
-                defaultValue={phone.number}
-                aria-invalid={errors.phone ? true : undefined}
-                aria-describedby={["phone-hint", errors.phone ? "phone-error" : null].filter(Boolean).join(" ")}
-              />
-            </div>
-            <p id="phone-hint" className="text-small text-muted-foreground">
-              Optional. Pick the country, then type the number. We save it in international format.
+            <p id="email-hint" className="mt-1 text-small text-muted-foreground">
+              Set by Google. It cannot be changed here.
             </p>
-            <FieldError id="phone-error" error={errors.phone} />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="locale" className="text-body">
-              Locale
+              Language
             </Label>
             <NativeSelect
               id="locale"
@@ -213,17 +183,64 @@ export function ProfileForm({ email, displayName, profile }: { email: string; di
               ))}
             </NativeSelect>
             <p id="locale-hint" className="text-small text-muted-foreground">
-              Numbers and dates are shown in the Swedish format for now.
+              Numbers and dates use the Swedish format.
             </p>
             <FieldError id="locale-error" error={errors.locale} />
           </div>
-        </div>
 
-        <Button type="submit" className="w-full sm:w-auto" disabled={!hydrated} aria-disabled={busy || undefined} aria-busy={busy || undefined} data-testid="save-profile">
-          {busy ? "Saving…" : "Save changes"}
-        </Button>
+          <Disclosure id="phone-section" label="Phone number" defaultOpen={saved.profile.phone_e164 !== null && saved.profile.phone_e164 !== ""} keepMounted testId="phone-disclosure">
+            <div className="space-y-2" role="group" aria-labelledby="phone-label">
+              <Label id="phone-label" htmlFor="phone" className="text-body">
+                Phone
+              </Label>
+              <div className="grid gap-2 md:grid-cols-[14rem_minmax(0,1fr)]">
+                <Combobox
+                  id="phone_country"
+                  name="phone_country"
+                  label="Phone country"
+                  listLabel="Phone countries"
+                  options={phoneCountries}
+                  textFor={phoneCountryText}
+                  defaultText={phoneCountryDefault}
+                  placeholder="Country"
+                />
+                <Input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  placeholder="6 1234 5678"
+                  defaultValue={phone.number}
+                  aria-invalid={errors.phone ? true : undefined}
+                  aria-describedby={["phone-hint", errors.phone ? "phone-error" : null].filter(Boolean).join(" ")}
+                />
+              </div>
+              <p id="phone-hint" className="text-small text-muted-foreground">
+                Optional. Pick the country, then type the number. We save it in international format.
+              </p>
+              <FieldError id="phone-error" error={errors.phone} />
+            </div>
+          </Disclosure>
+        </div>
       </form>
-    </HemCard>
+
+      {/* The addresses sit between the details and the one Save button, as in the wireframe. They are
+          managed with their own dialogs, so they are not part of the form; the button belongs to it by id. */}
+      {children}
+
+      <Button
+        type="submit"
+        form="profile-form"
+        className="mt-6 w-full sm:w-auto"
+        disabled={!hydrated}
+        aria-disabled={busy || undefined}
+        aria-busy={busy || undefined}
+        data-testid="save-profile"
+      >
+        {busy ? "Saving…" : "Save changes"}
+      </Button>
+    </div>
   );
 }
 

@@ -54,12 +54,13 @@ export function TransactionList({ items, today, household, reference, onOpen }: 
                       type="button"
                       aria-label={spoken}
                       onClick={() => onOpen(t)}
-                      className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+                      className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-4 text-left hover:bg-muted/50"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-body-strong">{title}</span>
-                        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-small text-muted-foreground">
-                          {meta ? <span className="min-w-0 truncate">{meta}</span> : null}
+                        {/* The Imported tag sits on its own line on a phone, so it does not crowd the merchant and category. */}
+                        <span className="mt-0.5 flex min-w-0 flex-col items-start gap-1 text-small text-muted-foreground md:flex-row md:items-center md:gap-2">
+                          {meta ? <span className="min-w-0 max-w-full truncate" data-testid="transaction-meta">{meta}</span> : null}
                           {isImported(t) ? (
                             <Badge variant="outline" className="shrink-0">
                               <FileInput aria-hidden="true" />

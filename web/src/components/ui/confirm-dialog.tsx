@@ -26,6 +26,8 @@ export interface ConfirmDialogProps {
   /** The way out, for example "Keep contract". Focused first. */
   dismissLabel: string;
   destructive?: boolean;
+  /** A 44 px close control at the top right (spec 9.8), besides the dismiss button. */
+  showClose?: boolean;
   /** Runs the action. Returns an error message to show in the dialog, or nothing when it worked. */
   onConfirm: () => Promise<string | undefined>;
 }
@@ -40,6 +42,7 @@ export function ConfirmDialog({
   busyLabel,
   dismissLabel,
   destructive,
+  showClose,
   onConfirm,
 }: ConfirmDialogProps) {
   const [busy, setBusy] = React.useState(false);
@@ -60,6 +63,7 @@ export function ConfirmDialog({
   return (
     <ResponsiveDialog
       alert
+      showClose={showClose}
       open={open}
       onOpenChange={onOpenChange}
       busy={busy}

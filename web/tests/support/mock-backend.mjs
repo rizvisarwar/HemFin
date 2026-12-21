@@ -6,6 +6,7 @@
 // Tests ask POST /__test/token for a signed token and put it in the Supabase session cookie.
 import { createServer } from "node:http";
 import { createHash, generateKeyPairSync, sign, randomUUID, randomBytes } from "node:crypto";
+import { registerAnalysisRoutes } from "./mock-analysis.mjs";
 
 const PORT = Number(process.env.MOCK_PORT ?? 3199);
 const ISSUER = `http://127.0.0.1:${PORT}/auth/v1`;
@@ -116,16 +117,49 @@ export function addRoute(method, pattern, handler) {
 
 function readBody(req) {
   return new Promise((resolve) => {
-    let data = "";
-    req.on("data", (c) => (data += c));
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
+      const raw = Buffer.concat(chunks);
+      const type = req.headers["content-type"] ?? "";
+      if (type.startsWith("multipart/form-data")) {
+        resolve({ __multipart: parseMultipart(raw, type) });
+        return;
+      }
       try {
-        resolve(data ? JSON.parse(data) : {});
+        const text = raw.toString("utf8");
+        resolve(text ? JSON.parse(text) : {});
       } catch {
         resolve({});
       }
     });
   });
+}
+
+/** A small multipart/form-data reader (the analyse upload): text fields, and the file's name and size. */
+function parseMultipart(raw, contentType) {
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/.exec(contentType);
+  const out = { fields: {}, file: null, names: [] };
+  if (!boundary) return out;
+  const delimiter = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
+  let at = raw.indexOf(delimiter);
+  while (at !== -1) {
+    const next = raw.indexOf(delimiter, at + delimiter.length);
+    if (next === -1) break;
+    const part = raw.subarray(at + delimiter.length + 2, next - 2); // drop the CRLF after the delimiter and before the next
+    const split = part.indexOf("\r\n\r\n");
+    if (split !== -1) {
+      const head = part.subarray(0, split).toString("utf8");
+      const content = part.subarray(split + 4);
+      const name = /name="([^"]*)"/.exec(head)?.[1];
+      const filename = /filename="([^"]*)"/.exec(head)?.[1];
+      if (name) out.names.push(name);
+      if (filename !== undefined) out.file = { filename, size: content.length };
+      else if (name) out.fields[name] = content.toString("utf8");
+    }
+    at = next;
+  }
+  return out;
 }
 
 const problem = (status, detail) => [status, { type: "about:blank", title: String(status), status, detail }, "application/problem+json"];
@@ -738,7 +772,13 @@ const EMPTY_DASHBOARD = {
 addRoute(
   "GET",
   /^\/api\/v1\/spaces\/([^/]+)\/dashboard$/,
-  inSpace("member", async ({ me }) => (me.fail_dashboard ? serverError() : [200, me.dashboard ?? EMPTY_DASHBOARD])),
+  inSpace("member", async ({ me, space }) => {
+    if (me.fail_dashboard) return serverError();
+    // Records saved by a bank file import count, so the Overview leaves its first-run state after a save (HEM-034).
+    const imported = ["expenses", "entries"].some((kind) => financeOf(space.id, kind).some((r) => r.source === "import"));
+    const base = me.dashboard ?? EMPTY_DASHBOARD;
+    return [200, imported ? { ...base, has_records: true } : base];
+  }),
 );
 // Test helper: seed a user's dashboard response, or make it fail. Body: {email, dashboard?, fail?: boolean}.
 addRoute("POST", /^\/__test\/dashboard$/, async ({ body }) => {
@@ -1319,13 +1359,28 @@ addRoute("POST", /^\/__test\/finance-fail$/, async ({ body }) => {
   return [204, null];
 });
 
+// ---- Bank file analysis (HEM-029 and HEM-033 API, HEM-034 UI) ----------------------------------------
+registerAnalysisRoutes({
+  addRoute,
+  inSpace,
+  userState,
+  userIdOf,
+  uuidFor,
+  financeOf,
+  contractsOf,
+  newContract,
+  stampFor,
+  problem,
+  categoriesOf: () => SYSTEM_CATEGORIES,
+});
+
 const server = createServer(async (req, res) => {
   const cors = {
     "access-control-allow-origin": req.headers.origin ?? "*",
     "access-control-allow-headers": "*",
     "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
     "access-control-allow-credentials": "true",
-    "access-control-expose-headers": "*",
+    "access-control-expose-headers": "Retry-After, Content-Type",
   };
   if (req.method === "OPTIONS") {
     res.writeHead(204, cors).end();

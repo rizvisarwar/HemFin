@@ -19,16 +19,18 @@ async function ProfileContent() {
   const [me, profile, addresses] = await Promise.all([fetchMe(), fetchProfile(), fetchAddresses()]);
   if (!me || !profile || !addresses) {
     return (
-      <div role="alert" className="max-w-3xl rounded-md bg-destructive-subtle px-3 py-3 text-body text-destructive">
+      <div role="alert" className="rounded-md bg-destructive-subtle px-3 py-3 text-body text-destructive">
         <p>We could not load your profile just now. Reload the page to try again.</p>
         <RetryButton />
       </div>
     );
   }
   return (
-    <div className="max-w-3xl space-y-8">
-      <ProfileForm email={me.email} displayName={me.display_name} profile={profile} />
-      <AddressesSection initial={addresses} />
+    <div>
+      <ProfileForm email={me.email} displayName={me.display_name} profile={profile}>
+        <AddressesSection initial={addresses} />
+      </ProfileForm>
+      {/* Hidden until Phase 10 (GDPR deletion): minimal-ui.md 10.5, Q18. */}
       {features.accountDeletion ? <DangerZone /> : null}
     </div>
   );
@@ -36,12 +38,12 @@ async function ProfileContent() {
 
 function ProfileFallback() {
   return (
-    <div className="max-w-3xl space-y-4" aria-busy="true">
+    <div className="space-y-4" aria-busy="true">
       <p className="sr-only" role="status">
         Loading your profile
       </p>
-      <Skeleton className="h-80 w-full" />
-      <Skeleton className="h-40 w-full" />
+      <Skeleton className="h-64 w-full" />
+      <Skeleton className="h-11 w-full" />
     </div>
   );
 }
@@ -50,7 +52,7 @@ export default function ProfilePage() {
   return (
     <>
       {/* Account-level page: no space badge (docs/design/profile.md, app-shell.md section 5). */}
-      <PageHeader title="Profile" description="Your details, currency and addresses." />
+      <PageHeader title="Profile" />
       <Suspense fallback={<ProfileFallback />}>
         <ProfileContent />
       </Suspense>

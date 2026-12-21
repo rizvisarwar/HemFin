@@ -7,6 +7,7 @@ import { MoneyText } from "@/components/ui/money-text";
 import { cn } from "@/lib/utils";
 import type { ContractResponse } from "@/lib/api";
 import { noticeChip, paymentChip, renewalChip, type Chip } from "@/lib/contracts/contracts";
+import { daysBetween } from "@/lib/finance/common";
 
 /** "4 350,00 kr" and the frequency in words. */
 export function ContractAmount({ contract, align = "right" }: { contract: ContractResponse; align?: "left" | "right" }) {
@@ -24,6 +25,23 @@ export function soonChips(contract: ContractResponse, today: string): Chip[] {
   return [paymentChip(s.next_payment_date, today), renewalChip(s.renewal_date, today), noticeChip(s.notice_deadline, today)].filter(
     (c): c is Chip => c !== null,
   );
+}
+
+/**
+ * The one most urgent warning for a row (the soonest of the payment, renewal and notice dates that are close
+ * enough to warn). A row shows one badge; the other dates are plain text (minimal-ui.md 9.9, 10.3).
+ */
+export function urgentChip(contract: ContractResponse, today: string): Chip | null {
+  const s = contract.schedule;
+  const dates: Record<Chip["key"], string | null> = { payment: s.next_payment_date, renewal: s.renewal_date, notice: s.notice_deadline };
+  let best: { chip: Chip; days: number } | null = null;
+  for (const chip of soonChips(contract, today)) {
+    const date = dates[chip.key];
+    if (!date) continue;
+    const days = daysBetween(today, date);
+    if (best === null || days < best.days) best = { chip, days };
+  }
+  return best?.chip ?? null;
 }
 
 export function SoonChips({ chips: all, className }: { chips: (Chip | null)[]; className?: string }) {

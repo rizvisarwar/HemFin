@@ -11,6 +11,8 @@ from hemfin.core.config import Settings, get_settings
 from hemfin.core.db import get_session
 from hemfin.core.deps import SpaceAccess, require_space_member
 from hemfin.core.errors import PROBLEM_JSON, CodedHTTPException, problem_response
+from hemfin.modules.analysis_report import report as report_builder
+from hemfin.modules.analysis_report import xlsx
 from hemfin.modules.contracts.router import get_today
 from hemfin.modules.imports import service
 from hemfin.modules.imports.analyzer import (
@@ -38,7 +40,8 @@ _ANALYZE_ERRORS: dict[int | str, dict[str, Any]] = {
     422: {
         "description": (
             "Consent missing (`consent_required`), or the file could not be read. The `code` is "
-            "`not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding`, "
+            "`not_csv`, `unsupported_format`, `unreadable_excel`, `no_rows`, `unreadable_layout`, "
+            "`low_parse_rate`, `bad_encoding`, "
             "`too_many_rows` or `field_too_long`."
         ),
         **_P,
@@ -57,7 +60,8 @@ _COMMIT_ERRORS: dict[int | str, dict[str, Any]] = {
     "/analyze",
     summary="Analyse a bank CSV (writes nothing)",
     description=(
-        "Multipart upload: `file` (CSV, at most 900 KB and 5,000 rows) and `ai_consent=true`. The "
+        "Multipart upload: `file` (CSV or `.xlsx`, at most 900 KB and 5,000 rows) and "
+        "`ai_consent=true`. The "
         "file is processed in memory and never stored. Returns a preview to review, then send "
         "the approved selection to `commit`."
     ),
@@ -79,13 +83,8 @@ async def analyze_import(
         raise CodedHTTPException(
             422, "consent_required", "ai_consent must be true to analyse a file."
         )
-    analyzer = provider()  # 503 when the AI is not configured
-    data = await file.read(MAX_BYTES + 1)
-    await file.close()
-    if len(data) > MAX_BYTES:
-        raise CodedHTTPException(413, "file_too_large", "The file is larger than 900 KB.")
 
-    def gate() -> None:
+    def gate() -> float:
         wait = limiter.retry_after(
             access.user_id, access.space_id, settings.IMPORT_RATE_LIMIT_PER_HOUR
         )
@@ -96,7 +95,17 @@ async def analyze_import(
                 "Too many analyses. Try again later.",
                 headers={"Retry-After": str(wait)},
             )
-        limiter.record(access.user_id, access.space_id)
+        return limiter.record(access.user_id, access.space_id)
+
+    analyzer = provider()  # 503 when the AI is not configured
+    # Count every analyse request that got this far, before any file content is read or parsed,
+    # so refused and unreadable files are limited too.
+    stamp = gate()
+    data = await file.read(MAX_BYTES + 1)
+    await file.close()
+    if len(data) > MAX_BYTES:
+        raise CodedHTTPException(413, "file_too_large", "The file is larger than 900 KB.")
+    file_kind = xlsx.sniff(data)  # decided from the content, never the name or declared type
 
     try:
         return await service.analyze(
@@ -105,12 +114,19 @@ async def analyze_import(
             data=data,
             analyzer=analyzer,
             today=today,
-            gate=gate,
+            gate=lambda: None,  # the limit was applied above, before the file was read
+            file_kind=file_kind,
         )
     except AnalyzerUnavailable:
         raise CodedHTTPException(
             503, "ai_unavailable", "The AI service is not available right now."
         ) from None
+    except CodedHTTPException as exc:
+        if exc.code == "service_busy":
+            # Refused for capacity before any parsing: it did not use up an analysis. Files that
+            # were parsed and refused (hostile or unreadable) keep counting.
+            limiter.refund(access.user_id, access.space_id, stamp)
+        raise
 
 
 @router.post(
@@ -130,6 +146,8 @@ async def analyze_import(
 async def commit_import(
     body: CommitIn, access: Member, session: Session, today: Today, response: Response
 ) -> CommitOut:
+    if not await service.already_committed(session, access.space_id, body.import_id):
+        body = await report_builder.name_unmatched_categories(session, access.space_id, body)
     out, replayed = await service.commit(
         session, space_id=access.space_id, actor=access.user_id, body=body, today=today
     )

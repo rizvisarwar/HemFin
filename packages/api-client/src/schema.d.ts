@@ -340,7 +340,7 @@ export interface paths {
         put?: never;
         /**
          * Analyse a bank CSV (writes nothing)
-         * @description Multipart upload: `file` (CSV, at most 900 KB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.
+         * @description Multipart upload: `file` (CSV or `.xlsx`, at most 900 KB and 5,000 rows) and `ai_consent=true`. The file is processed in memory and never stored. Returns a preview to review, then send the approved selection to `commit`.
          */
         post: operations["analyze_import_api_v1_spaces__space_id__imports_analyze_post"];
         delete?: never;
@@ -695,6 +695,7 @@ export interface components {
             proposed_contracts: components["schemas"]["ProposedContract"][];
             /** Proposed Income Sources */
             proposed_income_sources: components["schemas"]["ProposedIncomeSource"][];
+            report: components["schemas"]["Report"];
             /**
              * Rows
              * @description Newest first.
@@ -735,6 +736,11 @@ export interface components {
             kind: components["schemas"]["RowKind"];
             /** Original Description */
             original_description: string;
+            /**
+             * Report Category
+             * @description Key from the closed report list (design spec 11.6), for example `groceries`.
+             */
+            report_category: string;
             /** Row Id */
             row_id: string;
         };
@@ -885,6 +891,8 @@ export interface components {
             kind: components["schemas"]["RowKind"];
             /** Original Description */
             original_description: string;
+            /** Report Category */
+            report_category?: string | null;
             /** Row Id */
             row_id: string;
         };
@@ -1506,6 +1514,17 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /** PlaceTotal */
+        PlaceTotal: {
+            /** Count */
+            count: number;
+            /**
+             * Name
+             * @description Cleaned merchant name.
+             */
+            name: string;
+            total: components["schemas"]["MoneyBase"];
+        };
         /** ProfileOut */
         ProfileOut: {
             /** Base Currency */
@@ -1586,6 +1605,78 @@ export interface components {
          * @enum {string}
          */
         RecordSource: "manual" | "import";
+        /**
+         * Report
+         * @description Earnings and expenses grouped by category, for the report screen. Positive amounts in
+         *     the file are earnings, negative are expenses. Built from the rows that are not already in
+         *     the space. The browser never sums money.
+         */
+        Report: {
+            counts: components["schemas"]["ReportCounts"];
+            earnings: components["schemas"]["ReportColumn"];
+            expenses: components["schemas"]["ReportColumn"];
+            period: components["schemas"]["MonthsCovered"];
+            /** Warnings */
+            warnings: components["schemas"]["ReportWarning"][];
+        };
+        /** ReportCategory */
+        ReportCategory: {
+            /** Count */
+            count: number;
+            /**
+             * Items
+             * @description Biggest places first, at most 10.
+             */
+            items: components["schemas"]["PlaceTotal"][];
+            /** Items Truncated */
+            items_truncated: boolean;
+            /**
+             * Key
+             * @description From the closed report list (design spec 11.6).
+             */
+            key: string;
+            /**
+             * More Items
+             * @description Places not shown in `items`.
+             */
+            more_items: number;
+            /** Name */
+            name: string;
+            /**
+             * Share
+             * @description Share of the column total as a fraction, e.g. "0.2200".
+             */
+            share: string;
+            total: components["schemas"]["MoneyBase"];
+        };
+        /** ReportColumn */
+        ReportColumn: {
+            /**
+             * Categories
+             * @description Biggest first.
+             */
+            categories: components["schemas"]["ReportCategory"][];
+            /** Count */
+            count: number;
+            total: components["schemas"]["MoneyBase"];
+        };
+        /** ReportCounts */
+        ReportCounts: {
+            /** Earnings */
+            earnings: number;
+            /** Expenses */
+            expenses: number;
+            /** Transactions */
+            transactions: number;
+        };
+        /** ReportWarning */
+        ReportWarning: {
+            /**
+             * Code
+             * @description For example `sheet_chosen`.
+             */
+            code: string;
+        };
         /**
          * Role
          * @enum {string}
@@ -3401,7 +3492,7 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Consent missing (`consent_required`), or the file could not be read. The `code` is `not_csv`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding`, `too_many_rows` or `field_too_long`. */
+            /** @description Consent missing (`consent_required`), or the file could not be read. The `code` is `not_csv`, `unsupported_format`, `unreadable_excel`, `no_rows`, `unreadable_layout`, `low_parse_rate`, `bad_encoding`, `too_many_rows` or `field_too_long`. */
             422: {
                 headers: {
                     [name: string]: unknown;
