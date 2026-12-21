@@ -18,7 +18,7 @@ from pydantic import (
     ConfigDict,
     WithJsonSchema,
     field_serializer,
-    model_validator,
+    field_validator,
 )
 
 CURRENCY = "SEK"
@@ -88,7 +88,8 @@ class AmountIn(BaseModel):
 
     amount: Amount
 
-    @model_validator(mode="after")
-    def _check_amount(self) -> "AmountIn":
-        validate_amount(self.amount)
-        return self
+    # A field validator (not a model validator) so errors point at `body.amount`.
+    @field_validator("amount")
+    @classmethod
+    def _check_amount(cls, v: Decimal) -> Decimal:
+        return validate_amount(v)

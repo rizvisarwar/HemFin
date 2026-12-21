@@ -36,6 +36,12 @@ async function allTime(page: Page) {
   await expect(page.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
   await page.getByTestId("period").selectOption("all");
 }
+/** The empty state's "Add one by hand": the same Add menu as the header's (a sheet on a phone, a menu from md). */
+async function addByHand(page: Page, choice: "Spending" | "Earnings") {
+  await page.getByRole("button", { name: "Add one by hand" }).click();
+  if (isPhone(page)) await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: choice }).click();
+  else await page.getByRole("menuitem", { name: choice }).click();
+}
 const filtersToggle = (page: Page) => page.getByTestId("filter-toggle");
 
 // Seeds with fixed dates are read with "All time" (the default period is this month, whenever the suite runs).
@@ -233,20 +239,31 @@ test.describe("transactions list", () => {
     await expect(page.getByRole("radiogroup", { name: "Transaction type" })).toHaveCount(0);
     // The header's Add is hidden: the empty state is the one place to add.
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add spending" })).toHaveCount(1);
-    // No upload link until the bank file flow exists (HEM-034).
-    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    // The empty state's one primary is the upload (a real link). "Add one by hand" is the same Add menu as the header's (M5).
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
+    await expect(page.getByRole("button", { name: "Add spending" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add earnings" })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(page.locator("main"));
     await snap(page, info, "list-empty");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await page.getByRole("button", { name: "Add one by hand" }).click();
+    if (isPhone(page)) {
+      const sheet = page.getByRole("dialog", { name: "Add", exact: true });
+      await expect(sheet.getByRole("button")).toContainText(["Spending", "Earnings", "Contract"]);
+      await sheet.getByRole("button", { name: "Spending" }).click();
+    } else {
+      await expect(page.getByRole("menuitem")).toHaveText(["Spending", "Earnings", "Contract"]);
+      await page.getByRole("menuitem", { name: "Spending" }).click();
+    }
     await expect(dialogOf(page, "Add spending")).toBeVisible();
   });
 
   test("focus goes to the list heading after the first add from the empty state", async ({ page, context }, info) => {
     await setup(context, info);
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add earnings" }).click(); // the empty state's button: it unmounts after the save
+    await page.getByRole("button", { name: "Add one by hand" }).click(); // the empty state's control: it unmounts after the save
+    if (isPhone(page)) await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: "Earnings" }).click();
+    else await page.getByRole("menuitem", { name: "Earnings" }).click();
     const dlg = dialogOf(page, "Add earnings");
     await dlg.getByLabel("Amount", { exact: true }).fill("40");
     await dlg.getByRole("button", { name: "Save earnings" }).click();
@@ -436,9 +453,9 @@ test.describe("the Add menu", () => {
     await seedExpenses(spaceId, [{ ...GROCERIES, spent_on: isoIn(0) }]);
     await page.goto("/transactions");
     await expect(rows(page)).toHaveCount(1);
-    // One visible Add at every width, in the page header; no Upload link until HEM-034.
+    // One visible Add at every width, in the page header, with the Import entry beside or under it (HEM-034).
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(1);
     const add = page.getByRole("button", { name: "Add", exact: true });
     const box = (await add.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -583,7 +600,7 @@ test.describe("add spending", () => {
   test("client validation: messages under the fields, focus on the first, no request sent", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     const dlg = dialogOf(page, "Add spending");
     await expect(dlg.locator("#amount-hint")).toHaveText("Use a comma before the öre, like 12,50.");
     await dlg.getByLabel("Date", { exact: true }).fill("");
@@ -612,7 +629,7 @@ test.describe("add spending", () => {
   test("a server refusal and a lost connection show a message at the top; the values stay", async ({ page, context }, info) => {
     const { me, spaceId } = await setup(context, info);
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     const dlg = dialogOf(page, "Add spending");
     await dlg.getByLabel("Amount", { exact: true }).fill("12,50");
     await dlg.getByLabel("Category", { exact: true }).selectOption({ label: "Food" });
@@ -649,11 +666,11 @@ test.describe("add spending", () => {
   test("unsaved changes ask before closing; a clean form closes at once", async ({ page, context }, info) => {
     await setup(context, info);
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     const dlg = dialogOf(page, "Add spending");
     await dlg.getByRole("button", { name: "Cancel" }).click();
     await expect(dlg).toHaveCount(0);
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     await dlg.getByLabel("Amount", { exact: true }).fill("5");
     await dlg.getByRole("button", { name: "Cancel" }).click();
     const alert = page.getByRole("alertdialog", { name: "Discard changes?" });
@@ -669,7 +686,7 @@ test.describe("add spending", () => {
   test("the form fits the screen: no horizontal scroll, 44 px controls, centred dialog from md", async ({ page, context }, info) => {
     await setup(context, info, { household: true });
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add spending" }).click();
+    await addByHand(page, "Spending");
     const dlg = dialogOf(page, "Add spending");
     await dlg.getByRole("button", { name: "More details" }).click();
     await expectNoHorizontalScroll(page);
@@ -726,7 +743,7 @@ test.describe("add earnings", () => {
   test("validation, a failed save and a household member", async ({ page, context }, info) => {
     const { me, spaceId, jordanId } = await setup(context, info, { household: true });
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add earnings" }).click();
+    await addByHand(page, "Earnings");
     const dlg = dialogOf(page, "Add earnings");
     await dlg.getByLabel("Received on").fill("");
     await dlg.getByRole("button", { name: "Save earnings" }).click();
@@ -756,7 +773,7 @@ test.describe("add earnings", () => {
   test("the form fits the screen: no horizontal scroll and 44 px controls", async ({ page, context }, info) => {
     await setup(context, info, { household: true });
     await page.goto("/transactions");
-    await page.getByRole("button", { name: "Add earnings" }).click();
+    await addByHand(page, "Earnings");
     const dlg = dialogOf(page, "Add earnings");
     await expect(dlg.getByLabel("Amount", { exact: true })).toBeVisible();
     await expectNoHorizontalScroll(page);
@@ -935,5 +952,115 @@ test.describe("edit and delete", () => {
     const box = (await alert.getByRole("button", { name: "Delete transaction" }).boundingBox())!;
     const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role="alertdialog"]') !== null, [box.x + box.width / 2, box.y + box.height / 2]);
     expect(top).toBe(true);
+  });
+});
+
+// HEM-037: the HEM-036 designer follow-ups.
+test.describe("HEM-036 follow-ups", () => {
+  test("the empty state is centred on a phone and left-aligned with the title from md", async ({ page, context }, info) => {
+    await setup(context, info);
+    await page.goto("/transactions");
+    const panel = page.getByTestId("transactions-empty");
+    const title = panel.getByRole("heading", { name: "No transactions yet" });
+    await expect(title).toBeVisible();
+    const align = await title.evaluate((el) => getComputedStyle(el).textAlign);
+    if (isPhone(page)) {
+      expect(align).toBe("center");
+    } else {
+      expect(align === "left" || align === "start").toBe(true);
+      const h1 = (await heading1(page, "Transactions").boundingBox())!;
+      const t = (await title.boundingBox())!;
+      expect(Math.abs(t.x - h1.x)).toBeLessThanOrEqual(2); // one left edge with the page title
+    }
+    await snap(page, info, "empty-aligned");
+  });
+
+  test("the phone Add sheet has a decorative drag handle", async ({ page, context }, info) => {
+    test.skip(!isPhone(page), "The sheet is the phone layout");
+    const { spaceId } = await setup(context, info);
+    await seedExpenses(spaceId, [{ ...GROCERIES, spent_on: isoIn(0) }]);
+    await page.goto("/transactions");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    const handle = page.locator("[data-slot=sheet-handle]");
+    await expect(handle).toBeVisible();
+    await expect(handle).toHaveAttribute("aria-hidden", "true");
+    expect((await handle.boundingBox())!.width).toBeGreaterThanOrEqual(40);
+    await snap(page, info, "add-sheet-handle", { view: true });
+  });
+
+  test("the Imported tag is on its own line under the meta on a phone, beside it from md", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    await seedExpenses(spaceId, [{ ...GROCERIES, source: "import", spent_on: isoIn(0) }]);
+    await page.goto("/transactions");
+    const row = rows(page).first();
+    const meta = (await row.getByTestId("transaction-meta").boundingBox())!;
+    const tag = (await row.getByText("Imported", { exact: true }).boundingBox())!;
+    if (isPhone(page)) expect(tag.y).toBeGreaterThanOrEqual(meta.y + meta.height - 1);
+    else expect(Math.abs(tag.y + tag.height / 2 - (meta.y + meta.height / 2))).toBeLessThanOrEqual(8);
+    await expectNoHorizontalScroll(page);
+    await snap(page, info, "imported-tag");
+  });
+
+  test("every filter chip and its remove button is at least 44 px", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    await seedExpenses(spaceId, [GROCERIES, { ...GROCERIES, description: "Imported lunch", spent_on: "2026-11-20", source: "import" }]);
+    await page.goto("/transactions");
+    await allTime(page);
+    await filtersToggle(page).click();
+    await page.getByLabel("Imported only").check();
+    await page.getByLabel("Category", { exact: true }).selectOption({ label: "Food" });
+    const chips = page.getByTestId("chips").getByRole("listitem");
+    await expect(chips).toHaveCount(2);
+    for (const chip of await chips.all()) {
+      expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const x = (await chip.getByRole("button").boundingBox())!;
+      expect(x.width).toBeGreaterThanOrEqual(44);
+      expect(x.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("loading is announced by a live region that is in the page before the list reads", async ({ page, context }, info) => {
+    const { me, spaceId } = await setup(context, info);
+    await seedExpenses(spaceId, [{ ...GROCERIES, spent_on: isoIn(0) }]);
+    await failLists(me, { delay_ms: 3000 });
+    await page.goto("/transactions");
+    const live = page.getByTestId("result-count");
+    await expect(live).toHaveAttribute("role", "status");
+    await expect(live).toHaveAttribute("aria-live", "polite");
+    await expect(live).toHaveText("Loading transactions");
+    await failLists(me, { delay_ms: 0 });
+    await expect(live).toHaveText("1 transaction shown", { timeout: 15_000 });
+  });
+
+  test("editing a spending row linked to a cancelled contract keeps the link", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    const { ids } = await seedContracts(spaceId, [{ name: "Old gym", category: "membership.gym", status: "cancelled" }]);
+    await seedExpenses(spaceId, [{ ...GROCERIES, description: "Gym fee", contract_id: ids[0] }]);
+    await page.goto("/transactions");
+    await allTime(page);
+    await rows(page).first().click();
+    const dlg = dialogOf(page, "Edit spending");
+    // A record with a contract opens with More details already open.
+    const more = dlg.getByTestId("more-details");
+    if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
+    await expect(dlg.getByLabel("Linked contract (optional)")).toHaveValue(ids[0]);
+    await expect(dlg.getByLabel("Linked contract (optional)").locator("option:checked")).toHaveText("Old gym (cancelled)");
+    const patch = page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/expenses/"));
+    await dlg.getByLabel("Merchant (optional)").fill("Gym desk");
+    await dlg.getByRole("button", { name: "Save changes" }).click();
+    expect((await patch).postDataJSON()).toMatchObject({ contract_id: ids[0] });
+    expect((await storedFinance<Record<string, unknown>>(spaceId, "expenses"))[0]).toMatchObject({ contract_id: ids[0] });
+  });
+
+  test("the More details row is 44 px and sits at most 8 px outside the fields", async ({ page, context }, info) => {
+    await setup(context, info);
+    await page.goto("/transactions?type=spending&new=1");
+    const dlg = dialogOf(page, "Add spending");
+    const trigger = dlg.getByTestId("more-details");
+    await expect(trigger).toBeVisible();
+    const field = (await dlg.getByLabel("Date").first().boundingBox())!;
+    const t = (await trigger.boundingBox())!;
+    expect(field.x - t.x).toBeLessThanOrEqual(8);
+    expect(t.height).toBeGreaterThanOrEqual(44);
   });
 });

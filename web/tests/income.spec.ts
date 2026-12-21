@@ -13,7 +13,6 @@ import {
   expectAllTapTargets,
   expectNoHorizontalScroll,
   heading1,
-  isPhone,
   setup,
   snap as snapTo,
   toastText,
@@ -23,7 +22,7 @@ import {
 // Screenshots land in test-results/screenshots/hem024/<phone|tablet|desktop>/<state>-<light|dark>.png.
 
 const snap = (page: Page, info: Parameters<typeof snapTo>[1], name: string, opts: { view?: boolean } = {}) => snapTo(page, info, "hem024", name, opts);
-const sourcesOf = (page: Page) => page.getByTestId(isPhone(page) ? "source-card" : "source-row");
+const sourcesOf = (page: Page) => page.getByTestId("source-row");
 
 const SALARY: SeedSource = { name: "Northwind Ltd", type: "salary", amount: "2850.00", frequency: "monthly" };
 const DESIGN: SeedSource = { name: "Freelance design", type: "business", amount: "600.00", frequency: "irregular", active: false };
@@ -39,7 +38,9 @@ test.describe("income sources", () => {
     await expect(page.getByRole("heading", { name: "No earnings sources yet" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add an earnings source" })).toHaveCount(1);
     await expect(page.getByTestId("add-source")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Record a one-off earning instead" })).toHaveAttribute("href", "/transactions?type=earnings&new=1");
+    // Spec 10.6: one primary and the copy below. The one-off link is gone (earnings are added from Transactions, Add).
+    await expect(page.getByText("Add a salary or regular earnings to see them on your Overview.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Record a one-off earning instead" })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     await snap(page, info, "sources-empty");
 
@@ -112,15 +113,11 @@ test.describe("income sources", () => {
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(page.locator("main"));
 
-    const width = page.viewportSize()!.width;
-    if (width === 768) {
-      // Five columns do not fit 648 px: Type and How often move into the Name cell (nothing is lost).
-      await expect(page.getByRole("columnheader")).toHaveText(["Name", "Amount", "Status"]);
-      await expect(salary).toContainText("Salary · Monthly");
-    } else if (width >= 1280) {
-      await expect(page.getByRole("columnheader")).toHaveText(["Name", "Type", "How often", "Amount", "Status"]);
-      await expect(salary.getByText("Salary · Monthly")).toBeHidden();
-    }
+    // A row list at every width: type and frequency are in the meta line, and there is no table.
+    await expect(page.locator("main table")).toHaveCount(0);
+    await expect(salary).toContainText("Salary · Monthly");
+    expect((await salary.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+    expect((await page.getByTestId("sources-list").boundingBox())!.width).toBeLessThanOrEqual(672);
     await snap(page, info, "sources-list");
   });
 

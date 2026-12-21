@@ -24,6 +24,7 @@ Environment variable names used across the system:
 |---|---|---|---|
 | `DATABASE_URL` | Render | **yes** | Supabase pooler connection string. `postgresql://` is rewritten to `postgresql+asyncpg://` by the API. |
 | `JOB_SECRET` | Render **and** GitHub Actions secret | **yes** | Shared token for `/internal/jobs/*`. Same value in both places. |
+| `IMPORT_FINGERPRINT_KEY` | Render | **yes** | HMAC key for the bank import duplicate check. **Required**: the API will not start without it. Set once, never rotate casually. |
 | `APP_ENV` | Render (`render.yaml`) | no | `production` in deployments. |
 | `LOG_LEVEL` | Render (`render.yaml`) | no | Default `INFO`. |
 | `SUPABASE_URL` | Render | no | `https://<project-ref>.supabase.co`. |
@@ -85,6 +86,7 @@ Render reads `render.yaml` from the repo root: web service `hemfin-api`, Docker 
    - `SUPABASE_URL`: `https://<project-ref>.supabase.co`.
    - `CORS_ORIGINS`: your Vercel URL, e.g. `https://<your-app>.vercel.app`. You may enter a placeholder now and fix it in step 6.
    - `JOB_SECRET`: generate a long random value, for example `openssl rand -hex 32` (or `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Keep a copy for GitHub (section 7).
+   - `IMPORT_FINGERPRINT_KEY`: generate a 32-byte random value, for example `openssl rand -hex 32`. Required, the API will not start without it. Set it once and keep a safe copy: it keys the duplicate check of the bank import, and changing it later makes the fingerprints of records that are already imported stop matching, so a re-uploaded file would no longer be recognised as already imported.
 3. Apply. Render builds `api/Dockerfile` and starts the container. The entrypoint runs `alembic upgrade head` and then `uvicorn` on `$PORT` (Render sets it). The first build takes a few minutes.
 4. Verify: open `https://<service>.onrender.com/health` (expect `{"status":"ok"}`) and `/health/ready` (expect `{"status":"ready"}`, which proves the database connection).
 5. **Region.** `frankfurt` is a default of this repo, not a requirement. To change it, edit `region:` in `render.yaml` (options include `oregon`, `ohio`, `virginia`, `frankfurt`, `singapore`). A service's region cannot be changed after creation; recreate it. Pick the one nearest the Supabase region.
@@ -180,6 +182,7 @@ Settings > Secrets and variables > Actions:
 - If `API_BASE_URL` or `JOB_SECRET` is unset, the run **succeeds with a notice** and does nothing (so forks and fresh clones stay green).
 - `POST /internal/jobs/daily` exists (HEM-013: expires overdue invitations; checks `X-Job-Secret` against `JOB_SECRET` with a constant-time comparison; 503 if `JOB_SECRET` is unset on the API, 401 on a wrong secret). `/internal/jobs/weekly` does not exist yet and returns 404.
 - Invitation emails need `RESEND_API_KEY` (secret), `EMAIL_FROM` and `WEB_BASE_URL` in the Render environment; without the key, invitations return 503.
+- The bank CSV import needs `ANTHROPIC_API_KEY` (secret; Render Secret File or Environment Group). Without it the app starts and the import returns 503 naming the variable. Optional: `ANTHROPIC_MODEL` (default `claude-haiku-5-5`), `IMPORT_AI_TIMEOUT_SECONDS`, `IMPORT_RATE_LIMIT_PER_HOUR`. The rate limit is in memory per instance. Do not set the key in production until the PM confirms the consent text (HEM-029, GDPR note).
 - GitHub may disable scheduled workflows after 60 days without repository activity in public repos, and scheduled runs can start several minutes late. UNVERIFIED current policy; re-enable from the Actions tab if needed.
 - The first call after a sleep wakes Render. The workflow retries only connection-level failures and HTTP 502/503/504 (up to 4 attempts, 20 s apart, 120 s each). Any other status, including 404 and 500, fails immediately so a half-run job is never repeated. Make the endpoints idempotent when they land.
 
@@ -193,6 +196,7 @@ Rule: **no secret is ever committed**, in code, tests, fixtures, Dockerfiles, `r
 |---|---|---|---|---|
 | `DATABASE_URL` | `api/.env` (gitignored) or the Aspire user-secret | Environment Group variable, **or** Secret File `DATABASE_URL` | not used | not used (CI uses a throwaway container) |
 | `JOB_SECRET` | not needed | Environment Group variable or Secret File | not used | repository **secret** `JOB_SECRET` |
+| `IMPORT_FINGERPRINT_KEY` | `api/.env` | Environment Group variable or Secret File | not used | not used (tests and the CI smoke run use a per-run random value) |
 | Resend API key | `api/.env` | Environment Group variable or Secret File | not used unless the web sends mail (then a non-`NEXT_PUBLIC_` Vercel variable) | not used |
 | Supabase `service_role` key (later tickets) | `api/.env` | Environment Group variable or Secret File | **never** | not used |
 | Public values (`NEXT_PUBLIC_API_URL`, Supabase URL and anon key) | `web/.env.local` | n/a | Project Environment Variables | `API_BASE_URL` as a repository **variable** |
@@ -210,6 +214,7 @@ Rotate on a schedule (for example yearly) and **immediately** if a value may hav
 1. **If a secret was committed:** treat it as compromised. Rotate it first, at the source, using the steps below. Deleting the commit or rewriting history is not enough, because forks, clones and caches may hold it. Then remove it from the repo.
 2. **`DATABASE_URL` (Supabase password):** Supabase > Project settings > Database > Reset database password. Build the new pooler string. Update `DATABASE_URL` in Render (variable or Secret File). Render restarts the service when an environment variable changes; with a Secret File, trigger **Manual Deploy > Restart** (UNVERIFIED whether a file change restarts automatically). Check `/health/ready`. The old password stops working the moment you reset it, so do the Render update straight after.
 3. **`JOB_SECRET`:** generate a new value (`openssl rand -hex 32`). Update the Render value and the GitHub Actions secret together; between the two updates scheduled calls fail with 401/403, which is harmless (the next run succeeds). Re-run the workflow manually to confirm.
+3b. **`IMPORT_FINGERPRINT_KEY`:** treat as set-once. Rotating it changes every new fingerprint, so older imported records stop matching and a re-uploaded file imports again as duplicates. Rotate only if the key may have been exposed (the stored fingerprints reveal nothing without it), and accept that loss. Update the Render value only.
 4. **Resend API key:** Resend > API Keys > create a new key, update `RESEND_API_KEY` in Render, then delete the old key.
 5. **Supabase API keys / JWT secret:** rotate in Project settings > API (UNVERIFIED exact flow), then update Render and Vercel and redeploy both.
 6. After any rotation: confirm the app works, then record the date (not the value) in your own notes.

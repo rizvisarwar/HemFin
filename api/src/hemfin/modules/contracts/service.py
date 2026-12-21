@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hemfin.core.errors import CodedHTTPException
 from hemfin.core.money import CURRENCY, MoneyBase
 from hemfin.core.pagination import decode_cursor, encode_cursor
+from hemfin.core.records import RecordSource
 from hemfin.modules.categories.models import Category
 from hemfin.modules.categories.schemas import CategoryKind
 from hemfin.modules.categories.service import ensure_category
@@ -64,6 +65,7 @@ def to_out(c: Contract, category_key: str, as_of: date) -> ContractOut:
         member_user_id=c.member_user_id,
         status=ContractStatus(c.status),
         notes=c.notes,
+        source=RecordSource(c.source),
         created_by=c.created_by,
         created_at=c.created_at,
         updated_at=c.updated_at,
@@ -154,6 +156,7 @@ async def list_contracts_page(
     status: ContractStatus | None = None,
     member_user_id: UUID | None = None,
     whole_household: bool = False,
+    source: RecordSource | None = None,
 ) -> tuple[list[ContractOut], str | None]:
     stmt = _ROW.where(Contract.space_id == space_id)
     if category:
@@ -167,6 +170,8 @@ async def list_contracts_page(
         stmt = stmt.where(Contract.member_user_id == member_user_id)
     elif whole_household:
         stmt = stmt.where(Contract.member_user_id.is_(None))
+    if source is not None:
+        stmt = stmt.where(Contract.source == source.value)
     if cursor:
         at, rid = decode_cursor(cursor)
         stmt = stmt.where(tuple_(Contract.created_at, Contract.id) > tuple_(at, rid))

@@ -11,6 +11,7 @@ const empty = {
   income_this_month: money("0.00"),
   upcoming: [],
   has_records: false,
+  has_expenses_or_income: false,
 };
 
 test("month label and day counts", () => {

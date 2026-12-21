@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, StringConstraints, model_validator
 
 from hemfin.core.money import Amount, AmountIn, MoneyBase, validate_amount
+from hemfin.core.records import RecordSource
 from hemfin.modules.contracts.schemas import CalendarDate
 
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
@@ -51,6 +52,7 @@ class ExpenseOut(MoneyBase):
     merchant: str | None
     contract_id: UUID | None
     member_user_id: UUID | None
+    source: RecordSource
     created_by: UUID
     created_at: datetime
     updated_at: datetime

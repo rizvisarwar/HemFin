@@ -206,6 +206,26 @@ def test_startup_fails_without_database_url(monkeypatch: pytest.MonkeyPatch) -> 
     config.get_settings.cache_clear()
 
 
+def test_startup_fails_without_import_fingerprint_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    _reset(monkeypatch)
+    monkeypatch.setenv("IMPORT_FINGERPRINT_KEY", "  ")  # blank counts as unset
+    monkeypatch.setenv("SECRETS_DIR", "/nonexistent-dir")
+    with (
+        pytest.raises(MissingSecretError, match="IMPORT_FINGERPRINT_KEY"),
+        TestClient(create_app()),
+    ):
+        pass
+    config.get_settings.cache_clear()
+
+
+def test_import_fingerprint_key_is_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("IMPORT_FINGERPRINT_KEY", MARKER)
+    s = load_settings()
+    assert MARKER not in repr(s)
+    assert MARKER not in str(s)
+    assert s.require_import_fingerprint_key() == MARKER.encode()
+
+
 def test_startup_fails_with_malformed_url(monkeypatch: pytest.MonkeyPatch) -> None:
     _reset(monkeypatch)
     monkeypatch.setenv("APP_ENV", "production")

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { DashboardError, DashboardSkeleton, DashboardView } from "@/components/dashboard/dashboard-view";
 import { RetryButton } from "@/components/profile/retry-button";
-import { fetchDashboard, fetchMe } from "@/lib/api-server";
+import { fetchDashboard, fetchHasTransactions, fetchMe } from "@/lib/api-server";
 import { utcToday } from "@/lib/dashboard/dashboard";
 import { resolveSpaceId, SPACE_COOKIE } from "@/lib/space";
 
@@ -16,7 +16,7 @@ async function DashboardContent() {
   // The active space is the same one the shell resolves from the cookie.
   const jar = await cookies();
   const spaceId = me ? resolveSpaceId(jar.get(SPACE_COOKIE)?.value, me.spaces) : "";
-  const data = spaceId ? await fetchDashboard(spaceId) : null;
+  const [data, anyTransactions] = spaceId ? await Promise.all([fetchDashboard(spaceId), fetchHasTransactions(spaceId)]) : [null, null];
   if (!data) {
     return (
       <>
@@ -25,7 +25,7 @@ async function DashboardContent() {
       </>
     );
   }
-  return <DashboardView data={data} today={utcToday()} />;
+  return <DashboardView data={data} today={utcToday()} noTransactions={anyTransactions === false} />;
 }
 
 export default function DashboardPage() {

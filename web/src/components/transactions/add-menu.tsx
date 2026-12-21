@@ -19,16 +19,35 @@ const CHOICES: { value: AddChoice; label: string; icon: LucideIcon }[] = [
  * phone, a small menu from md up. Both are the same three choices; CSS shows one of them, so there
  * is a single visible "Add" button at every width.
  */
-export function AddMenu({ disabled, onChoose }: { disabled?: boolean; onChoose: (choice: AddChoice) => void }) {
+export function AddMenu({
+  disabled,
+  onChoose,
+  asLink,
+}: {
+  disabled?: boolean;
+  onChoose: (choice: AddChoice) => void;
+  /** A text link with this label instead of the primary "Add" button (the empty state's "Add one by hand"). Same menu. */
+  asLink?: string;
+}) {
   const [open, setOpen] = React.useState(false);
+  const label = asLink ?? "Add";
+  const LINK = "inline-flex min-h-11 items-center text-small font-medium text-primary underline underline-offset-4 disabled:opacity-60";
 
   return (
     <>
       <div className="md:hidden">
         <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger render={<Button type="button" className="w-full" disabled={disabled} data-testid="add-transaction" />}>
-            <Plus aria-hidden="true" />
-            Add
+          <SheetTrigger
+            render={
+              asLink ? (
+                <button type="button" className={LINK} disabled={disabled} data-testid="add-transaction" />
+              ) : (
+                <Button type="button" className="w-full" disabled={disabled} data-testid="add-transaction" />
+              )
+            }
+          >
+            {asLink ? null : <Plus aria-hidden="true" />}
+            {label}
           </SheetTrigger>
           <SheetContent side="bottom" className="pb-[env(safe-area-inset-bottom)]" data-testid="add-sheet">
             <SheetHeader>
@@ -56,11 +75,19 @@ export function AddMenu({ disabled, onChoose }: { disabled?: boolean; onChoose: 
       </div>
       <div className="hidden md:block">
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" disabled={disabled} data-testid="add-transaction-menu" />}>
-            <Plus aria-hidden="true" />
-            Add
+          <DropdownMenuTrigger
+            render={
+              asLink ? (
+                <button type="button" className={LINK} disabled={disabled} data-testid="add-transaction-menu" />
+              ) : (
+                <Button type="button" disabled={disabled} data-testid="add-transaction-menu" />
+              )
+            }
+          >
+            {asLink ? null : <Plus aria-hidden="true" />}
+            {label}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuContent align={asLink ? "start" : "end"} className="w-48">
             {CHOICES.map(({ value, label, icon: Icon }) => (
               <DropdownMenuItem key={value} className="min-h-11 px-3 text-base" onClick={() => onChoose(value)}>
                 <Icon aria-hidden="true" />

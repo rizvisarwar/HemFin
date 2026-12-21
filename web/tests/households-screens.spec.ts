@@ -45,6 +45,12 @@ async function setup(context: BrowserContext, info: TestInfo, households: SeedHo
 // A long walk through many states, in two colour schemes each: allow for slow WebKit runs.
 test.describe.configure({ timeout: 120_000 });
 
+/** Opens a member's row menu and picks an item. */
+async function pick(page: Page, name: string, item: string) {
+  await page.getByRole("button", { name: `Actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 test.describe("household screens", () => {
   test("household list: populated and error", async ({ page, context }, info) => {
     const { owner, jordan, sam } = cast(info);
@@ -74,7 +80,7 @@ test.describe("household screens", () => {
       await page.goto("/household", { waitUntil: "commit" });
       await expect(page.getByTestId("list-loading")).toBeVisible();
       await snap(page, info, "list-loading", { folder: `loading-${width}` });
-      await page.goto(`/household/${ids[0]}/members`, { waitUntil: "commit" });
+      await page.goto(`/household/${ids[0]}`, { waitUntil: "commit" });
       await expect(page.getByTestId("members-loading")).toBeVisible();
       await snap(page, info, "members-loading", { folder: `loading-${width}` });
     }
@@ -83,7 +89,7 @@ test.describe("household screens", () => {
   test("household list: empty", async ({ page, context }, info) => {
     await setup(context, info, []);
     await page.goto("/household");
-    await expect(page.getByRole("heading", { name: "Share finances with family" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Share with your family" })).toBeVisible();
     await snap(page, info, "list-empty");
   });
 
@@ -133,11 +139,11 @@ test.describe("household screens", () => {
       { name: "Just me", role: "owner" },
     ]);
     // Owner view, with the role dialog, remove and transfer alerts.
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByRole("heading", { name: "Members (3)" })).toBeVisible();
     await snap(page, info, "members-owner");
 
-    await page.getByRole("button", { name: "Change role for Sam Lee" }).click();
+    await pick(page, "Sam Lee", "Change role");
     await expect(page.getByRole("dialog", { name: "Change role for Sam Lee" })).toBeVisible();
     await snap(page, info, "dialog-change-role", { view: true });
     await page.getByRole("dialog").getByRole("button", { name: "Transfer ownership" }).click();
@@ -145,13 +151,13 @@ test.describe("household screens", () => {
     await snap(page, info, "dialog-transfer", { view: true });
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
 
-    await page.getByRole("button", { name: "Remove Sam Lee" }).click();
+    await pick(page, "Sam Lee", "Remove from household");
     await expect(page.getByRole("alertdialog", { name: "Remove Sam Lee?" })).toBeVisible();
     await snap(page, info, "dialog-remove", { view: true });
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
 
     // Success message after a role change.
-    await page.getByRole("button", { name: "Change role for Sam Lee" }).click();
+    await pick(page, "Sam Lee", "Change role");
     await page.getByRole("dialog").getByRole("radio", { name: /Admin/ }).check();
     await page.getByRole("dialog").getByRole("button", { name: "Save role" }).click();
     await expect(page.locator("#members-message")).toHaveText("Role updated for Sam Lee.");
@@ -159,7 +165,7 @@ test.describe("household screens", () => {
 
     // The API refuses (Jordan is already gone): the dialog shows its message.
     await removeFromHousehold({ email: jordan.email }, ids[0]);
-    await page.getByRole("button", { name: "Remove Jordan Kim" }).click();
+    await pick(page, "Jordan Kim", "Remove from household");
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove member" }).click();
     await expect(page.getByRole("alertdialog")).toContainText("Member not found.");
     await snap(page, info, "dialog-remove-error", { view: true });
@@ -167,7 +173,7 @@ test.describe("household screens", () => {
 
     // Busy dialog.
     await failLists(me, { delay_ms: 4000 });
-    await page.getByRole("button", { name: "Remove Sam Lee" }).click();
+    await pick(page, "Sam Lee", "Remove from household");
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove member" }).click();
     await expect(page.getByRole("button", { name: "Removing…" })).toBeVisible();
     await snap(page, info, "dialog-remove-busy", { view: true });
@@ -176,26 +182,26 @@ test.describe("household screens", () => {
     await failLists(me, { delay_ms: 0 });
 
     // Admin view: Remove on members only.
-    await page.goto(`/household/${ids[1]}/members`);
+    await page.goto(`/household/${ids[1]}`);
     await expect(page.getByRole("heading", { name: "Members (3)" })).toBeVisible();
     await snap(page, info, "members-admin");
     // Member view: no actions, no Invitations link.
-    await page.goto(`/household/${ids[2]}/members`);
+    await page.goto(`/household/${ids[2]}`);
     await expect(page.getByRole("heading", { name: "Members (2)" })).toBeVisible();
     await snap(page, info, "members-member");
     // Only the owner: the invite card.
-    await page.goto(`/household/${ids[3]}/members`);
+    await page.goto(`/household/${ids[3]}`);
     await expect(page.getByTestId("only-owner")).toBeVisible();
     await snap(page, info, "members-only-owner");
     // The invitations section is built by HEM-016 (see invitations-screens.spec.ts); here it only has to open.
     await page.goto(`/household/${ids[3]}/invitations`);
-    await expect(page.getByRole("heading", { level: 2, name: "Invite someone" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Pending invitations/ })).toHaveAttribute("aria-expanded", "true");
   });
 
   test("members: error", async ({ page, context }, info) => {
     const { me, ids } = await setup(context, info, [{ name: LEE, role: "owner" }]);
     await failLists(me, { members: true });
-    await page.goto(`/household/${ids[0]}/members`);
+    await page.goto(`/household/${ids[0]}`);
     await expect(page.getByTestId("members-error")).toBeVisible();
     await snap(page, info, "members-error");
   });
@@ -263,7 +269,7 @@ test.describe("household screens", () => {
 
   test("not found", async ({ page, context }, info) => {
     await setup(context, info, []);
-    await page.goto("/household/00000000-0000-4000-8000-000000000000/members");
+    await page.goto("/household/00000000-0000-4000-8000-000000000000");
     await expect(page.getByTestId("household-not-found")).toBeVisible();
     await snap(page, info, "not-found");
   });

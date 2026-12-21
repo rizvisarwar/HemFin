@@ -9,6 +9,7 @@ from hemfin.core.db import get_session
 from hemfin.core.deps import SpaceAccess, require_space_member
 from hemfin.core.errors import PROBLEM_JSON
 from hemfin.core.pagination import DEFAULT_LIMIT, CursorParam, LimitParam, Page
+from hemfin.core.records import RecordSource
 from hemfin.modules.contracts.router import get_today
 from hemfin.modules.income import service
 from hemfin.modules.income.schemas import (
@@ -37,10 +38,16 @@ _422: dict[int | str, dict[str, Any]] = {422: {"description": "Validation error"
 
 @sources_router.get("", summary="List income sources, newest first", responses=_404)
 async def list_sources(
-    access: Member, session: Session, limit: LimitParam = DEFAULT_LIMIT, cursor: CursorParam = None
+    access: Member,
+    session: Session,
+    limit: LimitParam = DEFAULT_LIMIT,
+    cursor: CursorParam = None,
+    source: Annotated[
+        RecordSource | None, Query(description="Only records created this way.")
+    ] = None,
 ) -> Page[SourceOut]:
     items, nxt = await service.list_sources_page(
-        session, space_id=access.space_id, limit=limit, cursor=cursor
+        session, space_id=access.space_id, limit=limit, cursor=cursor, source=source
     )
     return Page[SourceOut](items=items, next_cursor=nxt)
 
@@ -90,6 +97,9 @@ async def list_entries(
     ] = None,
     to: Annotated[date | None, Query(description="Received on or before (inclusive).")] = None,
     source_id: UUID | None = None,
+    source: Annotated[
+        RecordSource | None, Query(description="Only records created this way.")
+    ] = None,
 ) -> Page[EntryOut]:
     items, nxt = await service.list_entries_page(
         session,
@@ -100,6 +110,7 @@ async def list_entries(
         from_=from_,
         to=to,
         source_id=source_id,
+        source=source,
     )
     return Page[EntryOut](items=items, next_cursor=nxt)
 

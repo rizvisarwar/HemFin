@@ -65,7 +65,7 @@ export function CreateHouseholdForm() {
         try {
           await setActiveSpace(data.id);
           toast("Household created.");
-          router.push(`/household/${data.id}/members`);
+          router.push(`/household/${data.id}`);
         } catch {
           setFormError("Household created, but we could not open it. Use the link below.");
           setBusy(false);
@@ -104,7 +104,7 @@ export function CreateHouseholdForm() {
         {created ? (
           // The household exists. Submit stays off so a second one cannot be created; this link goes to it.
           <Link
-            href={`/household/${created.id}/members`}
+            href={`/household/${created.id}`}
             className="inline-flex min-h-11 items-center text-body font-medium text-primary underline-offset-4 hover:underline"
             data-testid="open-created"
           >

@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from hemfin.core.money import Amount, AmountIn, MoneyBase, validate_amount
+from hemfin.core.records import RecordSource
 from hemfin.modules.contracts.models import ContractStatus
 from hemfin.modules.contracts.schedule import EventType, Frequency
 
@@ -111,6 +112,7 @@ class ContractOut(MoneyBase):
     member_user_id: UUID | None
     status: ContractStatus
     notes: str | None
+    source: RecordSource
     created_by: UUID
     created_at: datetime
     updated_at: datetime

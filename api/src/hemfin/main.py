@@ -21,6 +21,7 @@ from hemfin.modules.categories import router as categories_router
 from hemfin.modules.contracts import router as contracts_router
 from hemfin.modules.dashboard import router as dashboard_router
 from hemfin.modules.expenses import router as expenses_router
+from hemfin.modules.imports import router as imports_router
 from hemfin.modules.income import router as income_router
 from hemfin.modules.invitations import router as invitations_router
 from hemfin.modules.jobs import router as jobs_router
@@ -46,6 +47,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     ):
         # Invitation links are built from this, so emails would carry a dead link.
         log.warning("WEB_BASE_URL is unset or points to localhost in production")
+    # Fail fast if the import fingerprint key is missing (names the variable only).
+    settings.require_import_fingerprint_key()
     # Fail fast at startup if the DB secret is missing or malformed (names the variable only).
     if not settings.HEMFIN_TEST_MODE:
         db.parse_database_url(settings.require_database_url())
@@ -61,6 +64,7 @@ def create_app() -> FastAPI:
     # Order matters (last added is outermost): errors are caught innermost so the 500
     # still passes through CORS and request-id handling.
     app.add_middleware(UnhandledErrorMiddleware)
+    app.add_middleware(imports_router.UploadSizeLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
@@ -101,6 +105,7 @@ def create_app() -> FastAPI:
     api_v1.include_router(contracts_router.router)
     api_v1.include_router(dashboard_router.router)
     api_v1.include_router(expenses_router.router)
+    api_v1.include_router(imports_router.router)
     api_v1.include_router(income_router.sources_router)
     api_v1.include_router(income_router.entries_router)
     api_v1.include_router(transactions_router.router)

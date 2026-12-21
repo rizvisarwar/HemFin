@@ -37,7 +37,7 @@ Out of scope for this phase: other file formats (OFX, XLSX, PDF), any manual col
 | I8 | **Recurring payments and income sources are proposals.** They are ticked by default and can be unticked before approval. Accepted proposals are created in the same approval. | The user sees them before anything is saved, and they are the main reason the import is useful. |
 | I9 | **The browser does not add up money.** The Import button shows exact counts of the records it will create. Totals come from the API summary for the whole file (finance F10). | Summing money in the browser is business logic (finance F10). Open question Q2. |
 | I10 | **Transfers between own accounts are excluded by default** and listed under "Needs your attention", where the user can include them. | The ticket lists transfers as both "skipped" and "needs attention". This spec uses attention, so the user can decide. Open question Q3. |
-| I11 | **Rows that already exist in HemFin are skipped** and cannot be included. **Duplicates inside the same file** are listed under attention and included by default. | A duplicate of an existing record would double the money. The user can still decide about a repeat inside the file. |
+| I11 | **Rows that already exist in HemFin are skipped** and cannot be included. A row already exists when a record has the same date, the same amount and exactly the same description (case and spacing ignored; a different reference number is a different payment). Duplicates are checked when the file is analysed. Saving does not check again, so there is no guarantee at save time (two analyses of the same file that are both saved create the rows twice; imported records are tagged and can be deleted). **Duplicates inside the same file** are listed under attention and included by default. | A duplicate of an existing record would double the money. The user can still decide about a repeat inside the file. |
 | I12 | **A 422 "retry" means "choose another file".** The same file fails again, so the primary action changes the file. A network error or a timeout gets a plain "Try again" that keeps the file. | Avoids a retry button that cannot work. |
 
 ---
@@ -252,7 +252,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 | |          Drop your CSV file here             | |
 | |                     or                       | |
 | |          [ Choose file                   ]   | |  outline, 44 px
-| |  CSV files only, up to 2 MB and 5,000 rows.  | |  text-small
+| |  CSV files only, up to 900 KB and 5,000 rows.| |  text-small
 | +----------------------------------------------+ |
 |                                                  |
 | > How to export from your bank                   |  disclosure, 44 px
@@ -276,7 +276,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 | Step 1 of 4: Choose your file                                      |
 | +----------------------------------------------------------------+ |
 | | ( Upload icon )  Drop your CSV file here, or [ Choose file ]   | |
-| | CSV files only, up to 2 MB and 5,000 rows.                     | |
+| | CSV files only, up to 900 KB and 5,000 rows.                   | |
 | +----------------------------------------------------------------+ |
 | > How to export from your bank                                     |
 | [Lock] Your file is processed in memory and never stored.          |
@@ -303,7 +303,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 | Drop zone | Drop your CSV file here |
 | Or | or |
 | Button | Choose file |
-| Limit hint | CSV files only, up to 2 MB and 5,000 rows. |
+| Limit hint | CSV files only, up to 900 KB and 5,000 rows. |
 | Help disclosure | How to export from your bank |
 | Help text (inside the disclosure) | Most banks let you download transactions from your account page, often under Export, Download or Statements. Choose CSV as the format and pick the period you want, up to 12 months. Your bank may use different wording. If it asks for a format, choose CSV. |
 | Privacy note | Your file is processed in memory and never stored. It is deleted when the analysis finishes. |
@@ -315,7 +315,7 @@ The existing empty states (`finance.md` 5.1 and 6.1) keep their primary action. 
 - The drop zone accepts a drag and drop, and the "Choose file" button opens the file picker. Keyboard users use the button. The drop zone itself is not focusable, so it does not trap focus.
 - The file input is labelled "Choose a CSV file" and has `accept=".csv,text/csv"`.
 - The drop zone highlights with a 2 px `--ring` outline and a `--accent` background while a file is dragged over it. It also shows the words "Release to choose this file", so the state is not shown by colour alone.
-- A file is checked on the client before it is kept: the extension must be `.csv`, the size must be 2 MB or less, and it must not be empty. Anything else shows an inline error under the drop zone (see 6.1). The server checks the content again (CSV only, not just the extension).
+- A file is checked on the client before it is kept: the extension must be `.csv`, the size must be 900 KB or less, and it must not be empty. Anything else shows an inline error under the drop zone (see 6.1). The server checks the content again (CSV only, not just the extension).
 - "Continue" is disabled until a valid file is chosen. Its `aria-describedby` points at the hint "Choose a CSV file to continue."
 - Choosing a second file replaces the first. "Remove file" clears it and returns to the drop zone.
 
@@ -636,7 +636,7 @@ The page has five parts, in this order: totals, categories, proposals (contracts
 
 | Reason code | Copy |
 |---|---|
-| `duplicate_existing` | Already in HemFin. A record with the same date, amount and description exists. |
+| `duplicate_existing` | Already in HemFin. A record with the same date, amount and description exists (capital letters and extra spaces are ignored). |
 | `zero_amount` | The amount is zero. |
 | `unreadable_row` | This row could not be read. Its date or amount is missing or not valid. |
 
@@ -791,7 +791,7 @@ Shown inline under the drop zone, `role="alert"`, with an icon. The file is not 
 | Check | Message |
 |---|---|
 | Not a `.csv` name | Choose a file that ends in .csv. |
-| Larger than 2 MB | This file is larger than 2 MB. Export a shorter period, such as 3 months, and try again. |
+| Larger than 900 KB | This file is larger than 900 KB. Export a shorter period, such as 3 months, and try again. |
 | Empty (0 bytes) | This file is empty. Export it again from your bank. |
 
 ### 6.2 Server: unreadable file (422)
@@ -864,7 +864,7 @@ Shown on step 3, in an alert above the approve bar. The review stays on screen, 
 - Title: "We could not save the import"
 - Body: "Nothing was added. Try again. Your choices are still here."
 - Button: "Try again" (sends the same `import_id`, so a retry cannot create duplicates; HEM-029 idempotency). The Import button shows its busy label while the retry runs.
-- If the server says a row no longer matches (for example, the same records were added in another tab): "Some rows changed since you reviewed them. Nothing was added. Choose the file again to review it." Button "Choose another file". This is rare and the copy makes clear that nothing changed.
+- The server does not re-check duplicates on save, so there is no "rows changed" failure. (A 409 `import_in_progress` is the only conflict: it shows "Still saving" and retries with the same `import_id`.)
 
 ### 6.8 Partial results (some rows skipped)
 

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, ChevronDown, CircleAlert, X } from "lucide-react";
 import { AppPageHeader } from "@/components/layout/app-page-header";
@@ -8,7 +9,7 @@ import { useActiveSpace } from "@/components/layout/app-shell-client";
 import { contractLabel, ListSkeleton, useReferenceData, useToday } from "@/components/finance/finance-parts";
 import { ExpenseFormDialog } from "@/components/expenses/expense-form-dialog";
 import { EntryFormDialog } from "@/components/income/entry-form-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { CategorySelect } from "@/components/ui/category-select";
 import { CheckboxRow } from "@/components/ui/checkbox-row";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -147,18 +148,28 @@ function SpaceTransactions({
     <>
       <AppPageHeader
         title="Transactions"
-        primaryAction={addMenu}
-        // The "Upload a file" link arrives with the bank file flow (HEM-034): it goes here as a
-        // secondary action, a text-style button under "Add" on a phone and beside it from md up
-        // (minimal-ui.md 10.2), to `/transactions/import`. Nothing is shown until that page exists.
-        // secondaryActions={<Link href="/transactions/import">Upload a file</Link>}
+        // The Import entry (minimal-ui.md 10.2): "Upload a file" under Add on a phone and beside it from md up.
+        primaryAction={
+          addMenu ? (
+            <div className="flex flex-col gap-2 md:flex-row">
+              {addMenu}
+              <Link href="/transactions/import" className={buttonVariants({ variant: "secondary" })}>
+                Upload a file
+              </Link>
+            </div>
+          ) : undefined
+        }
       />
       <h2 ref={heading} tabIndex={-1} className="sr-only outline-none">
         Your transactions
       </h2>
 
       <p className="sr-only" role="status" aria-live="polite" data-testid="result-count">
-        {list.status === "ready" ? `${items.length} ${items.length === 1 ? "transaction" : "transactions"} shown${list.next ? ", more available" : ""}` : ""}
+        {list.status === "ready"
+          ? `${items.length} ${items.length === 1 ? "transaction" : "transactions"} shown${list.next ? ", more available" : ""}`
+          : list.status === "loading"
+            ? "Loading transactions"
+            : ""}
       </p>
 
       {nothingYet ? null : (
@@ -252,24 +263,18 @@ function SpaceTransactions({
           </div>
         </div>
       ) : list.status === "loading" || (empty && anyRecords === null) ? (
-        <ListSkeleton label="Loading transactions" testId="transactions-loading" cardClass="h-14" />
+        <ListSkeleton label="Loading transactions" testId="transactions-loading" />
       ) : nothingYet ? (
         <div data-testid="transactions-empty">
+          {/* One primary ("Upload a file", a real link). "Add one by hand" is the same Add menu as the header's (M5). */}
           <EmptyState
             icon={ArrowLeftRight}
             space="active"
             title="No transactions yet"
-            description="Add what you spend or earn, one item at a time."
-            // When the bank file flow ships (HEM-034) this becomes: description "Upload a bank file and
-            // we will sort the rows for you, or add one by hand.", primaryAction "Upload a file" (to
-            // /transactions/import) and "Add one by hand" below it.
-            primaryAction={{ label: "Add spending", onClick: () => openForm(null, "spending", true) }}
+            description="Upload a bank file and we will sort the rows for you, or add one by hand."
+            primaryAction={{ label: "Upload a file", href: "/transactions/import" }}
+            secondaryNode={<AddMenu asLink="Add one by hand" disabled={!hydrated} onChoose={choose} />}
           />
-          <div className="mt-2 flex justify-center">
-            <Button type="button" variant="ghost" onClick={() => openForm(null, "earnings", true)}>
-              Add earnings
-            </Button>
-          </div>
         </div>
       ) : empty ? (
         <div data-testid="no-match" className="pt-6">

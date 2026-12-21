@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  filterButtonLabel,
+  categoryFilterLabel,
+  endedLabel,
   filtersToQuery,
   noticeChip,
   noticePassed,
   paymentChip,
   renewalChip,
   validateContract,
-  DEFAULT_FILTERS,
+  ACTIVE,
+  ENDED,
   type ContractFormValues,
 } from "./contracts.ts";
 import { daysBetween } from "../finance/common.ts";
@@ -44,17 +46,17 @@ describe("due chips", () => {
   });
 });
 
-describe("filters", () => {
-  it("maps the Applies to values to the API query", () => {
-    assert.deepEqual(filtersToQuery(DEFAULT_FILTERS), { status: "active", category: undefined, member_user_id: undefined });
-    assert.equal(filtersToQuery({ ...DEFAULT_FILTERS, applies: "household" }).member_user_id, "none");
-    assert.equal(filtersToQuery({ ...DEFAULT_FILTERS, applies: "abc" }).member_user_id, "abc");
-    assert.equal(filtersToQuery({ ...DEFAULT_FILTERS, status: "all" }).status, undefined);
-    assert.equal(filtersToQuery({ ...DEFAULT_FILTERS, category: "insurance" }).category, "insurance");
+describe("the two lists", () => {
+  it("reads active contracts, and ended ones for the disclosure", () => {
+    assert.deepEqual(filtersToQuery(ACTIVE), { status: "active", category: undefined });
+    assert.deepEqual(filtersToQuery(ENDED), { status: "cancelled", category: undefined });
+    assert.equal(filtersToQuery({ ...ACTIVE, category: "insurance" }).category, "insurance");
+    assert.equal(categoryFilterLabel(""), "Filter");
+    assert.equal(categoryFilterLabel("food"), "Filter: 1 applied");
   });
-  it("labels the phone filter button", () => {
-    assert.equal(filterButtonLabel(DEFAULT_FILTERS), "Filters: Active");
-    assert.equal(filterButtonLabel({ status: "all", category: "food", applies: "household" }), "Filters: All, 2 more");
+  it("labels the Ended disclosure with the count, and a plus when more are waiting", () => {
+    assert.equal(endedLabel(2, false), "Ended (2)");
+    assert.equal(endedLabel(25, true), "Ended (25+)");
   });
 });
 

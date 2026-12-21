@@ -5,16 +5,14 @@ import { Banknote, Check, Pause } from "lucide-react";
 import { useFormat } from "@/components/format-provider";
 import { AppPageHeader } from "@/components/layout/app-page-header";
 import { useActiveSpace } from "@/components/layout/app-shell-client";
-import { forMemberText, ListSkeleton, memberName, useReferenceData } from "@/components/finance/finance-parts";
-import { RecordCardButton, RecordRowButton } from "@/components/finance/month-groups";
+import { forMemberText, ListSkeleton, useReferenceData } from "@/components/finance/finance-parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormMessage } from "@/components/ui/form-message";
 import { FREQUENCY_LABEL, FREQUENCY_PHRASE } from "@/components/ui/frequency-select";
 import { MoneyText } from "@/components/ui/money-text";
-import { ResponsiveList } from "@/components/ui/responsive-list";
+import { Row, RowList } from "@/components/ui/row-list";
 import { useToast } from "@/components/ui/toast";
 import type { SourceResponse } from "@/lib/api";
 import { useHydrated } from "@/lib/hooks/use-hydrated";
@@ -104,7 +102,11 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
       </h2>
 
       <p className="sr-only" role="status" aria-live="polite" data-testid="result-count">
-        {list.status === "ready" ? `${items.length} ${items.length === 1 ? "source" : "sources"} shown${list.next ? ", more available" : ""}` : ""}
+        {list.status === "ready"
+          ? `${items.length} ${items.length === 1 ? "source" : "sources"} shown${list.next ? ", more available" : ""}`
+          : list.status === "loading"
+            ? "Loading earnings sources"
+            : ""}
       </p>
 
       {list.status === "error" ? (
@@ -123,63 +125,26 @@ function SpaceSources({ spaceId, household }: { spaceId: string; household: bool
           title="No earnings sources yet"
           description="Add a salary or regular earnings to see them on your Overview."
           primaryAction={{ label: "Add an earnings source", onClick: () => openForm(null) }}
-          secondaryAction={{ label: "Record a one-off earning instead", href: "/transactions?type=earnings&new=1" }}
         />
       ) : (
         <div data-testid="sources-list">
-          <ResponsiveList
-            label="Earnings sources"
-            rows={items}
-            getRowKey={(s) => s.id}
-            cardTestId="source-card"
-            renderCard={(s) => (
-              <RecordCardButton label={summary(s)} onClick={() => openForm(s)}>
-                <span className="flex items-start justify-between gap-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 block break-words text-body-strong">{s.name}</span>
-                    <span className="mt-0.5 block text-small text-muted-foreground">
-                      {[typeLabel(s), frequencyLabel(s), forMemberText(ref, household, s.member_user_id) ?? ""].filter(Boolean).join(" · ")}
-                    </span>
-                  </span>
-                  <SourceAmount source={s} inRow />
-                </span>
-                <span className="mt-2 block">
-                  <StatusBadge active={s.active} />
-                </span>
-              </RecordCardButton>
-            )}
-          />
-          <DataTable
-            label="Earnings sources"
-            rows={items}
-            getRowKey={(s) => s.id}
-            rowTestId="source-row"
-            columns={[
-              {
-                id: "name",
-                header: "Name",
-                cell: (s) => (
-                  <div className="min-w-0">
-                    <RecordRowButton label={summary(s)} onClick={() => openForm(s)}>
-                      {s.name}
-                    </RecordRowButton>
-                    {/* At md the type and frequency are not columns, so they sit under the name; from xl they have their own. */}
-                    <p className="text-small text-muted-foreground xl:hidden">{`${typeLabel(s)} · ${frequencyLabel(s)}`}</p>
-                    {household && s.member_user_id ? (
-                      <p className="text-small text-muted-foreground">{`For ${memberName(ref, s.member_user_id)}`}</p>
-                    ) : null}
-                  </div>
-                ),
-              },
-              { id: "type", header: "Type", from: "xl", className: "text-small", cell: (s) => typeLabel(s) },
-              { id: "frequency", header: "How often", from: "xl", className: "text-small", cell: (s) => frequencyLabel(s) },
-              { id: "amount", header: "Amount", align: "right", cell: (s) => <SourceAmount source={s} inRow /> },
-              { id: "status", header: "Status", cell: (s) => <StatusBadge active={s.active} /> },
-            ]}
-          />
+          <RowList label="Earnings sources">
+            {items.map((s) => (
+              <Row
+                key={s.id}
+                testId="source-row"
+                title={s.name}
+                meta={[typeLabel(s), frequencyLabel(s), forMemberText(ref, household, s.member_user_id) ?? ""].filter(Boolean).join(" · ")}
+                trailing={<SourceAmount source={s} inRow />}
+                extra={<StatusBadge active={s.active} />}
+                label={summary(s)}
+                onClick={() => openForm(s)}
+              />
+            ))}
+          </RowList>
           {list.next ? (
             <div className="mt-4">
-              <Button type="button" variant="outline" className="w-full md:w-auto" disabled={moreBusy} aria-busy={moreBusy || undefined} onClick={loadMore} data-testid="load-more">
+              <Button type="button" variant="ghost" className="w-full" disabled={moreBusy} aria-busy={moreBusy || undefined} onClick={loadMore} data-testid="load-more">
                 {moreBusy ? "Loading…" : "Show more sources"}
               </Button>
             </div>

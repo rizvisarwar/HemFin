@@ -7,6 +7,7 @@ import {
   removeFromHousehold,
   seed,
   seedContracts,
+  seedDashboard,
   seedHouseholds,
   selectSpace,
   signInAs,
@@ -114,94 +115,157 @@ const OLD: SeedContract = { name: "Old phone plan", category: "utility.internet"
 test.describe.configure({ timeout: 120_000 });
 
 test.describe("contracts list", () => {
-  test("cards on phone, table from md, schedule chips, money and no overflow", async ({ page, context }, info) => {
+  // HEM-037: one row list at every width (minimal-ui.md 9.5 and 10.3). The table and the card list are gone, and so are the filters.
+  test("a row list at every width: schedule chips, money, no table and no overflow", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
     await seedContracts(spaceId, [CAR, MUSIC, GYM]);
     await page.goto("/contracts");
     await expect(heading1(page, "Contracts")).toBeVisible();
-    const rows = page.getByTestId(isPhone(page) ? "contract-card" : "contract-row");
+    const rows = page.getByTestId("contract-row");
     await expect(rows).toHaveCount(3);
+    await expect(page.locator("main table")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Contracts" })).toBeVisible();
 
-    // Amounts are formatted from the decimal string, with the frequency in words; another currency shows its code.
+    // Amounts are formatted from the decimal string, with the frequency in words.
     const car = rows.filter({ hasText: "Car insurance" });
     await expect(car).toContainText("4 350,00 kr");
     await expect(car).toContainText("a year");
-    await expect(car).toContainText("Due in 6 days");
+    // One badge per row, the most urgent (the notice deadline in 5 days); the other dates are plain text.
+    await expect(car.locator("[data-slot=due-chip]")).toHaveCount(1);
+    await expect(car).toContainText("Notice deadline soon, in 5 days");
+    await expect(car).not.toContainText("Due in 6 days");
+    await expect(car.getByTestId("contract-dates")).toContainText("Renews");
+    await expect(car.getByTestId("contract-dates")).toContainText("Notice by");
+    // The meta line does not repeat the name ("Car insurance" is both the name and the category).
+    await expect(car).not.toContainText("Car insurance · Car insurance");
     await expect(rows.filter({ hasText: "Gym" })).toContainText("540,00 kr");
     await expect(rows.filter({ hasText: "Gym" })).toContainText("every 3 months");
     await expect(rows.filter({ hasText: "Gym" })).not.toContainText("Due");
-    // The notice chip and the renewal chip sit in the renewal column (xl) or the card.
-    if ((page.viewportSize()?.width ?? 0) !== 768) {
-      await expect(car).toContainText("Notice deadline soon, in 5 days");
-      await expect(rows.filter({ hasText: "Music streaming" })).toContainText("Renews in 6 days");
-    }
-    await expect(page.getByRole("link", { name: /Car insurance/ })).toHaveAttribute("href", /\/contracts\/[0-9a-f-]+$/);
+    await expect(rows.filter({ hasText: "Music streaming" })).toContainText("Renews in 6 days");
+    // The whole row is the link, at least 56 px tall, with a chevron.
+    const link = page.getByRole("link", { name: /Car insurance/ });
+    await expect(link).toHaveAttribute("href", /\/contracts\/[0-9a-f-]+$/);
+    expect((await car.boundingBox())!.height).toBeGreaterThanOrEqual(56);
     await expectNoHorizontalScroll(page);
     await expectAllTapTargets(page.locator("main"));
     await snap(page, info, "list-populated");
   });
 
-  test("the default filter shows active contracts only; Status switches to cancelled and all", async ({ page, context }, info) => {
+  test("the main column is 672 px at most at every width", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
-    await seedContracts(spaceId, [CAR, OLD]);
+    await seedContracts(spaceId, [CAR, MUSIC]);
     await page.goto("/contracts");
-    const rows = page.getByTestId(isPhone(page) ? "contract-card" : "contract-row");
-    await expect(rows).toHaveCount(1);
-    await expect(rows).toContainText("Car insurance");
-    await setFilter(page, "Status", "cancelled");
-    await expect(rows).toHaveCount(1);
-    await expect(rows).toContainText("Old phone plan");
-    await setFilter(page, "Status", "all");
-    await expect(rows).toHaveCount(2);
+    await expect(page.getByTestId("contract-row")).toHaveCount(2);
+    const width = (await page.getByTestId("contracts-list").boundingBox())!.width;
+    expect(width).toBeLessThanOrEqual(672);
   });
 
-  test("Category filters by group and by one category", async ({ page, context }, info) => {
+  test("active contracts are the list; ended ones sit behind Ended (n), and there is no filter", async ({ page, context }, info) => {
     const { spaceId } = await setup(context, info);
-    await seedContracts(spaceId, [CAR, { ...CAR, name: "Home insurance", category: "insurance.home" }, MUSIC]);
+    await seedContracts(spaceId, [CAR, OLD, { ...OLD, name: "Old gym" }]);
     await page.goto("/contracts");
-    const rows = page.getByTestId(isPhone(page) ? "contract-card" : "contract-row");
-    await expect(rows).toHaveCount(3);
-    await setFilter(page, "Category", "insurance"); // "All insurance"
-    await expect(rows).toHaveCount(2);
-    await setFilter(page, "Category", "insurance.car");
+    const rows = page.getByTestId("contract-row");
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText("Car insurance");
-    await setFilter(page, "Category", "subscription.software");
-    await expect(page.getByTestId("no-match")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "No matching contracts" })).toBeVisible();
+    // No status or applies-to filter. Category is behind the one "Filter" disclosure (M8).
+    await expect(page.getByTestId("filters-button")).toHaveCount(0);
+    await expect(page.getByTestId("filter-row")).toHaveCount(0);
+    await expect(page.getByLabel("Status")).toHaveCount(0);
+    await expect(page.getByTestId("filter-toggle")).toHaveText("Filter");
+    await expect(page.getByTestId("filters")).toBeHidden();
+    await expect(page.getByLabel("Applies to")).toHaveCount(0);
+
+    const ended = page.getByRole("button", { name: "Ended (2)" });
+    await expect(ended).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("Old phone plan")).toBeHidden();
+    await ended.click();
+    await expect(ended).toHaveAttribute("aria-expanded", "true");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.filter({ hasText: "Old phone plan" })).toContainText("Ended");
+    await expectNoHorizontalScroll(page);
+    await snap(page, info, "list-ended-open");
+  });
+
+  test("Category filters by group and by one category, behind the Filter disclosure", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    await seedContracts(spaceId, [CAR, { ...CAR, name: "Home insurance", category: "insurance.home" }, MUSIC, OLD]);
+    await page.goto("/contracts");
+    const rows = page.getByTestId("contract-row");
+    await expect(rows).toHaveCount(3);
+    const toggle = page.getByTestId("filter-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const category = page.getByTestId("filters").getByLabel("Category");
+    await category.selectOption("insurance"); // "All insurance"
+    await expect(rows).toHaveCount(2);
+    await expect(toggle).toHaveText("Filter: 1 applied");
+    await category.selectOption("insurance.car");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Car insurance");
+    await category.selectOption("subscription.software");
+    await expect(page.getByTestId("no-match")).toContainText("Nothing matches this filter.");
     await snap(page, info, "list-no-match");
-    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByRole("button", { name: "Clear filter" }).click();
     await expect(rows).toHaveCount(3);
+    await expect(toggle).toHaveText("Filter");
   });
 
-  test("Applies to: All, Whole household and each member (household only)", async ({ page, context }, info) => {
+  test("the dates are fully readable at 375 px even with the longest name and date", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    await seedContracts(spaceId, [
+      {
+        ...CAR,
+        name: "Comprehensive household contents and liability insurance with a very long name",
+        schedule: { next_payment_date: "2099-12-28", renewal_date: "2099-12-28", notice_deadline: "2099-11-28" },
+      },
+    ]);
+    await page.goto("/contracts");
+    const dates = page.getByTestId("contract-dates");
+    await expect(dates).toContainText("Renews 28 dec. 2099");
+    // Not cut: the text fits its box, and the box fits the row.
+    expect(await dates.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const row = (await page.getByTestId("contract-row").boundingBox())!;
+    const d = (await dates.boundingBox())!;
+    expect(d.x + d.width).toBeLessThanOrEqual(row.x + row.width + 1);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("a household says who a contract is for, in the row", async ({ page, context }, info) => {
     const { spaceId, jordanId } = await setup(context, info, { household: true });
     await seedContracts(spaceId, [
       { ...CAR, member_user_id: null },
       { ...MUSIC, member_user_id: jordanId },
-      { ...GYM, member_user_id: null },
     ]);
     await page.goto("/contracts");
-    const rows = page.getByTestId(isPhone(page) ? "contract-card" : "contract-row");
-    await expect(rows).toHaveCount(3);
+    const rows = page.getByTestId("contract-row");
+    await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: "Music streaming" })).toContainText("For Jordan Kim");
     await expect(rows.filter({ hasText: "Car insurance" })).not.toContainText("For ");
-    await setFilter(page, "Applies to", "household");
-    await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: "Music streaming" })).toHaveCount(0);
-    await setFilter(page, "Applies to", jordanId);
-    await expect(rows).toHaveCount(1);
-    await expect(rows).toContainText("Music streaming");
-    await setFilter(page, "Applies to", "all");
-    await expect(rows).toHaveCount(3);
     await snap(page, info, "list-household");
   });
 
-  test("a personal space has no Applies to filter", async ({ page, context }, info) => {
-    await setup(context, info);
+  test("the recurring cost is a subline under the title, from the API's figure", async ({ page, context }, info) => {
+    const { me, spaceId } = await setup(context, info);
+    await seedContracts(spaceId, [CAR, MUSIC]);
+    await seedDashboard(me, {
+      dashboard: {
+        month: "2026-11",
+        spent_this_month: { amount: "0.00", currency: "SEK" },
+        recurring_monthly: { amount: "1043.00", currency: "SEK" },
+        income_this_month: { amount: "0.00", currency: "SEK" },
+        upcoming: [],
+        has_records: true,
+      },
+    });
     await page.goto("/contracts");
-    await expect(page.getByTestId("add-contract").or(page.getByRole("button", { name: "Add a contract" })).first()).toBeVisible();
-    await expect(page.getByLabel("Applies to")).toHaveCount(0);
+    await expect(page.locator("[data-slot=page-header]")).toContainText("Recurring cost: 1 043,00 kr a month");
+    // If the figure cannot be read the subline is left out, and the list still shows.
+    await seedDashboard(me, { fail: true });
+    await page.reload();
+    await expect(page.getByTestId("contract-row")).toHaveCount(2);
+    await expect(page.locator("[data-slot=page-header]")).not.toContainText("Recurring cost");
   });
 
   test("Show more contracts loads the next page", async ({ page, context }, info) => {
@@ -211,7 +275,7 @@ test.describe("contracts list", () => {
       Array.from({ length: 27 }, (_, i) => ({ name: `Contract ${String(i + 1).padStart(2, "0")}`, category: "other" })),
     );
     await page.goto("/contracts");
-    const rows = page.getByTestId(isPhone(page) ? "contract-card" : "contract-row");
+    const rows = page.getByTestId("contract-row");
     await expect(rows).toHaveCount(25);
     const more = page.getByRole("button", { name: "Show more contracts" });
     await more.click();
@@ -231,15 +295,27 @@ test.describe("contracts list", () => {
     await expect(page.getByRole("dialog", { name: "Add a contract" })).toBeVisible();
   });
 
+  test("only ended contracts: the page is not empty, it says there are no active ones", async ({ page, context }, info) => {
+    const { spaceId } = await setup(context, info);
+    await seedContracts(spaceId, [OLD]);
+    await page.goto("/contracts");
+    await expect(page.getByTestId("no-active")).toContainText("No active contracts.");
+    await expect(page.getByTestId("add-contract")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ended (1)" })).toBeVisible();
+  });
+
   test("loading skeleton, then an error with Retry", async ({ page, context }, info) => {
     const { me, spaceId } = await setup(context, info);
     await seedContracts(spaceId, [CAR]);
     await failLists(me, { delay_ms: 4000 });
     await page.goto("/contracts");
     await expect(page.getByTestId("contracts-loading")).toBeVisible();
+    // The polite result-count region (in the page from the first render) says what is going on.
+    await expect(page.getByTestId("result-count")).toHaveText("Loading contracts");
     await snap(page, info, "list-loading", { view: true });
     await failLists(me, { delay_ms: 0 });
     await expect(page.getByTestId("contracts-list")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("result-count")).toHaveText("1 contract shown");
 
     await failContracts(me, { list: true });
     await page.reload();
@@ -255,7 +331,7 @@ test.describe("contracts list", () => {
     await seedContracts(personalId, [{ ...MUSIC, name: "Personal streaming" }]);
     await seedContracts(spaceId, [CAR]);
     await page.goto("/contracts");
-    const rows = page.getByTestId(isPhone(page) ? "contract-card" : "contract-row");
+    const rows = page.getByTestId("contract-row");
     await expect(rows).toContainText("Car insurance");
     await page.getByRole("button", { name: /^Active space/ }).click();
     await page.getByRole("menuitemradio", { name: /Personal/ }).click();
@@ -263,41 +339,8 @@ test.describe("contracts list", () => {
     await expect(rows).toHaveCount(1);
     await expect(page.locator("header[data-space]").first()).toHaveAttribute("data-space", "personal");
   });
-
-  test("the filter sheet on phone: count in the button, Clear filters, Show contracts", async ({ page, context }, info) => {
-    test.skip(!isPhone(page), "The filter sheet is the phone layout");
-    const { spaceId } = await setup(context, info);
-    await seedContracts(spaceId, [CAR, OLD]);
-    await page.goto("/contracts");
-    const button = page.getByTestId("filters-button");
-    await expect(button).toHaveText("Filters: Active");
-    await button.click();
-    const sheet = page.getByRole("dialog", { name: "Filters" });
-    await sheet.getByLabel("Status").selectOption("all");
-    await sheet.getByLabel("Category").selectOption("insurance.car");
-    await snap(page, info, "filter-sheet", { view: true });
-    await expectAllTapTargets(sheet);
-    await sheet.getByRole("button", { name: "Show contracts" }).click();
-    await expect(button).toHaveText("Filters: All, 1 more");
-    await button.click();
-    await sheet.getByRole("button", { name: "Clear filters" }).click();
-    await sheet.getByRole("button", { name: "Show contracts" }).click();
-    await expect(button).toHaveText("Filters: Active");
-  });
 });
 
-/** Sets a list filter: in the row from md up, in the sheet on phone. */
-async function setFilter(page: Page, label: string, value: string) {
-  if (isPhone(page)) {
-    await page.getByTestId("filters-button").click();
-    const sheet = page.getByRole("dialog", { name: "Filters" });
-    await sheet.getByLabel(label).selectOption(value);
-    await sheet.getByRole("button", { name: "Show contracts" }).click();
-    await expect(sheet).toHaveCount(0);
-  } else {
-    await page.getByTestId("filter-row").getByLabel(label).selectOption(value);
-  }
-}
 
 const dialogOf = (page: Page, name: string) => page.getByRole("dialog", { name });
 const toastText = (page: Page) => page.getByTestId("toast");
@@ -333,7 +376,7 @@ test.describe("create a contract", () => {
     await expect(dlg).toHaveCount(0);
     await expect(toastText(page)).toContainText("Contract saved");
     await expect(page.getByText("Contract saved.")).toBeVisible();
-    const rows = page.getByTestId(isPhone(page) ? "contract-card" : "contract-row");
+    const rows = page.getByTestId("contract-row");
     await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: "Electricity" })).toContainText("89,90 kr");
 
@@ -688,7 +731,7 @@ test.describe("contract detail", () => {
     await expect(toastText(page)).toContainText("Contract deleted");
     // Focus goes to the list heading, not to a removed row.
     await expect(page.getByRole("heading", { name: "Your contracts" })).toBeFocused();
-    const rows = page.getByTestId(isPhone(page) ? "contract-card" : "contract-row");
+    const rows = page.getByTestId("contract-row");
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText("Music streaming");
     expect((await storedContracts(spaceId)).map((c) => c.name)).toEqual(["Music streaming"]);

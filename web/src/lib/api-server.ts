@@ -149,6 +149,24 @@ export async function fetchDashboard(spaceId: string): Promise<DashboardResponse
   }
 }
 
+/**
+ * True when the space has at least one expense or earnings entry, in any month; null when it cannot be
+ * read (the Overview then falls back to its usual empty state). Decides whether the upload prompt shows.
+ */
+export async function fetchHasTransactions(spaceId: string): Promise<boolean | null> {
+  try {
+    const api = await createServerApi();
+    const { data, response } = await api.GET("/api/v1/spaces/{space_id}/transactions", {
+      params: { path: { space_id: spaceId }, query: { limit: 1 } },
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    return response.ok && data ? data.items.length > 0 : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The user's saved addresses (default first), or null when the API cannot be reached. */
 export async function fetchAddresses(): Promise<AddressResponse[] | null> {
   try {

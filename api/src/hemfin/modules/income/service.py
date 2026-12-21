@@ -15,6 +15,7 @@ from hemfin.core.pagination import (
     encode_cursor,
     encode_date_cursor,
 )
+from hemfin.core.records import RecordSource
 from hemfin.modules.income.models import (
     IncomeEntry,
     IncomeFrequency,
@@ -45,6 +46,7 @@ def _source_out(s: IncomeSource) -> SourceOut:
         frequency=IncomeFrequency(s.frequency),
         member_user_id=s.member_user_id,
         active=s.active,
+        source=RecordSource(s.source),
         created_by=s.created_by,
         created_at=s.created_at,
         updated_at=s.updated_at,
@@ -88,10 +90,17 @@ async def get_source(session: AsyncSession, *, space_id: UUID, source_id: UUID) 
 
 
 async def list_sources_page(
-    session: AsyncSession, *, space_id: UUID, limit: int, cursor: str | None
+    session: AsyncSession,
+    *,
+    space_id: UUID,
+    limit: int,
+    cursor: str | None,
+    source: RecordSource | None = None,
 ) -> tuple[list[SourceOut], str | None]:
     """Newest first (sources have no date of their own, so by creation time)."""
     stmt = select(IncomeSource).where(IncomeSource.space_id == space_id)
+    if source is not None:
+        stmt = stmt.where(IncomeSource.source == source.value)
     if cursor:
         at, rid = decode_cursor(cursor)
         stmt = stmt.where(tuple_(IncomeSource.created_at, IncomeSource.id) < tuple_(at, rid))
@@ -140,6 +149,7 @@ def _entry_out(e: IncomeEntry) -> EntryOut:
         received_on=e.received_on,
         description=e.description,
         member_user_id=e.member_user_id,
+        source=RecordSource(e.source),
         created_by=e.created_by,
         created_at=e.created_at,
         updated_at=e.updated_at,
@@ -209,6 +219,7 @@ async def list_entries_page(
     from_: date | None = None,
     to: date | None = None,
     source_id: UUID | None = None,
+    source: RecordSource | None = None,
 ) -> tuple[list[EntryOut], str | None]:
     check_range(from_, to)
     stmt = select(IncomeEntry).where(IncomeEntry.space_id == space_id)
@@ -218,6 +229,8 @@ async def list_entries_page(
         stmt = stmt.where(IncomeEntry.received_on <= to)
     if source_id is not None:
         stmt = stmt.where(IncomeEntry.source_id == source_id)
+    if source is not None:
+        stmt = stmt.where(IncomeEntry.source == source.value)
     if cursor:
         day, rid = decode_date_cursor(cursor)
         stmt = stmt.where(tuple_(IncomeEntry.received_on, IncomeEntry.id) < tuple_(day, rid))
