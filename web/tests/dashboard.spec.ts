@@ -78,6 +78,9 @@ test.describe("overview", () => {
   test("populated: this month, three rows of Coming up, See all, Upload a file and Add by hand, no Recurring cost", async ({ page, context }, info) => {
     const me = await open(page, context, info);
     await seedDashboard(me, { dashboard: populated() });
+    // A space with a transaction: the compact line, not the full welcome.
+    const personal = await seedHouseholds(me, []);
+    await seedExpenses(personal.personal_id, [{ category: "food", description: "Lunch", amount: "10.00", spent_on: iso(0) }]);
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
@@ -169,7 +172,7 @@ test.describe("overview", () => {
     await expect(page.getByText("Upload a file with your bank transactions and we will sort them into earnings and spending.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0); // no unlabelled Add
     await expect(page.getByRole("button", { name: "Upload a file" })).toBeVisible(); // the one filled button
-    await expect(page.locator("header").getByRole("button")).toHaveCount(0); // no header action: the prompt is the one primary
+    await expect(page.locator("[data-slot=page-header]").getByRole("button")).toHaveCount(0); // no header action: the prompt is the one primary
     await expect(page.getByRole("button", { name: "Add by hand", exact: true })).toHaveCount(1); // a quiet text link under the prompt
     await expect(page.locator("main").getByText(/one or more|files\b/i)).toHaveCount(0); // one file for now (HEM-040)
     await expect(page.locator("#choose-file")).toBeEnabled(); // hydrated
@@ -181,7 +184,7 @@ test.describe("overview", () => {
     await snap(page, info, "first-run");
   });
 
-  test("the empty panel for a space with transactions but no summary: Upload a file primary, Add one by hand", async ({ page, context }, info) => {
+  test("the empty panel for a space with transactions but no summary: Upload a file primary, Add by hand", async ({ page, context }, info) => {
     const me = await open(page, context, info);
     await seedDashboard(me, { dashboard: populated({ has_records: false, upcoming: [] }) });
     // One expense exists, so the prompt is not shown (it is for a space with no transactions), and the summary says "no records".
@@ -190,7 +193,7 @@ test.describe("overview", () => {
     await page.goto("/dashboard");
     const panel = page.getByTestId("dashboard-first-run");
     await expect(panel.getByRole("heading", { name: "Welcome to HemFin" })).toBeVisible();
-    await expect(panel).toContainText("Upload a bank file and we will sort it for you, or add one by hand.");
+    await expect(panel).toContainText("Upload a file with your bank transactions and we will sort them into earnings and spending.");
     await expect(panel.getByRole("link", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
     await expect(panel.getByRole("button", { name: "Add by hand" })).toBeVisible(); // the same menu as everywhere
     const title = panel.getByRole("heading", { name: "Welcome to HemFin" });

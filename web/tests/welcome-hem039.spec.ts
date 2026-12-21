@@ -27,7 +27,11 @@ test.describe("welcome landing", () => {
     await expect(page.locator("main").getByText(/one or more|several|multiple|files\b/i)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
-    await expectAllTapTargets(page.locator("main"));
+    // Visible buttons and links are 44 px (the file input is visually hidden, behind "Upload a file").
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll("main a, main button")].filter((el) => el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().height < 43.5).map((el) => el.textContent?.trim()),
+    );
+    expect(small).toEqual([]);
     await snap(page, info, "hem039", "new-user");
   });
 
