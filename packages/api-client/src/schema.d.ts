@@ -729,6 +729,11 @@ export interface components {
             date: string;
             /** Description */
             description: string;
+            /**
+             * Fingerprint
+             * @description Opaque hash of the exact file text. Send it back unchanged on commit.
+             */
+            fingerprint: string;
             /** Flags */
             flags: components["schemas"]["RowFlag"][];
             /** Included By Default */
@@ -883,6 +888,8 @@ export interface components {
             date: string;
             /** Description */
             description: string;
+            /** Fingerprint */
+            fingerprint?: string | null;
             /**
              * Flags
              * @default []

@@ -209,6 +209,7 @@ function row(id: number, over: Partial<AnalysisResult["rows"][number]> = {}): An
     date: "2026-10-01",
     description: `Place ${id}`,
     original_description: `PLACE ${id}`,
+    fingerprint: `${id}`.padStart(64, "0"),
     amount: "10.00",
     currency: "SEK",
     kind: "expense",
@@ -276,7 +277,7 @@ test("buildCommitRequest: import_id, ticked row ids, only real category moves, t
   assert.deepEqual(req.category_overrides, [{ row_id: "r2", category_id: "33333333-3333-4333-8333-333333333333" }]);
   assert.deepEqual(req.accepted_proposals, ["c_0a1b2c3d4e5f"]);
   assert.equal(req.rows.length, 3); // the server keeps nothing between analyse and commit
-  assert.deepEqual(Object.keys(req.rows[0]).sort(), ["amount", "category_id", "currency", "date", "description", "flags", "kind", "original_description", "report_category", "row_id"]);
+  assert.deepEqual(Object.keys(req.rows[0]).sort(), ["amount", "category_id", "currency", "date", "description", "fingerprint", "flags", "kind", "original_description", "report_category", "row_id"]);
   assert.equal(req.rows[0].amount, "10.00"); // the decimal string, untouched
 });
 

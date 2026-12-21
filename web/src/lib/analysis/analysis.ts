@@ -296,7 +296,7 @@ export function warningLines(r: AnalysisResult): string[] {
 // ---- Skipped rows (11.8) ----------------------------------------------------------------------
 
 const SKIP_TEXT: Record<string, string> = {
-  duplicate_existing: "Already in HemFin. A record with the same date, amount and description exists.",
+  duplicate_existing: "Already in HemFin. A record with the same date, amount and description exists (the description must match exactly).",
   zero_amount: "The amount is zero.",
   unreadable_row: "This row could not be read. Its date or amount is missing or not valid.",
   other_currency: "This row is not in SEK. Only SEK is supported for now.",
@@ -408,6 +408,7 @@ export function buildCommitRequest(r: AnalysisResult, review: Review): CommitReq
       date: row.date,
       description: row.description,
       original_description: row.original_description,
+      fingerprint: row.fingerprint,
       kind: row.kind,
       category_id: row.category_id,
       report_category: row.report_category,

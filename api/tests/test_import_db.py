@@ -526,7 +526,7 @@ async def add_manual(c: httpx.AsyncClient, h: dict[str, str], space: str, food: 
     assert r.status_code == 201, r.text
 
 
-async def test_duplicates_match_masked_text_against_raw_stored_text(
+async def test_exact_match_on_date_amount_and_text_is_skipped(
     aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
 ) -> None:
     _, h = await _user(aclient, key)
@@ -539,7 +539,35 @@ async def test_duplicates_match_masked_text_against_raw_stored_text(
     assert [r["original_description"] for r in a["rows"]] == ["Other shop"]
 
 
-async def test_commit_rechecks_duplicates_with_masking(
+async def test_same_shop_date_amount_with_a_different_reference_is_not_skipped(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    food = await _cat(aclient, h, space, "food")
+    # Reference numbers of 6+ digits are masked in what is shown and stored, so both lines show
+    # as "SHOP A REF [number]". Only the exact text tells them apart.
+    await _mk_expense(aclient, h, space, food, amount="50.00", spent_on="2040-03-02",
+                      description="SHOP A REF 1111111111")  # fmt: skip
+    a = await analyse(
+        aclient,
+        h,
+        space,
+        csv_text(
+            "2040-03-02;SHOP A REF 2222222222;-50,00;1,00",  # other reference: a new payment
+            "2040-03-02;shop a  ref 1111111111 ;-50,00;1,00",  # same text (case, spaces)
+            "2040-03-02;SHOP A REF 1111111111;-51,00;1,00",  # other amount
+            "2040-03-03;SHOP A REF 1111111111;-50,00;1,00",  # other date
+        ),
+    )
+    assert [s["row_number"] for s in a["skipped"]] == [3]
+    assert a["skipped"][0]["reason_code"] == "duplicate_existing"
+    assert len(a["rows"]) == 3
+    assert {r["original_description"] for r in a["rows"]} == {"SHOP A REF [number]"}
+    assert all(len(r["fingerprint"]) == 64 for r in a["rows"])
+
+
+async def test_commit_does_not_recheck_duplicates(
     aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
 ) -> None:
     _, h = await _user(aclient, key)
@@ -549,10 +577,32 @@ async def test_commit_rechecks_duplicates_with_masking(
     assert len(a["rows"]) == 5
     await add_manual(aclient, h, space, food)  # the space gets the same records meanwhile
     r = await commit(aclient, h, space, commit_body(a))
-    assert r.status_code == 409 and r.json()["code"] == "rows_changed"
-    assert len(await listing(aclient, h, space, "expenses")) == 3
-    assert len(await listing(aclient, h, space, "income-entries")) == 1
-    assert await batch_count(space) == 0
+    assert r.status_code == 201, r.text
+    assert len(await listing(aclient, h, space, "expenses")) == 3 + 4
+    assert len(await listing(aclient, h, space, "income-entries")) == 1 + 1
+    assert await batch_count(space) == 1
+    replay = await commit(aclient, h, space, commit_body(a))  # still idempotent per import_id
+    assert replay.status_code == 200 and replay.json() == r.json()
+    assert len(await listing(aclient, h, space, "expenses")) == 7
+
+
+async def test_uploading_the_same_file_twice_skips_every_row_the_second_time(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    text = csv_text(
+        "2040-03-02;SHOP A REF 1111111111;-50,00;1,00",
+        "2040-03-02;SHOP A REF 2222222222;-50,00;1,00",
+        "2040-03-05;Lön Northwind;28 500,00;1,00",
+    )
+    first = await analyse(aclient, h, space, text)
+    assert len(first["rows"]) == 3 and first["skipped"] == []
+    r = await commit(aclient, h, space, commit_body(first))
+    assert r.status_code == 201, r.text
+    second = await analyse(aclient, h, space, text)
+    assert second["rows"] == []
+    assert [s["reason_code"] for s in second["skipped"]] == ["duplicate_existing"] * 3
 
 
 async def test_other_spaces_data_is_not_read_or_written(
@@ -710,11 +760,6 @@ async def test_commit_rejects_what_the_server_cannot_trust(
     await expect(422, None, lambda b: b.update(import_id="not-a-uuid"))
     await expect(422, None, lambda b: b["row_ids"].append("../etc"))
 
-    # A row that the space got in the meantime: nothing is added.
-    await _mk_expense(aclient, h, space, food, amount="5.00", spent_on="2040-03-01",
-                      description="SHOP A")  # fmt: skip
-    r = await commit(aclient, h, space, commit_body(a))
-    assert r.status_code == 409 and r.json()["code"] == "rows_changed"
     assert len(await listing(aclient, h, space, "income-entries")) == 0
     assert await batch_count(space) == 0
 

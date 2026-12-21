@@ -37,7 +37,7 @@ Out of scope for this phase: other file formats (OFX, XLSX, PDF), any manual col
 | I8 | **Recurring payments and income sources are proposals.** They are ticked by default and can be unticked before approval. Accepted proposals are created in the same approval. | The user sees them before anything is saved, and they are the main reason the import is useful. |
 | I9 | **The browser does not add up money.** The Import button shows exact counts of the records it will create. Totals come from the API summary for the whole file (finance F10). | Summing money in the browser is business logic (finance F10). Open question Q2. |
 | I10 | **Transfers between own accounts are excluded by default** and listed under "Needs your attention", where the user can include them. | The ticket lists transfers as both "skipped" and "needs attention". This spec uses attention, so the user can decide. Open question Q3. |
-| I11 | **Rows that already exist in HemFin are skipped** and cannot be included. **Duplicates inside the same file** are listed under attention and included by default. | A duplicate of an existing record would double the money. The user can still decide about a repeat inside the file. |
+| I11 | **Rows that already exist in HemFin are skipped** and cannot be included. A row already exists when a record has the same date, the same amount and exactly the same description (case and spacing ignored; a different reference number is a different payment). It is decided once, when the file is analysed; saving does not check again. **Duplicates inside the same file** are listed under attention and included by default. | A duplicate of an existing record would double the money. The user can still decide about a repeat inside the file. |
 | I12 | **A 422 "retry" means "choose another file".** The same file fails again, so the primary action changes the file. A network error or a timeout gets a plain "Try again" that keeps the file. | Avoids a retry button that cannot work. |
 
 ---
@@ -636,7 +636,7 @@ The page has five parts, in this order: totals, categories, proposals (contracts
 
 | Reason code | Copy |
 |---|---|
-| `duplicate_existing` | Already in HemFin. A record with the same date, amount and description exists. |
+| `duplicate_existing` | Already in HemFin. A record with the same date, amount and description exists (the description must match exactly, apart from case and spaces). |
 | `zero_amount` | The amount is zero. |
 | `unreadable_row` | This row could not be read. Its date or amount is missing or not valid. |
 

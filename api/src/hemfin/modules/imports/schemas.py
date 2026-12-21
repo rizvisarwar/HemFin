@@ -43,6 +43,9 @@ class AnalyzedRow(MoneyBase):
     date: Day
     description: str  # the cleaned merchant name
     original_description: str  # masked like the AI input: digit runs, IBANs, emails
+    fingerprint: str = Field(
+        description="Opaque hash of the exact file text. Send it back unchanged on commit."
+    )
     kind: RowKind
     category_id: UUID
     report_category: str = Field(
@@ -176,6 +179,8 @@ class CommitRow(AmountIn):
     date: CalendarDate
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
     original_description: Annotated[str, StringConstraints(max_length=200)]
+    # From the analysed row, unchanged. Stored for the duplicate check on a later upload.
+    fingerprint: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
     kind: RowKind
     category_id: UUID
     # The row's report category key. When it has no close seeded category and the row sits in

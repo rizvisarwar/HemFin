@@ -10,6 +10,7 @@ Privacy and safety rules kept here:
 - Logs carry counts and latency only. Never file content, descriptions or amounts.
 """
 
+import hashlib
 import logging
 import time
 from collections import Counter, defaultdict
@@ -40,7 +41,7 @@ from hemfin.modules.expenses.models import Expense
 from hemfin.modules.imports import parsing, rules
 from hemfin.modules.imports.analyzer import CategoryOption, ImportAnalyzer
 from hemfin.modules.imports.layout import Layout
-from hemfin.modules.imports.masking import mask_layout_line, safe_description
+from hemfin.modules.imports.masking import clean_text, mask_layout_line, safe_description
 from hemfin.modules.imports.models import ImportBatch
 from hemfin.modules.imports.parsing import MAX_PREAMBLE, MAX_ROWS, ParsedRow, unreadable
 from hemfin.modules.imports.schemas import (
@@ -193,57 +194,59 @@ class _Row:
     category: CategoryOut
     flags: list[RowFlag]
     report_category: str
+    fingerprint: str
 
 
 def _money(amount: Decimal) -> MoneyBase:
     return MoneyBase(amount=amount.quantize(_CENT), currency=CURRENCY)
 
 
-def _key(text: str) -> str:
-    """Comparison key. Stored text is raw and the file side is masked, so both go through the
-    same clean, mask and normalise steps before they are compared."""
-    return rules.normalise(safe_description(text, 120))
+_Existing = set[tuple[date, Decimal, str]]
+
+
+def fingerprint(space_id: UUID, text: str) -> str:
+    """Salted hash of the exact text of a bank line: cleaned like a file cell, then trimmed,
+    case-folded and whitespace-collapsed. Not masked, so two lines that differ only in a
+    reference number get different hashes. The stored description is masked; the text itself is
+    never stored, logged or returned."""
+    key = rules.normalise(clean_text(text, 400))
+    return hashlib.sha256(f"{space_id}|{key}".encode()).hexdigest()
 
 
 async def _existing_keys(
     session: AsyncSession, space_id: UUID, lo: date, hi: date
-) -> tuple[set[tuple[date, Decimal, str]], set[tuple[date, Decimal, str]]]:
-    """(date, amount, text) of existing expenses and income entries in the date range.
-    The text is the record's description and, for expenses, its merchant."""
-    exp: set[tuple[date, Decimal, str]] = set()
-    inc: set[tuple[date, Decimal, str]] = set()
+) -> tuple[_Existing, _Existing]:
+    """(date, amount, fingerprint) of existing expenses and income entries in the date range,
+    one query per table. Imported records carry their fingerprint; manual ones are hashed from
+    their stored description."""
+    exp: _Existing = set()
+    inc: _Existing = set()
     rows = await session.execute(
-        select(Expense.spent_on, Expense.amount, Expense.description, Expense.merchant).where(
-            Expense.space_id == space_id, Expense.spent_on >= lo, Expense.spent_on <= hi
-        )
+        select(
+            Expense.spent_on, Expense.amount, Expense.description, Expense.import_fingerprint
+        ).where(Expense.space_id == space_id, Expense.spent_on >= lo, Expense.spent_on <= hi)
     )
-    for day, amount, description, merchant in rows:
-        for text in (description, merchant):
-            if text:
-                exp.add((day, amount.quantize(_CENT), _key(text)))
+    for day, amount, description, stored in rows:
+        fp = stored or (fingerprint(space_id, description) if description else None)
+        if fp:
+            exp.add((day, amount.quantize(_CENT), fp))
     entries = await session.execute(
-        select(IncomeEntry.received_on, IncomeEntry.amount, IncomeEntry.description).where(
+        select(
+            IncomeEntry.received_on,
+            IncomeEntry.amount,
+            IncomeEntry.description,
+            IncomeEntry.import_fingerprint,
+        ).where(
             IncomeEntry.space_id == space_id,
             IncomeEntry.received_on >= lo,
             IncomeEntry.received_on <= hi,
         )
     )
-    for day, amount, description in entries:
-        if description:
-            inc.add((day, amount.quantize(_CENT), _key(description)))
+    for day, amount, description, stored in entries:
+        fp = stored or (fingerprint(space_id, description) if description else None)
+        if fp:
+            inc.add((day, amount.quantize(_CENT), fp))
     return exp, inc
-
-
-def _is_existing(
-    kind: str,
-    day: date,
-    amount: Decimal,
-    texts: tuple[str, ...],
-    exp: set[tuple[date, Decimal, str]],
-    inc: set[tuple[date, Decimal, str]],
-) -> bool:
-    pool = exp if kind == RowKind.expense.value else inc
-    return any((day, amount.quantize(_CENT), _key(t)) in pool for t in texts if t)
 
 
 async def analyze(
@@ -318,9 +321,9 @@ async def analyze(
         merchant = (verdict.merchant if verdict else "") or r.original_description or "Unknown"
         merchant = merchant[:80]
         kind = RowKind(r.kind)
-        if _is_existing(
-            r.kind, r.date, r.amount, (r.original_description, merchant), exp_keys, inc_keys
-        ):
+        row_fp = fingerprint(space_id, r.exact_text)
+        pool = exp_keys if r.kind == RowKind.expense.value else inc_keys
+        if r.exact_text and (r.date, r.amount.quantize(_CENT), row_fp) in pool:
             skipped.append(
                 SkippedRow(row_number=r.row_number, reason_code=SkipReason.duplicate_existing)
             )
@@ -340,7 +343,7 @@ async def analyze(
             r.original_description
         ):
             flags.append(RowFlag.possible_transfer)
-        work.append(_Row(r, merchant, chosen, flags, report_key))
+        work.append(_Row(r, merchant, chosen, flags, report_key, row_fp))
 
     # Repeats inside the file are flagged and still included.
     seen: Counter[tuple[str, date, Decimal, str]] = Counter()
@@ -356,6 +359,7 @@ async def analyze(
             date=w.parsed.date,
             description=w.merchant,
             original_description=w.parsed.original_description,
+            fingerprint=w.fingerprint,
             amount=w.parsed.amount,
             currency=CURRENCY,
             kind=RowKind(w.parsed.kind),
@@ -568,20 +572,8 @@ async def commit(
         merchant = safe_description(r.description, 80) or original[:80] or "Unknown"
         clean[rid] = (r, merchant, original, cat.id)
 
+    # No duplicate check here: that is decided at analyse time. Commit is idempotent per import_id.
     included = [clean[rid] for rid in body.row_ids]
-    if included:
-        exp_keys, inc_keys = await _existing_keys(
-            session, space_id, min(r.date for r, *_ in included), max(r.date for r, *_ in included)
-        )
-        for r, merchant, original, _ in included:
-            if _is_existing(
-                r.kind.value, r.date, r.amount, (original, merchant), exp_keys, inc_keys
-            ):
-                raise CodedHTTPException(
-                    409,
-                    "rows_changed",
-                    "Some rows already exist in this space. Nothing was added.",
-                )
 
     items = [
         (merchant, r.date, r.amount, r.kind.value, cat, list(r.flags))
@@ -637,6 +629,7 @@ async def commit(
                     description=original or None,
                     merchant=merchant,
                     source=RecordSource.imported.value,
+                    import_fingerprint=r.fingerprint,
                 )
             )
             ids.expenses.append(new_id)
@@ -651,6 +644,7 @@ async def commit(
                     received_on=r.date,
                     description=(original or merchant)[:120],
                     source=RecordSource.imported.value,
+                    import_fingerprint=r.fingerprint,
                 )
             )
             ids.income_entries.append(new_id)

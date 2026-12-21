@@ -361,6 +361,11 @@
             "title": "Description",
             "type": "string"
           },
+          "fingerprint": {
+            "description": "Opaque hash of the exact file text. Send it back unchanged on commit.",
+            "title": "Fingerprint",
+            "type": "string"
+          },
           "flags": {
             "items": {
               "$ref": "#/components/schemas/RowFlag"
@@ -395,6 +400,7 @@
           "date",
           "description",
           "original_description",
+          "fingerprint",
           "kind",
           "category_id",
           "report_category",
@@ -683,6 +689,18 @@
             "maxLength": 80,
             "title": "Description",
             "type": "string"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint"
           },
           "flags": {
             "default": [],

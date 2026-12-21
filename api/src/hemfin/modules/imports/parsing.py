@@ -15,7 +15,7 @@ from hemfin.core.dates import MAX_DAYS_AHEAD
 from hemfin.core.errors import CodedHTTPException
 from hemfin.core.money import CURRENCY, validate_amount
 from hemfin.modules.imports.layout import DATE_FORMATS, MAX_COLUMNS, Layout
-from hemfin.modules.imports.masking import safe_description
+from hemfin.modules.imports.masking import clean_text, safe_description
 
 MAX_BYTES = 900_000  # keeps the whole request under 1 MiB, so Starlette never spools it to disk
 MAX_ROWS = 5000
@@ -162,6 +162,7 @@ class ParsedRow:
     amount: Decimal  # positive, 2 decimals at most
     kind: str  # "expense" or "income"
     original_description: str  # cleaned and masked
+    exact_text: str = ""  # cleaned, NOT masked: only ever hashed, never stored or returned
 
 
 @dataclass(frozen=True)
@@ -262,8 +263,11 @@ def parse_records(records: list[tuple[int, list[str]]], layout: Layout, today: d
         except ValueError:
             _fail(result, row_number, "amount")
             continue
-        description = safe_description(_cell(cells, layout.description_column) or "")
-        result.rows.append(ParsedRow(row_number, day, amount, kind, description))
+        raw_description = _cell(cells, layout.description_column) or ""
+        description = safe_description(raw_description)
+        result.rows.append(
+            ParsedRow(row_number, day, amount, kind, description, clean_text(raw_description, 400))
+        )
     return result
 
 

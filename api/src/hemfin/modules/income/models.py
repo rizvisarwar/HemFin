@@ -106,6 +106,8 @@ class IncomeEntry(Base):
         ForeignKey(f"{APP_SCHEMA}.users.id", ondelete="SET NULL")
     )
     source: Mapped[str] = mapped_column(Text, server_default="manual", default="manual")
+    # Import only: hash of the exact file text, for the duplicate check (HEM-029).
+    import_fingerprint: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[UUID] = mapped_column(ForeignKey(f"{APP_SCHEMA}.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
