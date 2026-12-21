@@ -148,14 +148,15 @@ function SpaceTransactions({
     <>
       <AppPageHeader
         title="Transactions"
-        // The Import entry (minimal-ui.md 10.2): "Upload a file" under Add on a phone and beside it from md up.
+        // The Import entry (minimal-ui.md 10.2): "Upload a file" is the primary and comes first (focus order);
+        // "Add by hand" is secondary, under it on a phone and beside it from md up.
         primaryAction={
           addMenu ? (
             <div className="flex flex-col gap-2 md:flex-row">
-              {addMenu}
-              <Link href="/transactions/import" className={buttonVariants({ variant: "secondary" })}>
+              <Link href="/transactions/import" className={buttonVariants()}>
                 Upload a file
               </Link>
+              {addMenu}
             </div>
           ) : undefined
         }
@@ -266,14 +267,14 @@ function SpaceTransactions({
         <ListSkeleton label="Loading transactions" testId="transactions-loading" />
       ) : nothingYet ? (
         <div data-testid="transactions-empty">
-          {/* One primary ("Upload a file", a real link). "Add one by hand" is the same Add menu as the header's (M5). */}
+          {/* One primary ("Upload a file", a real link). "Add by hand" is the same menu as the header's (M5). */}
           <EmptyState
             icon={ArrowLeftRight}
             space="active"
             title="No transactions yet"
-            description="Upload a bank file and we will sort the rows for you, or add one by hand."
+            description="Upload a file with your bank transactions and we will sort them, or add one by hand."
             primaryAction={{ label: "Upload a file", href: "/transactions/import" }}
-            secondaryNode={<AddMenu asLink="Add one by hand" disabled={!hydrated} onChoose={choose} />}
+            secondaryNode={<AddMenu asLink="Add by hand" disabled={!hydrated} onChoose={choose} />}
           />
         </div>
       ) : empty ? (

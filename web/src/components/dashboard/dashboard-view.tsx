@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Wallet } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { ImportFlow, type FlowPhase } from "@/components/analysis/import-flow";
 import { useFormat } from "@/components/format-provider";
 import { AppPageHeader } from "@/components/layout/app-page-header";
@@ -15,6 +16,7 @@ import { FormMessage } from "@/components/ui/form-message";
 import { MoneyText } from "@/components/ui/money-text";
 import { Row, RowList } from "@/components/ui/row-list";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MORE_TRANSACTIONS_TEXT, WELCOME_TEXT, WELCOME_TITLE } from "@/lib/analysis/analysis";
 import type { DashboardEventResponse, DashboardResponse } from "@/lib/api";
 import { useHydrated } from "@/lib/hooks/use-hydrated";
 import { daysUntil, dueChip, EVENT_LABEL, isFirstRun, monthLabel } from "@/lib/dashboard/dashboard";
@@ -101,14 +103,14 @@ function DashboardBody({ data, today, noTransactions }: { data: DashboardRespons
   const firstRun = isFirstRun(data);
 
   if (showFlow) {
-    // The Add button only while the prompt is showing and there are figures: with a report or the saved note there
-    // is one primary at a time. While the report is up, the title and the report share one 960 px block from xl.
+    // The welcome is the prompt, so the header has no action: one primary at a time. "Add by hand" is the quiet
+    // link under the prompt. While the report is up, the title and the report share one 960 px block from xl.
     return (
       <>
         <div className={phase === "report" ? "xl:-mx-36" : undefined} data-testid="overview-block">
-          {firstRun || phase !== "upload" ? <AppPageHeader title="Overview" /> : <OverviewHeader />}
+          <AppPageHeader title="Overview" />
           <div data-testid="dashboard-import">
-            <ImportFlow variant="overview" onPhaseChange={onPhaseChange} onFinished={() => setDismissed(true)} />
+            <ImportFlow variant="overview" manualAdd={<ManualAdd asLink />} onPhaseChange={onPhaseChange} onFinished={() => setDismissed(true)} />
           </div>
         </div>
         {phase === "upload" && !firstRun ? (
@@ -129,17 +131,17 @@ function DashboardBody({ data, today, noTransactions }: { data: DashboardRespons
           {personal ? (
             <EmptyState
               icon={Wallet}
-              title="Start with your transactions"
-              description="Upload a bank file and we will sort it for you, or add one by hand."
+              title={WELCOME_TITLE}
+              description={WELCOME_TEXT}
               primaryAction={{ label: "Upload a file", href: "/transactions/import" }}
-              secondaryAction={{ label: "Add one by hand", href: "/transactions?type=spending&new=1" }}
+              secondaryNode={<ManualAdd asLink />}
               space="active"
             />
           ) : (
             <EmptyState
               icon={Wallet}
               title="Nothing here yet"
-              description="Add spending, earnings or a contract with Add. Totals and upcoming payments appear here."
+              description="Add spending, earnings or a contract with Add by hand. Totals and upcoming payments appear here."
               space="active"
             />
           )}
@@ -149,6 +151,17 @@ function DashboardBody({ data, today, noTransactions }: { data: DashboardRespons
     );
   }
 
+  // Personal with data: a one-line "Add more transactions" (Upload a file first, then Add by hand) above the figures.
+  // A household has no upload, so its header keeps the one "Add by hand" button.
+  if (space.type === "personal") {
+    return (
+      <>
+        <AppPageHeader title="Overview" />
+        <MoreTransactions />
+        <Figures data={data} today={today} />
+      </>
+    );
+  }
   return (
     <>
       <OverviewHeader />
@@ -157,16 +170,39 @@ function DashboardBody({ data, today, noTransactions }: { data: DashboardRespons
   );
 }
 
-function OverviewHeader() {
-  // One Add button only (spec 10.1, M5): spending, earnings or a contract. The Import entry lives on
-  // Transactions and in the empty state, not here.
+/** Add by hand (spending, earnings, contract): the same menu everywhere, always labelled, never a competing primary. */
+function ManualAdd({ asLink, variant }: { asLink?: boolean; variant?: "secondary" | "default" }) {
   const router = useRouter();
   const hydrated = useHydrated();
   function choose(choice: AddChoice) {
     if (choice === "contract") router.push("/contracts?new=1");
     else router.push(`/transactions?type=${choice === "spending" ? "spending" : "earnings"}&new=1`);
   }
-  return <AppPageHeader title="Overview" primaryAction={<AddMenu disabled={!hydrated} onChoose={choose} />} />;
+  return <AddMenu disabled={!hydrated} onChoose={choose} asLink={asLink ? "Add by hand" : undefined} variant={variant} />;
+}
+
+function OverviewHeader() {
+  // Household only (no upload there): the one button is "Add by hand".
+  return <AppPageHeader title="Overview" primaryAction={<ManualAdd variant="default" />} />;
+}
+
+/** The compact welcome for a Personal space with data (spec 10.1): Upload a file is the one filled button and first in focus order. */
+function MoreTransactions() {
+  return (
+    <section
+      aria-label={MORE_TRANSACTIONS_TEXT}
+      data-testid="more-transactions"
+      className="mb-8 flex flex-col gap-3 rounded-[20px] border border-border bg-card p-4 md:flex-row md:items-center md:justify-between"
+    >
+      <p className="text-body">{MORE_TRANSACTIONS_TEXT}</p>
+      <div className="flex flex-col gap-2 md:flex-row">
+        <Link href="/transactions/import" className={buttonVariants()}>
+          Upload a file
+        </Link>
+        <ManualAdd />
+      </div>
+    </section>
+  );
 }
 
 function Figures({ data, today }: { data: DashboardResponse; today: string }) {

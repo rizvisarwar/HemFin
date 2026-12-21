@@ -71,7 +71,7 @@ export function PageHeader({
             {badge}
           </div>
           {description ? (
-            <p className="mt-2 line-clamp-2 max-w-prose text-lead text-muted-foreground">
+            <p className="mt-2 line-clamp-2 max-w-prose text-pretty text-lead text-muted-foreground">
               {description}
             </p>
           ) : null}

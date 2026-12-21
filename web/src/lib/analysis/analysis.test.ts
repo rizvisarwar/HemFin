@@ -14,6 +14,9 @@ import {
   initialReview,
   isEmptyReport,
   MAX_FILE_BYTES,
+  MORE_TRANSACTIONS_TEXT,
+  WELCOME_TEXT,
+  WELCOME_TITLE,
   morePlacesText,
   parseRetryAfter,
   proposalsLabel,
@@ -345,4 +348,11 @@ test("rows: tags come from the flags, warnings and skipped reasons have text", (
 test("isEmptyReport", () => {
   assert.equal(isEmptyReport(result()), false);
   assert.equal(isEmptyReport(result({ rows: [], report: { ...result().report, counts: { transactions: 0, expenses: 0, earnings: 0 } } })), true);
+});
+
+test("welcome copy asks for one file and does not promise several (HEM-040 is not built)", () => {
+  assert.equal(WELCOME_TITLE, "Welcome to HemFin");
+  assert.match(WELCOME_TEXT, /^Upload a file with your bank transactions/);
+  for (const text of [WELCOME_TEXT, MORE_TRANSACTIONS_TEXT]) assert.doesNotMatch(text, /files|one or more|several|multiple/i);
+  assert.ok(WELCOME_TEXT.length <= 120);
 });

@@ -47,9 +47,9 @@ export function CheckboxRow({
         className="mt-0.5 size-5 shrink-0 accent-primary"
       />
       <span className="min-w-0">
-        <span className="block text-body text-foreground">{label}</span>
+        <span className="block text-pretty text-body text-foreground">{label}</span>
         {description ? (
-          <span id={descriptionId} className="block text-small text-muted-foreground">
+          <span id={descriptionId} className="block text-pretty text-small text-muted-foreground">
             {description}
           </span>
         ) : null}

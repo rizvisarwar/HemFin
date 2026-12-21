@@ -38,6 +38,10 @@ Example data is fictional. Names, merchants and amounts are invented. The copy m
 - **10.5 and 10.6.** The Profile phone number is in a disclosure (open when a number is saved) and the addresses are a disclosure "Addresses (n)", with rows instead of cards. Earnings sources has one primary in its empty state ("Add an earnings source"); the "Record a one-off earning instead" link is removed (earnings are added from Transactions).
 - **M8 and 16.4, the contract filter.** The contract filter is not a control, but the Transactions list still reads `?contract=ID` from the contract page's "Expenses for this contract" link (the detail page keeps that link until it is simplified) and shows it as a removable chip. The chip stays because the link needs it.
 
+### Amendments (HEM-039, as built, 2026-12-21)
+
+- **10.1, 10.2, 11.3, welcome and "Add by hand".** The owner found the unlabelled "Add" button unclear and users did not know where to start. The Overview now opens with a welcome and one ask: upload a file. The "Add" button is renamed "Add by hand" everywhere and is never styled as a primary next to "Upload a file". M5 still holds: one primary per screen, and that primary is "Upload a file". Copy says "a file", not "files", until HEM-040 ships.
+
 ---
 
 ## 1. Purpose and scope
@@ -771,7 +775,14 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 
 **Purpose.** Answer two questions at a glance: how is this month going, and what is coming up.
 
-**Keeps:** H1 "Overview", the space badge, "This month" (spent and earnings), "Coming up" (up to three rows), the single "Add" button.
+**Keeps:** H1 "Overview", the space badge, "This month" (spent and earnings), "Coming up" (up to three rows). The single "Add" button is now "Add by hand" and no longer in the header of a Personal space (see the welcome below).
+
+**Welcome (HEM-039, Personal space).** The Overview opens with a welcome and one ask, for every Personal user:
+
+- **New user (no expenses and no earnings yet):** the full welcome. H2 "Welcome to HemFin", lead "Upload a file with your bank transactions and we will sort them into earnings and spending.", then the prompt of 11.3. No name is shown (the profile is not loaded on this page, and no new request is made for it). The header has no action.
+- **User with data:** one compact line between the title and the figures, in a 20 px rounded card: "Add more transactions", then "Upload a file" (the one filled button, a link to `/transactions/import`) and "Add by hand" (secondary). On a phone the two buttons stack, full width; from md they sit on the right of the line. Focus order: Upload a file, then Add by hand.
+- **Household space:** no welcome and no upload (Q21). The header keeps one button, "Add by hand" (the only action there, so it stays filled).
+- **"Add by hand"** opens the same menu everywhere: Spending, Earnings, Contract. It is a secondary button (or a quiet text link under the prompt) wherever "Upload a file" is the primary.
 
 **Cut or changed:**
 
@@ -785,11 +796,11 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 | "Add a contract" duplicated in the header and cards | Removed. The one "Add" menu covers it | M5 |
 | Upcoming list longer than three rows | Capped at three, "See all" to Contracts | Progressive disclosure |
 
-**Empty state (Personal space, no expenses and no earnings yet).** The upload prompt (11.3) fills the main area, centred. It has the title "Start with your transactions" and the text "Upload a bank file and we will sort it for you, or add one item by hand." The wireframe is in 11.3.
+**Empty state (Personal space, no expenses and no earnings yet).** The upload prompt (11.3) fills the main area, centred. It has the title "Welcome to HemFin" and the text "Upload a file with your bank transactions and we will sort them into earnings and spending." The wireframe is in 11.3.
 
-- The prompt's analyse flow is the one in 11.3 and 11.9. Its "Add one by hand" link opens the spending sheet on Transactions (`/transactions?type=spending&new=1`); the Add menu there offers Earnings and Contract.
-- Contracts do not hide the prompt. A household space shows its own empty state from 10.4, without the prompt (Q21).
-- Once records exist, the prompt is gone from Overview. Uploads continue from Transactions "Upload a file".
+- The prompt's analyse flow is the one in 11.3 and 11.9. Its "Add by hand" text link under the prompt opens the same menu as everywhere (Spending, Earnings, Contract).
+- Contracts do not hide the prompt. A household space shows its own empty state from 10.4, without the prompt (Q21). Its body reads "Add spending, earnings or a contract with Add by hand. Totals and upcoming payments appear here."
+- Once records exist, the full prompt is gone from Overview and the compact "Add more transactions" line (above) takes its place. The Personal "no summary yet" panel (a space with a transaction but no summary) shows the same welcome title and lead, with "Upload a file" (primary) and "Add by hand" (text link).
 
 **Populated (phone 375 px).** See section 8.3. Figures are `text-money-lg`, labels above them in `text-small` muted. The two figures sit side by side on phone because each is short.
 
@@ -812,8 +823,8 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 |  Transactions                                    |  h1 serif
 |  [Lock] Personal                                 |
 |                                                  |
-|  [ Add                                       ]   |  primary, full width
-|  Upload a file                                   |  secondary, 44 px
+|  [ Upload a file                             ]   |  primary, full width, first in focus order
+|  [ Add by hand                               ]   |  secondary, full width, 44 px
 |                                                  |
 |  [ All | Spending | Earnings ]                   |  segmented, 44 px
 |  This month  v                         Filter >  |  native select + disclosure, 44 px
@@ -836,7 +847,7 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 
 ```
 +------------------+------------------------------------------------------------+
-| (sidebar)        |  Transactions            [ Upload a file ]  [ Add ] |
+| (sidebar)        |  Transactions        [ Upload a file ]  [ Add by hand ] |
 |                  |  [Lock] Personal                                           |
 |                  |  [ All | Spending | Earnings ]    This month v   Filter >  |
 |                  |                                                            |
@@ -849,9 +860,9 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 +------------------+------------------------------------------------------------+
 ```
 
-**Header actions.** On phone, "Add" is full width and "Upload a file" is a text-style secondary below it. On tablet and desktop, "Upload a file" (secondary) and "Add" (primary) sit on the right of the title row.
+**Header actions (HEM-039).** "Upload a file" is the primary (filled) and comes first in focus order. On phone it is full width, with "Add by hand" (secondary) below it. On tablet and desktop they sit side by side on the right of the title row, Upload first.
 
-**The Add menu.** "Add" opens a sheet (phone) or a small menu (desktop) with three rows: "Spending" (quick add dialog), "Earnings" (add dialog), "Contract" (goes to `/contracts?new=1`). It is the one add control on the screen.
+**The "Add by hand" menu.** "Add by hand" opens a sheet (phone) or a small menu (desktop) with three rows: "Spending" (quick add dialog), "Earnings" (add dialog), "Contract" (goes to `/contracts?new=1`). It is the one add control on the screen.
 
 **Filters.**
 - Always visible: the type switch (All, Spending, Earnings) and the period select ("This month" default, "Last 3 months", "This year", "All time").
@@ -895,8 +906,8 @@ Every screen below states what stays, what is cut or merged, and why. Wireframes
 
 **Empty state (no transactions in the space).**
 
-- Title "No transactions yet". Body "Upload a bank file and we will sort the rows for you, or add one by hand."
-- Primary "Upload a file" (goes to `/transactions/import`). Text link "Add one by hand" (opens the Add sheet).
+- Title "No transactions yet". Body "Upload a file with your bank transactions and we will sort them, or add one by hand."
+- Primary "Upload a file" (goes to `/transactions/import`). Text link "Add by hand" (opens the same menu as the header's).
 
 **Filtered empty.** "Nothing matches these filters." with a ghost "Clear filters" button. Not a full empty state.
 
@@ -1167,7 +1178,7 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 **Purpose.** One centred action on the home screen: choose a file, tick the consent, analyse.
 
 **Where it appears**
-- Overview (`/dashboard`) in the Personal space, when the space has no expenses and no earnings yet. It replaces the empty-state panel of 10.1. Contracts do not hide it.
+- Overview (`/dashboard`) in the Personal space, when the space has no expenses and no earnings yet. It replaces the empty-state panel of 10.1. Contracts do not hide it. Once the space has data, Overview shows only the compact "Add more transactions" line (10.1), which links here.
 - Transactions, "Upload a file" (`/transactions/import`). The same component, with the page title "Upload a file" (11.9).
 - Not in a household space. See Q21.
 
@@ -1180,16 +1191,17 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 |  Overview                                        |  h1 serif
 |  [Lock] Personal                                 |
 |                                                  |
-|          Start with your transactions            |  h2 serif, centred
-|     Upload a bank file and we will sort it for   |  lead, centred
-|     you, or add one item by hand.                |
+|             Welcome to HemFin                    |  h2 serif
+|     Upload a file with your bank transactions    |  lead
+|     and we will sort them into earnings and      |
+|     spending.                                    |
 |                                                  |
 |  +--------------------------------------------+  |  prompt box, rounded 20 px
 |  |                                            |  |  1 px --border, --card fill
 |  |          ( upload icon, 24 px )            |  |
 |  |      Drop a file here, or                  |  |
 |  |                                            |  |
-|  |      [ Choose file                      ]  |  |  secondary, 44 px
+|  |      [ Upload a file                    ]  |  |  primary while no file is chosen, 44 px
 |  |                                            |  |
 |  |   CSV or Excel (.xlsx), up to 100 KB       |  |  text-small muted
 |  |                                            |  |
@@ -1204,15 +1216,15 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 |      amounts or dates. Long number sequences     |
 |      are hidden.                                 |
 |                                                  |
-|  [ Analyse transactions                     ]    |  primary, full width, disabled until ready
+|  [ Analyse transactions                     ]    |  secondary until a file is chosen, then primary; full width, disabled until ready
 |  Choose a file and tick the box to continue.     |  hint, text-small, linked to the button
 |                                                  |
-|  [lock] Processed in memory and not stored.      |  privacy line, text-small
-|         It is saved only if you choose to.       |
+|  [lock] Nothing is saved until you approve it.   |  privacy line, text-small
+|         You can edit any record later.           |
 |                                                  |
 |  > How to export from your bank                  |  disclosure, 44 px
 |                                                  |
-|  Add one item by hand                            |  text link, 44 px
+|  Add by hand                                     |  text link, 44 px (the same menu as elsewhere)
 +--------------------------------------------------+
 | Overview  Transactions  Contracts  Household     |  bottom bar, 4 items
 +--------------------------------------------------+
@@ -1226,12 +1238,13 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 
 | Element | Text |
 |---|---|
-| H2 on Overview | Start with your transactions |
-| Lead on Overview | Upload a bank file and we will sort it for you, or add one item by hand. |
+| H2 on Overview | Welcome to HemFin |
+| Lead on Overview | Upload a file with your bank transactions and we will sort them into earnings and spending. |
+| Compact line on Overview, with data | Add more transactions |
 | H1 on `/transactions/import` | Upload a file |
 | Lead on `/transactions/import` | Add transactions from your bank. We sort them, and you check them before anything is saved. |
 | Prompt | Drop a file here, or |
-| Button | Choose file |
+| Button | Upload a file (on Overview and on `/transactions/import`); "Change file" once a file is chosen. One label per action (HEM-039). |
 | Format hint | CSV or Excel (.xlsx), up to 100 KB |
 | Drag state | Release to choose this file |
 | File row remove | Remove |
@@ -1241,10 +1254,10 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 | Hint (box not ticked) | Tick the box to continue. |
 | Hint (no file) | Choose a file to continue. |
 | Primary button | Analyse transactions |
-| Privacy line | Processed in memory and not stored. It is saved only if you choose to. |
+| Privacy line | Nothing is saved until you approve it. You can edit any record later. |
 | Help disclosure | How to export from your bank |
 | Help text | Most banks let you download transactions from your account page, often under Export, Download or Statements. Choose CSV or Excel as the format, and pick the period you want, up to 12 months. Your bank may use different wording. |
-| Text link (Overview only) | Add one item by hand |
+| Text link (Overview only) | Add by hand |
 
 **Rules**
 - The file input is labelled "Choose a CSV or Excel file" and has `accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"`.

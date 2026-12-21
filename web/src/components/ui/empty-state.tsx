@@ -62,7 +62,7 @@ export function EmptyState({
       </div>
       <div className={cn(inline ? "min-w-0 flex-1" : "mt-4 flex max-w-md flex-col items-center md:items-start")}>
         <Title className={cn(inline ? "text-card-title" : "text-section-title")}>{title}</Title>
-        <p className={cn("mt-2 text-body text-muted-foreground", inline && "text-small")}>
+        <p className={cn("mt-2 text-pretty text-body text-muted-foreground", inline && "text-small")}>
           {description}
         </p>
         <div className={cn(

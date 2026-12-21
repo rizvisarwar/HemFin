@@ -75,16 +75,31 @@ async function open(page: Page, context: Parameters<typeof signInAs>[0], info: T
 }
 
 test.describe("overview", () => {
-  test("populated: this month, three rows of Coming up, See all, one Add, no Recurring cost", async ({ page, context }, info) => {
+  test("populated: this month, three rows of Coming up, See all, Upload a file and Add by hand, no Recurring cost", async ({ page, context }, info) => {
     const me = await open(page, context, info);
     await seedDashboard(me, { dashboard: populated() });
+    // A space with a transaction: the compact line, not the full welcome.
+    const personal = await seedHouseholds(me, []);
+    await seedExpenses(personal.personal_id, [{ category: "food", description: "Lunch", amount: "10.00", spent_on: iso(0) }]);
     await page.goto("/dashboard");
     await expect(page.getByTestId("dashboard")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
-    // One Add button, and no Import entry once records exist (the entry is on Transactions).
-    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Upload a file" })).toHaveCount(0);
+    // With records: a compact "Add more transactions" line above the figures. "Upload a file" is its one filled
+    // control and comes first in focus order; "Add by hand" is secondary. No unlabelled "Add".
+    const more = page.getByTestId("more-transactions");
+    await expect(more).toContainText("Add more transactions");
+    const upload = more.getByRole("link", { name: "Upload a file" });
+    await expect(upload).toHaveAttribute("href", "/transactions/import");
+    const manual = page.getByRole("button", { name: "Add by hand", exact: true });
+    await expect(manual).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+    const fill = (el: import("@playwright/test").Locator) => el.evaluate((e) => getComputedStyle(e).backgroundColor);
+    expect(await fill(upload)).not.toBe(await fill(manual));
+    await upload.focus();
+    await page.keyboard.press("Tab");
+    await expect(manual).toBeFocused();
+    const uploadBox = (await upload.boundingBox())!;
+    expect(uploadBox.y).toBeLessThan((await page.getByTestId("dashboard").boundingBox())!.y); // above the figures
     // This month: spent and earnings side by side. The recurring cost moved to Contracts.
     await expect(page.getByRole("heading", { level: 2, name: "This month" })).toBeVisible();
     await expect(page.getByText(thisMonth().label, { exact: true })).toBeVisible();
@@ -125,11 +140,11 @@ test.describe("overview", () => {
     const me = await open(page, context, info);
     await seedDashboard(me, { dashboard: populated() });
     await page.goto("/dashboard");
-    const add = page.getByRole("button", { name: "Add", exact: true });
+    const add = page.getByRole("button", { name: "Add by hand", exact: true });
     await expect(add).toBeEnabled();
     const pick = async (choice: string) => {
       await add.click();
-      if (info.project.name === "phone") await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: choice }).click();
+      if (info.project.name === "phone") await page.getByRole("dialog", { name: "Add by hand", exact: true }).getByRole("button", { name: choice }).click();
       else await page.getByRole("menuitem", { name: choice }).click();
     };
     await pick("Spending");
@@ -152,14 +167,24 @@ test.describe("overview", () => {
     await expect(page.getByTestId("dashboard-import")).toBeVisible();
     await expect(page.getByTestId("dashboard-first-run")).toHaveCount(0);
     await expect(page.getByTestId("first-run-privacy")).toHaveCount(0); // personal space
-    await expect(page.getByRole("heading", { name: "Start with your transactions" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0); // no header action: the prompt is the one primary
+    await expect(page.getByRole("heading", { name: "Welcome to HemFin" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Welcome to HemFin" })).toBeVisible();
+    await expect(page.getByText("Upload a file with your bank transactions and we will sort them into earnings and spending.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(0); // no unlabelled Add
+    await expect(page.getByRole("button", { name: "Upload a file" })).toBeVisible(); // the one filled button
+    await expect(page.locator("[data-slot=page-header]").getByRole("button")).toHaveCount(0); // no header action: the prompt is the one primary
+    await expect(page.getByRole("button", { name: "Add by hand", exact: true })).toHaveCount(1); // a quiet text link under the prompt
+    await expect(page.locator("main").getByText(/one or more|files\b/i)).toHaveCount(0); // one file for now (HEM-040)
+    await expect(page.locator("#choose-file")).toBeEnabled(); // hydrated
+    // Upload comes first in focus order: it precedes "Add by hand" in the DOM and nothing focusable sits before it in main.
+    const firstInMain = await page.evaluate(() => document.querySelector("main button:not([disabled]):not([tabindex='-1']), main a[href]")?.id);
+    expect(firstInMain).toBe("choose-file");
     await expect(page.getByText("0,00 kr")).toHaveCount(0); // no zero totals
     await checkLayout(page);
     await snap(page, info, "first-run");
   });
 
-  test("the empty panel for a space with transactions but no summary: Upload a file primary, Add one by hand", async ({ page, context }, info) => {
+  test("the empty panel for a space with transactions but no summary: Upload a file primary, Add by hand", async ({ page, context }, info) => {
     const me = await open(page, context, info);
     await seedDashboard(me, { dashboard: populated({ has_records: false, upcoming: [] }) });
     // One expense exists, so the prompt is not shown (it is for a space with no transactions), and the summary says "no records".
@@ -167,11 +192,11 @@ test.describe("overview", () => {
     await seedExpenses(personal.personal_id, [{ category: "food", description: "Lunch", amount: "10.00", spent_on: iso(0) }]);
     await page.goto("/dashboard");
     const panel = page.getByTestId("dashboard-first-run");
-    await expect(panel.getByRole("heading", { name: "Start with your transactions" })).toBeVisible();
-    await expect(panel).toContainText("Upload a bank file and we will sort it for you, or add one by hand.");
+    await expect(panel.getByRole("heading", { name: "Welcome to HemFin" })).toBeVisible();
+    await expect(panel).toContainText("Upload a file with your bank transactions and we will sort them into earnings and spending.");
     await expect(panel.getByRole("link", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
-    await expect(panel.getByRole("link", { name: "Add one by hand" })).toHaveAttribute("href", "/transactions?type=spending&new=1");
-    const title = panel.getByRole("heading", { name: "Start with your transactions" });
+    await expect(panel.getByRole("button", { name: "Add by hand" })).toBeVisible(); // the same menu as everywhere
+    const title = panel.getByRole("heading", { name: "Welcome to HemFin" });
     const align = await title.evaluate((el) => getComputedStyle(el).textAlign);
     if (info.project.name === "phone") expect(align).toBe("center");
     else {
@@ -207,7 +232,7 @@ test.describe("overview", () => {
     await expect(page.getByTestId("dashboard-first-run")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
     await expect(page.getByText("Household members see only what the household shares.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Add by hand", exact: true })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Upload a file" })).toHaveCount(0);
     await expect(page.getByTestId("dashboard-import")).toHaveCount(0);
     await checkLayout(page);
