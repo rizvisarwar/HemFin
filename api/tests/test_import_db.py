@@ -2,6 +2,7 @@
 no key. Every file and name below is synthetic."""
 
 import hashlib
+import secrets
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
@@ -658,7 +659,7 @@ async def test_stored_fingerprint_equals_the_analysed_one_and_is_never_listed(
     plain = hashlib.sha256(f"{space}|shop a ref 1111111111".encode()).hexdigest()
     assert by_kind["expense"] == service.fingerprint(k1, UUID(space), "SHOP A REF 1111111111")
     assert by_kind["expense"] != service.fingerprint(
-        b"another-key", UUID(space), "SHOP A REF 1111111111"
+        secrets.token_bytes(32), UUID(space), "SHOP A REF 1111111111"
     )
     assert by_kind["expense"] != plain
     for path in ("expenses", "income-entries"):

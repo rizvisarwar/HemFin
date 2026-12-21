@@ -1,4 +1,5 @@
 import os
+import secrets
 from collections.abc import AsyncIterator, Iterator
 
 import httpx
@@ -8,8 +9,8 @@ from fastapi.testclient import TestClient
 
 os.environ["APP_ENV"] = "test"  # the default is production
 os.environ["HEMFIN_TEST_MODE"] = "1"  # test-only: skips the startup DATABASE_URL fail-fast
-# Test-only fake key for the import fingerprint HMAC. Not a real secret.
-os.environ.setdefault("IMPORT_FINGERPRINT_KEY", "test-only-fake-import-fingerprint-key")
+# A per-run random key for the import fingerprint HMAC: nothing is committed, no default.
+os.environ.setdefault("IMPORT_FINGERPRINT_KEY", secrets.token_hex(32))
 
 from authkit import AUDIENCE, ISSUER, FakeJwks, TestKey  # noqa: E402
 from hemfin.core import db  # noqa: E402

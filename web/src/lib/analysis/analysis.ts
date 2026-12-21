@@ -424,8 +424,8 @@ export interface SaveErrorView {
   kind: "session" | "in_progress" | "failed";
   title: string;
   body: string;
-  /** What the panel offers: retry with the same `import_id`, start over from a new file, or sign in. */
-  action: "retry" | "restart" | "sign_in";
+  /** What the panel offers: retry with the same `import_id`, or sign in. */
+  action: "retry" | "sign_in";
   actionLabel?: string;
 }
 

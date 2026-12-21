@@ -265,7 +265,6 @@ function PersonalFlow({ spaceId, variant, onPhaseChange, onFinished }: ImportFlo
             saveError={saveError}
             onSave={save}
             onDiscard={discard}
-            onRestart={discard}
           />
         )}
       </div>

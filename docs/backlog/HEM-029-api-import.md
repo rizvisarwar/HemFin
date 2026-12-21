@@ -138,6 +138,19 @@ Owner decisions applied as given. One line per finding:
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 
+### 2026-12-21, Engineer (Sonnet): Round 6 fixes (Round 5 review of 84ffe58)
+
+One line per finding:
+
+1. Fixed. The docker job's "Validate docker-compose.yml" step now sets a per-run `IMPORT_FINGERPRINT_KEY="$(openssl rand -hex 32)"` next to `POSTGRES_PASSWORD`, never echoed. The smoke-run step already sets its own key; no other workflow step starts the API or compose.
+2. Fixed. `api/tests/conftest.py` sets the key from `secrets.token_hex(32)` (per run; still `setdefault`, so a developer's own env wins), and the wrong-key case in `test_import_db.py` uses `secrets.token_bytes(32)`. No secret literal is left in tests. `docs/deploy.md` ("tests and the CI smoke run use a per-run random value") is now accurate, no change needed.
+3. Fixed. Removed the `"restart"` action from `SaveErrorView`, and the `onRestart` prop from `ApprovalPanel` and its use in `import-flow.tsx`. No test referenced it. No behaviour change.
+4. Fixed. The Round 4 review text (from `edef42c`) and the Round 5 verdict are in the Review section below.
+
+**Known limitations.** None new. Follow-up carried over: one-to-one matching of same-day identical lines (Round 4, finding 5).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## Review
 
 ### 2026-12-09, Reviewer (Haiku): Round 1, PR #45 at a53c959
@@ -272,3 +285,75 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 - Web lint, build, test and Playwright: not run. No web code changed in round 3 and the ticket has no UI.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+
+### 2026-12-21, Reviewer (Haiku): Round 4, PR #45 at 2b9e735 (scoped to 0882b15..2b9e735)
+
+**CHANGES_REQUESTED.** 2 blocking, 8 nit. The exact-match rule is right: same date, same amount (Decimal, cents, same kind) and the same exact text. A different reference no longer collides, and an exact re-upload of a committed file matches. The migration, logging, error bodies and space isolation pass. The two blocking items are: (1) the fingerprint is a plain salted hash whose salt sits in the same row, so the masked digit runs can be recovered from the database, which is the trade-off round 3 rejected; (2) the commit-time duplicate check was removed with no decision recorded. This is round 4 without approval, so the PM escalates under the team process.
+
+**Findings**
+
+1. **Blocking. The fingerprint is brute-forceable from the database.** api/src/hemfin/modules/imports/service.py:207-212 (fingerprint), stored at :632 and :647. The hash is sha256(space_id|normalised text), and space_id is in the same row, so the salt is not secret. The stored description already shows the template with each digit run replaced by [number], so the digit run is the only unknown. A 10-digit run is 10^10 candidates, which commodity GPU hardware checks in seconds to minutes (order-of-magnitude estimate, not measured). That recovers account, card or personal numbers that the masking exists to keep out of storage. Round 3 finding 1(b) said: "A plain hash is not enough, because short descriptions can be guessed."
+   Expected fix: HMAC-SHA256 keyed by a new server secret, IMPORT_FINGERPRINT_KEY as SecretStr or None in Settings, read with get_secret_value() only inside fingerprint. Add it to api/.env.example with a placeholder and to render.yaml as sync: false. When it is missing, return 503 naming the variable, as the AI key does, and never log it. No production data exists yet, so switching before the first real import avoids a migration. Add a test that the same text under a different key gives a different fingerprint.
+   Also: the header of the 2026-12-21 entry says "owner decision, option A". Round 3 offered (a) accept the trade-off and (b) exact matching with an HMAC keyed by a server secret. The implementation is neither. The PM should confirm with the owner which option was chosen. If the owner accepts the plain hash, record it in the ticket and in docs/design/import.md as an accepted risk, naming the database-read threat.
+
+2. **Blocking. The commit-time duplicate check was removed with no decision recorded.** service.py:575 (comment "No duplicate check here") and api/tests/test_import_db.py:570-586 (test_commit_does_not_recheck_duplicates, which now locks the gap in). Two analyses of the same file that are both saved (two tabs, or a re-upload before saving), or a second member importing between analyse and commit, both create every line. The 409 rows_changed was the only protection. docs/design/import.md I11 now says "saving does not check again", while the reason given in I11 is "a duplicate of an existing record would double the money". The ticket AC says commit "re-validates every row".
+   Expected: either restore a commit-time check against the stored fingerprints (the same _existing_keys pool, with a 409 rows_changed or a reported skip), or the owner records in the ticket that the removal is accepted, with the double-save case named. Update the test to match the chosen behaviour.
+
+3. **Nit.** parsing.py:269 (clean_text(raw_description, 400)). The exact text is cut at 400 characters before hashing, so two lines that differ only after character 400 match. Expected: hash the full cleaned cell, or skip the duplicate check for a row whose text was truncated. Add a test with two long lines that differ at the end.
+
+4. **Nit.** parsing.py:165 (ParsedRow.exact_text) and service.py:191 (_Row, which holds the ParsedRow). The default dataclass repr prints exact_text, so an exception dump or debug log could leak unmasked text. Nothing logs it today (checked). Expected: field(default="", repr=False).
+
+5. **Nit (carried from round 3 finding 2).** service.py (_existing_keys and the in-pool check) is set-based. One stored record skips every identical line on that day. Expected: count occurrences, so at most as many lines are skipped as stored records with that key.
+
+6. **Nit.** api/src/hemfin/modules/imports/schemas.py:183 makes CommitRow.fingerprint optional. A row without it stores import_fingerprint as NULL, which later falls back to the masked text and so can never match exactly. The web always sends it. Expected: make it required (the 64-hex pattern still applies), or document the fallback.
+
+7. **Nit.** Stale API contract and dead web branch. api/src/hemfin/modules/imports/router.py:54 still documents 409 rows_changed for commit, and the regenerated api/openapi.json carries it. web/src/lib/analysis/analysis.ts:436 and analysis.test.ts:289-298 still handle rows_changed. Expected: remove the router entry, regenerate with npm run gen:api, and remove the web branch and its test. The handoff defers this, but no-dead-code applies to this PR.
+
+8. **Nit (test gaps).** api/tests/test_import_db.py does not cover: (a) a malformed fingerprint at commit (uppercase, 63 characters, trailing newline) returns 422; the pattern was checked directly and rejects all three; (b) an expense and an income with the same date, amount and text do not match each other (the kind pool); (c) a blank file description does not match a manual record with an empty description; (d) the stored import_fingerprint equals the analysed value, checked in the DB and not only through the re-upload result; (e) import_fingerprint is absent from every list response.
+
+9. **Nit.** web/src/lib/analysis/analysis.ts:299 says "the description must match exactly". The rule ignores case and spacing, as docs/design/import.md says. Expected: "must match exactly, apart from case and spaces", the same wording as the doc.
+
+10. **Nit.** The Engineer 2026-12-21 entry sits under "## Review", not "## Handoff log" (line 44). Move it.
+
+**Checks**
+- Matching rule: the file amount is quantized to cents on both sides, so 10.0 and 10.00 compare equal. The pool is chosen by kind, so the sign and kind are respected. Dates are date values with no timezone. Empty text never matches (the exact_text guard). A different reference does not match, and a re-upload of a committed file matches (test_uploading_the_same_file_twice_skips_every_row_the_second_time). Pass, subject to findings 3 and 5.
+- Forged fingerprint: CommitRow.fingerprint is validated as ^[0-9a-f]{64}$. Lookups filter by space_id, and the salt includes space_id, so there is no cross-space read or write. The only residual is that a member can store a fingerprint that does not match its row, which affects only the own space of that member. No SQL is built from strings (ORM only). Pass, subject to findings 1 and 6.
+- Logs and errors: logs carry counts and latency only (the analyse and commit log lines in service.py). Validation errors return loc, msg and type, never input, so a bad fingerprint is not echoed. import_fingerprint is not in ExpenseOut or the income output. Pass.
+- Migration 0012: alembic heads shows one head, 0012. The chain is 0009 to 0010 to 0011 to 0012. The change is additive (nullable Text), in schema app, and the downgrade drops both columns. downgrade -1 then upgrade head passes. Pass.
+- Query: two queries per analyse, one per table, filtered by space_id and the date range of the file, using the ix indexes on space_id and day from 0010. No per-row query. Manual records are hashed in Python, which is linear in the records in range and acceptable for the POC. Pass.
+- Space isolation: the stranger 404 test (test_non_member_gets_404_everywhere_and_nothing_runs) and the cross-space test pass. Pass.
+- Docs and client: docs/design/import.md I11 and the reason-code table are updated (see finding 2 for the I11 wording). Client regeneration: node scripts/gen-api.mjs --check passes. Copy: finding 9.
+- Secrets: none added in this range. Finding 1 adds one.
+
+**Tests run** (worktree at 2b9e735; Windows 11; uv 0.14.0; Node 24.19.0; throwaway PostgreSQL on 127.0.0.1:54329, database hemfin_rev45_pr45_review, stopped afterwards)
+- uv run ruff check . (api/): pass
+- uv run ruff format --check . (api/): pass
+- uv run mypy src (api/): pass
+- uv run alembic upgrade head: pass. alembic heads: 0012 (single head).
+- uv run pytest with DATABASE_URL set: 584 passed, 3 skipped. The skips are the Windows-only guards at api/tests/test_analysis_allowed.py:363 and api/tests/test_analysis_sandbox.py:146; CI on Linux runs them.
+- First pytest run before alembic upgrade head: 21 failed, all for the missing app schema. A setup error, not a code failure. Rerun after the migration, as CI does: pass.
+- uv run alembic downgrade -1 then uv run alembic upgrade head: pass.
+- npm ci (root), then node scripts/gen-api.mjs --check: pass, API client is up to date.
+- npm run lint (web/): pass
+- npm test (web/): 170 passed, 0 failed
+- npm run build (web/): pass
+- npx playwright test: not run. The ticket has no UI.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+### 2026-12-21, Reviewer (Haiku): Round 5, PR #45 at 84ffe58 (scoped to 2b9e735..84ffe58)
+
+**CHANGES_REQUESTED.** 2 blocking, 2 nit. All ten Round 4 findings are fixed or handled as the owner decided.
+
+**Blocking**
+
+1. `.github/workflows/ci.yml:66`: the docker job's "Validate docker-compose.yml" step sets only `POSTGRES_PASSWORD`, but `docker-compose.yml:39` now requires `IMPORT_FINGERPRINT_KEY`. With the key unset, `docker compose config -q` exits 1, so PR CI would fail. Fix: also set a per-run random `IMPORT_FINGERPRINT_KEY` there.
+2. `api/tests/conftest.py:12` and `api/tests/test_import_db.py:661`: CLAUDE.md rule 7 says secrets are never written in tests, not even for dev. The conftest set a fixed literal as the default key. Low risk (gitleaks does not flag it), but generate it per run with `secrets.token_hex(32)` (and `secrets.token_bytes(32)` for the wrong-key case). `docs/deploy.md:199` then becomes accurate.
+
+**Nit**
+
+3. `approval-panel.tsx`, `import-flow.tsx`, `analysis.ts`: the `"restart"` action and `onRestart` prop are unreachable since the `rows_changed` branch was removed. Remove them; no behaviour change.
+4. The Round 4 review text was not on the PR branch (commit `edef42c`). Carry it into this section.
+
+**Checks that passed:** HMAC properties (stable per space and text, differs by key and space, not plain SHA-256); real uvicorn startup (no key: exit 3 naming `IMPORT_FINGERPRINT_KEY`, no value; with key: ready, key not in output); no text or fingerprint in logs or error bodies; `gitleaks git` over full history exit 0; `alembic heads` is 0012 only and `alembic check` is clean; `npm run check:api-drift` clean. api ruff check, ruff format --check, mypy pass; pytest 592 passed, 3 skipped (Windows-only guards), 0 failed. Web lint pass, `npm test` 170 passed, build pass. `npx playwright test tests/analysis.spec.ts`: 186 passed, 6 skipped (the spec's own project skips), 0 failed.

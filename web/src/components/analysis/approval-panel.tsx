@@ -68,7 +68,6 @@ export function ApprovalPanel({
   saveError,
   onSave,
   onDiscard,
-  onRestart,
   headingId = "approval-title",
 }: {
   result: AnalysisResult;
@@ -78,8 +77,6 @@ export function ApprovalPanel({
   saveError: SaveErrorView | null;
   onSave: () => void;
   onDiscard: () => void;
-  /** After "rows changed": back to an empty upload prompt, without asking (nothing was saved). */
-  onRestart: () => void;
   headingId?: string;
 }) {
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
@@ -106,7 +103,7 @@ export function ApprovalPanel({
             errorId={saveError.kind}
             signIn={saveError.action === "sign_in"}
             actionLabel={saveError.action === "sign_in" ? undefined : saveError.actionLabel}
-            onAction={saveError.action === "retry" ? onSave : saveError.action === "restart" ? onRestart : undefined}
+            onAction={saveError.action === "retry" ? onSave : undefined}
           />
         </div>
       ) : null}
