@@ -358,13 +358,16 @@ async def test_hostile_files(
     assert await code("Datum;Text;Belopp\n") == (422, "no_rows")
     too_big = b"a" * (parsing.MAX_BYTES + 1)
     assert await code(too_big) == (413, "file_too_large")
-    many = HEADER + "2040-01-01;x;-1,00;1,00\n" * 5100
+    # Short lines: 5,100 of them are about 92 KB, so the row cap (not the size cap) refuses it.
+    many = HEADER + "2040-01-01;x;-1;1\n" * 5100
+    assert len(many.encode()) < parsing.MAX_BYTES
     assert await code(many) == (422, "too_many_rows")
     assert fake.layout_calls == []  # none of these reached the AI
 
 
-async def test_file_just_under_the_cap_is_accepted(
-    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+@pytest.mark.parametrize("size", [parsing.MAX_BYTES - 1, parsing.MAX_BYTES])
+async def test_file_at_or_just_under_the_cap_is_accepted(
+    size: int, aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
 ) -> None:
     _, h = await _user(aclient, key)
     space = await _household(aclient, h)
@@ -373,12 +376,12 @@ async def test_file_just_under_the_cap_is_accepted(
     text = HEADER + good
     junk_row = "2040-03-01;{};-5,00;1,00" + nl  # unreadable: the cell is far too long
     while True:  # pad up to the cap with long-cell rows (each under the csv field limit)
-        room = parsing.MAX_BYTES - 1 - len(text.encode()) - len(junk_row.format("").encode())
+        room = size - len(text.encode()) - len(junk_row.format("").encode())
         if room < 1:
             break
         text += junk_row.format("y" * min(100_000, room))
     data = text.encode()
-    assert len(data) == parsing.MAX_BYTES - 1
+    assert len(data) == size
     r = await post_file(aclient, h, space, data)
     assert r.status_code == 200 and len(r.json()["rows"]) == 1000
 
@@ -389,13 +392,13 @@ async def test_huge_cells_and_formula_cells_are_survivable_and_neutralised(
     _, h = await _user(aclient, key)
     space = await _household(aclient, h)
     rows = [f"2040-{d % 5 + 1:02d}-{d % 28 + 1:02d};Shop {d};-{d},00;1,00" for d in range(1, 61)]
-    rows.append("2040-03-21;" + "y" * 100_000 + ";-5,00;1,00")
+    rows.append("2040-03-21;" + "y" * 50_000 + ";-5,00;1,00")
     rows.append('2040-03-22;=HYPERLINK("http://evil.test","click");-5,00;1,00')
     rows.append("2040-03-23;+cmd|' /C calc'!A0;-5,00;1,00")
     rows.append("2040-03-24;@SUM(1+1);=1+1;1,00")
     a = await analyse(aclient, h, space, csv_text(*rows))
     assert {s["reason_code"] for s in a["skipped"]} == {"unreadable_row"}
-    assert len(a["skipped"]) == 2  # the 100 kB cell and the formula amount
+    assert len(a["skipped"]) == 2  # the 50,000-character cell and the formula amount
     for r in a["rows"]:
         for field in ("description", "original_description"):
             assert r[field][:1] not in "=+-@" or r[field] == ""

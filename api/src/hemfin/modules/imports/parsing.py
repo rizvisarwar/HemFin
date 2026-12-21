@@ -17,7 +17,9 @@ from hemfin.core.money import CURRENCY, validate_amount
 from hemfin.modules.imports.layout import DATE_FORMATS, MAX_COLUMNS, Layout
 from hemfin.modules.imports.masking import clean_text, safe_description
 
-MAX_BYTES = 900_000  # keeps the whole request under 1 MiB, so Starlette never spools it to disk
+# 100 KB (decimal). The whole request stays near 100 KB, far under 1 MiB, so Starlette never
+# spools it to disk.
+MAX_BYTES = 100_000
 MAX_ROWS = 5000
 MAX_CELL_CHARS = 1000
 MAX_PREAMBLE = 25

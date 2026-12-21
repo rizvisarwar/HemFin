@@ -1,6 +1,7 @@
 """Analysis report and xlsx upload on the authenticated analyse route (HEM-033). DB-backed; the
 AI is a fake: no network, no key. Every file and name below is synthetic."""
 
+import hashlib
 import io
 import logging
 from collections.abc import Iterator
@@ -232,6 +233,39 @@ async def test_type_is_decided_from_content_not_name(
     await analyse_ok(aclient, h, space, csv_file(), "looks-like.xlsx")  # csv named .xlsx
 
 
+def padded_workbook(total: int) -> bytes:
+    """A valid workbook of real rows (well under the 5,000-row cap), grown to exactly `total`
+    bytes through the zip file comment."""
+    rows: list[list[object]] = [GOOD[0]]
+    data = workbook(rows)
+    while len(data) < total - 60_000:  # distinct, hard-to-compress rows until the base is big
+        n = len(rows)
+        tag = hashlib.sha256(str(n).encode()).hexdigest()[:20]
+        rows.extend(
+            [date(2040, 1, 1 + (n + i) % 28), f"Shop {tag}{i}", -(i % 90 + 1)] for i in range(50)
+        )
+        data = workbook(rows)
+    assert len(rows) < 4000
+    assert data[-22:-18] == b"PK\x05\x06" and data[-2:] == b"\x00\x00"  # no comment yet
+    extra = total - len(data)
+    assert 0 < extra < 65_536
+    return data[:-2] + extra.to_bytes(2, "little") + b"\x00" * extra
+
+
+async def test_xlsx_at_exactly_100_000_bytes_is_read_and_one_more_is_413(
+    aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
+) -> None:
+    _, h = await _user(aclient, key)
+    space = await _household(aclient, h)
+    exact = padded_workbook(100_000)
+    assert len(exact) == 100_000
+    assert (await post_file(aclient, h, space, exact)).status_code == 200
+    over = padded_workbook(100_001)
+    r = await post_file(aclient, h, space, over)
+    assert (r.status_code, r.json()["code"]) == (413, "file_too_large")
+    assert r.json()["detail"] == "The file is larger than 100 KB."
+
+
 async def test_unsupported_and_hostile_uploads_never_reach_the_ai(
     aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer, authed_app: FastAPI
 ) -> None:
@@ -247,7 +281,7 @@ async def test_unsupported_and_hostile_uploads_never_reach_the_ai(
             "xl/worksheets/sheet1.xml": b"0" * (35 * 1024 * 1024),
         }
     )
-    assert len(bomb) < 900_000
+    assert len(bomb) < 100_000
     cases: list[tuple[bytes, int, str]] = [
         (b"%PDF-1.7\n" + b"x" * 80, 422, "unsupported_format"),
         (
@@ -262,7 +296,7 @@ async def test_unsupported_and_hostile_uploads_never_reach_the_ai(
             "unreadable_excel",
         ),
         (bomb, 422, "unreadable_excel"),
-        (b"a" * 900_001, 413, "file_too_large"),
+        (b"a" * 100_001, 413, "file_too_large"),
     ]
     for data, status, code in cases:
         r = await post_file(aclient, h, space, data)

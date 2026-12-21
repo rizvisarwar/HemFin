@@ -200,7 +200,7 @@ SHAPES: dict[str, tuple[Callable[[], bytes], str]] = {
 def test_each_shape_is_refused_in_process_fast_and_small(name: str) -> None:
     build, code = SHAPES[name]
     data = build()
-    assert len(data) < 900_000, name
+    assert len(data) < 100_000, name
     started = time.monotonic()
     with pytest.raises(CodedHTTPException) as exc:
         xlsx.read_in_process(data)
@@ -405,7 +405,7 @@ async def test_a_realistic_excel_style_workbook_passes_with_exact_totals(
     aclient: httpx.AsyncClient, key: TestKey, fake: FakeAnalyzer
 ) -> None:
     data, want = control_workbook()
-    assert len(data) < 900_000
+    assert len(data) < 100_000
     _, h = await _user(aclient, key)
     space = await _household(aclient, h)
     a = await analyse_ok(aclient, h, space, data, "export.xlsx")

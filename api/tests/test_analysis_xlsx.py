@@ -162,7 +162,7 @@ def test_no_rows_is_422() -> None:
 def test_zip_bomb_is_refused_by_real_decompressed_size() -> None:
     base = workbook(GOOD)
     bomb = with_extra(base, "xl/worksheets/sheet9.xml", b"0" * (35 * 1024 * 1024))
-    assert len(bomb) < 900_000  # it fits the upload cap, that is the point
+    assert len(bomb) < 100_000  # it fits the upload cap, that is the point
     refused(bomb, "unreadable_excel")
 
 
