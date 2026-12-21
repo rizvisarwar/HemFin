@@ -11,8 +11,8 @@ Full scope of each phase: `docs/PROJECT_PLAN.md`, section 4.
 | 3 | Core Finance | **Built** (HEM-017 to HEM-023; PRs #25 to #28 and #30 to #32). Waiting for the live demo. The scheduled jobs need `JOB_SECRET` (Render and Actions) and the `API_BASE_URL` Actions variable before they can run. HEM-024 (SEK only) is merged (#34). |
 | 4 | Documents | **Dropped for the POC** (user, 2026-11-27): no document storage; manual entry instead. |
 | 5 | Notifications | **In progress** (HEM-025 to HEM-027). In-app only: no email or digest (user, 2026-11-27). The user approved the start on 2026-11-27. |
-| 5b | Quick start import | **Built, not merged** (HEM-028 spec merged #43; HEM-029 API is PR #45, held at CHANGES_REQUESTED: the duplicate-against-existing check has an open design question the owner postponed; HEM-030 is superseded by HEM-034). Bank file import, read and categorised by AI (Haiku) with an approve/reject step. Needs `ANTHROPIC_API_KEY` on Render. |
-| 5c | Minimal UI and gated analysis | **In progress.** Owner decisions 2026-12-20: Google-only sign-in (merged #52), minimal Claude-desktop-style UI (spec #53 and #56, shell #58, Transactions #59 merged), and the document analysis is **gated by Google sign-in** (not public). Remaining: HEM-033 API (PR #57, stacked on #45), HEM-034 web flow, HEM-037 screen simplification. The live site only updates from `main`, so the analysis flow needs #45 resolved first. |
+| 5b | Quick start import | **Merged** (#45, 2026-12-21). HEM-028 spec #43; HEM-029 API in #45 together with HEM-033, HEM-034 and HEM-037. Bank file import, read and categorised by AI (Haiku) with an approve/reject step. Needs `ANTHROPIC_API_KEY` and `IMPORT_FINGERPRINT_KEY` on Render (both set). HEM-030 is superseded by HEM-034. |
+| 5c | Minimal UI and gated analysis | **Built and merged, waiting for the owner's test.** Owner decisions 2026-12-20: Google-only sign-in (#52), minimal Claude-desktop-style UI (spec #53 and #56, shell #58, Transactions #59), and the document analysis is **gated by Google sign-in** (not public). The analysis API, web flow and screen simplification arrived with #45. Follow-ups are in HEM-038. Owner still has to do the Supabase and Google setup (`docs/deploy.md` section 2). |
 | 6 | Reports & Forecast | Not started |
 | 7 | Agent platform + Savings Agent | Not started |
 | 8 | Contract Analysis Agent | Later. The file is processed in memory and never stored; only approved fields are saved. |
@@ -96,7 +96,7 @@ Order: HEM-017, HEM-018 and HEM-020 run in parallel. HEM-019 follows HEM-018. Th
 | Ticket | Title | Owner | Status | PR |
 |---|---|---|---|---|
 | HEM-028 | Design spec: bank CSV import | Designer | Done | #43 |
-| HEM-029 | API: bank CSV import, AI analyse and commit (PM security review) | Engineer | CHANGES_REQUESTED after round 3 (open: duplicate-against-existing false positive from masked comparison; owner postponed the decision). Migration 0010 must be renumbered 0011 and made additive on top of HEM-036's 0010 before merge. | #45 |
+| HEM-029 | API: bank CSV import, AI analyse and commit (PM security review) | Engineer | Done after 6 review rounds. Duplicates are checked at analyse time by an exact HMAC fingerprint (`IMPORT_FINGERPRINT_KEY`); the commit-time re-check was dropped by owner decision (accepted trade-off). Migrations 0011 and 0012. | #45 |
 | HEM-030 | Web: import flow and dashboard entry points | Engineer | Superseded by HEM-034 | |
 
 ## Phase 5c tickets
@@ -106,11 +106,12 @@ Minimal UI and the analysis journey, gated by Google sign-in (owner decision 202
 | Ticket | Title | Owner | Status | PR |
 |---|---|---|---|---|
 | HEM-032 | Design spec: minimal UI and gated analysis | Designer | Done | #53, amended #56 |
-| HEM-033 | API: analysis report grouped by category, XLSX support (PM security review) | Engineer | In Review, round 5 (sandboxed Excel reader; stacked on #45) | #57 |
-| HEM-034 | Web: sign-in landing, upload prompt, report and approval | Engineer | Todo (after #57 and #45) | |
+| HEM-033 | API: analysis report grouped by category, XLSX support (PM security review) | Engineer | Done (sandboxed Excel reader; folded into #45) | #45 (was #57) |
+| HEM-034 | Web: sign-in landing, upload prompt, report and approval | Engineer | Done (folded into #45) | #45 (was #61) |
 | HEM-035 | Web: minimal tokens and app shell | Engineer | Done | #58 |
 | HEM-036 | Transactions: one merged list (API and web) | Engineer | Done | #59 |
-| HEM-037 | Web: simplify the remaining screens, remove the 960 px column exception | Engineer | Todo | |
+| HEM-037 | Web: simplify the remaining screens, remove the 960 px column exception | Engineer | Done (folded into #45) | #45 (was #62) |
+| HEM-038 | Contract detail page and follow-ups from HEM-037 | Engineer | Todo | |
 
 ## Phase 5 tickets
 
