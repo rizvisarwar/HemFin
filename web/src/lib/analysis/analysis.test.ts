@@ -34,7 +34,7 @@ import {
 
 // ---- file checks ----
 
-test("checkFile: extension, then empty, then size (900,000 bytes)", () => {
+test("checkFile: extension, then empty, then size (100,000 bytes)", () => {
   assert.equal(checkFile({ name: "bank.csv", size: 1200 }), "ok");
   assert.equal(checkFile({ name: "BANK.XLSX", size: 1200 }), "ok");
   assert.equal(checkFile({ name: "bank.xls", size: 1200 }), "unsupported");
@@ -48,7 +48,7 @@ test("checkFile: extension, then empty, then size (900,000 bytes)", () => {
 
 test("fileCheckError uses the spec copy", () => {
   assert.equal(fileCheckError("unsupported").title, "This file type is not supported yet");
-  assert.match(fileCheckError("too_large").body, /900 KB/);
+  assert.match(fileCheckError("too_large").body, /100 KB/);
   assert.equal(fileCheckError("empty").id, "E1");
 });
 

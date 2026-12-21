@@ -36,7 +36,7 @@ async function allTime(page: Page) {
   await expect(page.getByRole("button", { name: "Add by hand", exact: true })).toBeEnabled();
   await page.getByTestId("period").selectOption("all");
 }
-/** The empty state's "Add one by hand": the same Add menu as the header's (a sheet on a phone, a menu from md). */
+/** The empty state's "Add by hand": the same Add menu as the header's (a sheet on a phone, a menu from md). */
 async function addByHand(page: Page, choice: "Spending" | "Earnings") {
   await page.getByTestId("transactions-empty").getByRole("button", { name: "Add by hand" }).click();
   if (isPhone(page)) await page.getByRole("dialog", { name: "Add by hand", exact: true }).getByRole("button", { name: choice }).click();
@@ -239,7 +239,7 @@ test.describe("transactions list", () => {
     await expect(page.getByRole("radiogroup", { name: "Transaction type" })).toHaveCount(0);
     // The header's Add is hidden: the empty state is the one place to add.
     await expect(page.locator("[data-slot=page-header]").getByRole("button", { name: "Add by hand" })).toHaveCount(0);
-    // The empty state's one primary is the upload (a real link). "Add one by hand" is the same Add menu as the header's (M5).
+    // The empty state's one primary is the upload (a real link). "Add by hand" is the same Add menu as the header's (M5).
     await expect(page.getByRole("link", { name: "Upload a file" })).toHaveAttribute("href", "/transactions/import");
     await expect(page.getByRole("button", { name: "Add spending" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add earnings" })).toHaveCount(0);

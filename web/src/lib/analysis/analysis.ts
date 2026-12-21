@@ -31,9 +31,9 @@ export const MORE_TRANSACTIONS_TEXT = "Add more transactions";
 // ---- File checks (client side only; the server checks the content again) ---------------------
 
 /** The API's limit (api/src/hemfin/modules/imports/parsing.py MAX_BYTES). The design spec's "2 MB" is superseded by it. */
-export const MAX_FILE_BYTES = 900_000;
+export const MAX_FILE_BYTES = 100_000;
 export const ACCEPT = ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-export const FORMAT_HINT = "CSV or Excel (.xlsx), up to 900 KB";
+export const FORMAT_HINT = "CSV or Excel (.xlsx), up to 100 KB";
 
 export type FileCheck = "ok" | "unsupported" | "too_large" | "empty";
 
@@ -93,7 +93,7 @@ export const UNSUPPORTED_COPY: AnalyzeErrorView = {
 export const TOO_LARGE_COPY: AnalyzeErrorView = {
   id: "E4",
   title: "This file is too large",
-  body: "The limit is 900 KB. Export a shorter period, such as 3 months, and try again.",
+  body: "The limit is 100 KB. Export a shorter period, such as 3 months, and try again.",
   action: "choose_another",
   keepFile: false,
 };

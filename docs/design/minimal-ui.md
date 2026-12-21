@@ -29,7 +29,7 @@ Example data is fictional. Names, merchants and amounts are invented. The copy m
 ### Amendments (HEM-037, as built, 2026-12-20)
 
 - **7.2 and 9.5, the exception and the tables are gone.** `WIDE_COLUMN_PREFIXES` and the 960 px opt-in are deleted. Every page fits the 672 px column. Only the report and the import review keep 960 px (a scoped block from xl while the report shows). `data-table.tsx`, `responsive-list.tsx` and the filter bar are deleted. No `<table>` is left on the minimal screens.
-- **11.3, 16.1, file size.** The limit is **900 KB** (900,000 bytes, the API's `MAX_BYTES`), not 2 MB. The format hint reads "CSV or Excel (.xlsx), up to 900 KB" and E4 says "The limit is 900 KB."
+- **11.3, 16.1, file size.** The limit is **100 KB** (100,000 bytes, the API's `MAX_BYTES`), not 2 MB. The format hint reads "CSV or Excel (.xlsx), up to 100 KB" and E4 says "The limit is 100 KB." (Owner decision 2026-12-21, HEM-041; it was 900 KB. About 1,000 transactions fit, so "such as 3 months" stays a true suggestion.)
 - **11.6, the strip.** The period reads "2026-01 to 2026-10 (10 months)". The count line is "Transactions  N of M included" (N is the report's count, M every analysed row; "N included" when nothing is left out), followed by the expense and earnings counts.
 - **11.7, Done.** The Done state is: h2 "Imported", the line "Added to Personal: ...", the note "You can edit or delete any of these later. Look for the Imported tag.", then "Go to Transactions" (primary) and "Back to Overview" (text link). There is no separate "Saved." sentence. An error panel's action is an outline (secondary) button, because the Analyse or Save button is on screen too, so only one primary shows. An empty selection reads "Nothing selected" (no "To save:" prefix).
 - **10.1, Overview.** With records, Overview has one Add button (Spending, Earnings, Contract) and no Import entry: "Upload a file" is on Transactions (header and empty state) and, while there are no transactions, in the Personal Overview's upload prompt. "Coming up" shows three rows at most, with "See all" (underlined, with a chevron) to Contracts. "Recurring cost" is the subline on Contracts. A household space with no records shows a plain empty panel and the Add button; the Personal space with no transactions shows the prompt.
@@ -1203,7 +1203,7 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 |  |                                            |  |
 |  |      [ Upload a file                    ]  |  |  primary while no file is chosen, 44 px
 |  |                                            |  |
-|  |   CSV or Excel (.xlsx), up to 900 KB       |  |  text-small muted
+|  |   CSV or Excel (.xlsx), up to 100 KB       |  |  text-small muted
 |  |                                            |  |
 |  |   [file row when a file is chosen:]        |  |
 |  |   [doc] bank-export-2026.csv    [Remove]   |  |  Remove is a 44 px ghost button
@@ -1244,8 +1244,8 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 | H1 on `/transactions/import` | Upload a file |
 | Lead on `/transactions/import` | Add transactions from your bank. We sort them, and you check them before anything is saved. |
 | Prompt | Drop a file here, or |
-| Button | Upload a file on the Overview welcome while no file is chosen; Choose file on `/transactions/import` and once a file is chosen |
-| Format hint | CSV or Excel (.xlsx), up to 900 KB |
+| Button | Upload a file (on Overview and on `/transactions/import`); "Choose another file" once a file is chosen. One label per action (HEM-039). |
+| Format hint | CSV or Excel (.xlsx), up to 100 KB |
 | Drag state | Release to choose this file |
 | File row remove | Remove |
 | Consent label (DRAFT) | I agree that transaction descriptions from this file can be sent to an AI service (Anthropic) to be read and sorted. |
@@ -1261,7 +1261,7 @@ Part B is the upload, analysis, report and approval flow. It needs a signed-in u
 
 **Rules**
 - The file input is labelled "Choose a CSV or Excel file" and has `accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"`.
-- Client checks before any upload: extension `.csv` or `.xlsx`, size 900 KB or less (the API limit is 900,000 bytes), not empty. Other types show E2 at once and nothing is sent. The server checks the content again, not only the name.
+- Client checks before any upload: extension `.csv` or `.xlsx`, size 100 KB or less (the API limit is 100,000 bytes), not empty. Other types show E2 at once and nothing is sent. The server checks the content again, not only the name.
 - **The consent box starts unticked on every visit, every time.** It is never remembered, including after a save. Analyse stays disabled until both the file and the box are ready. The consent flag is sent only with the analyse request (`ai_consent: true`).
 - The analyse request goes to the signed-in route for the Personal space (16.1). The Personal space id comes from `GET /api/v1/me`.
 - Choosing a second file replaces the first. "Remove" clears it.
@@ -1338,7 +1338,7 @@ Errors replace the analysing state and return to the upload prompt, with the fil
 | E1 | Unreadable file (422, `unreadable_layout`, `no_rows`, `low_parse_rate`, `bad_encoding`, `too_many_rows`) | We couldn't read this file | We could not find a list of transactions in it. Check that it is the export from your bank, with one row per transaction. | Choose another file (primary) | No |
 | E2 | Unsupported format (client check, or 415 `not_supported_format`) | This file type is not supported yet | CSV or Excel (.xlsx) is supported for now. Export your transactions as one of these and try again. | Choose another file | No |
 | E3 | Excel cannot be opened (422 `unreadable_excel`) | We couldn't open this Excel file | If the file has a password, save a copy without it and try again. | Choose another file | No |
-| E4 | Too large (client check, or 413 `file_too_large`) | This file is too large | The limit is 900 KB. Export a shorter period, such as 3 months, and try again. | Choose another file | No |
+| E4 | Too large (client check, or 413 `file_too_large`) | This file is too large | The limit is 100 KB. Export a shorter period, such as 3 months, and try again. | Choose another file | No |
 | E5 | Too many requests for this account (429, `rate_limited`) | Please wait a little | You can analyse up to 5 files an hour. Try again in {n} minutes. Your file was not sent. | "Analyse transactions" is disabled until the time passes, then enabled. The file stays. | Yes |
 | E6 | Network error or timeout | We could not reach the server | Check your connection and try again. Your file was not saved. | Try again (keeps the file) | Yes |
 | E7 | Service busy (503, `ai_unavailable`) | The analysis service is busy | Your file was not sent. Try again in a few minutes. | Try again (keeps the file) | Yes |
@@ -1629,7 +1629,7 @@ Category names are sentence case. The examples column is for the designer and th
 | Step 4 done with four links | Replaced by one panel and two links (11.7) | |
 | Button "Analyse file" | "Analyse transactions" | Owner's wording |
 | Page title "Import from CSV" | "Upload a file" | Plain and format-neutral |
-| Limits: CSV only, 2 MB, 5,000 rows | CSV and `.xlsx`, 900 KB, 5,000 rows | Owner asked for Excel. XLSX was out of scope in import.md section 1 |
+| Limits: CSV only, 2 MB, 5,000 rows | CSV and `.xlsx`, 100 KB, 5,000 rows | Owner asked for Excel. XLSX was out of scope in import.md section 1 |
 
 ---
 
@@ -1750,7 +1750,7 @@ Error problem codes (RFC 7807 `type` suffixes):
 |---|---|---|
 | `consent_required` | 422 | `ai_consent` not `true` |
 | `not_supported_format` | 415 | Anything other than CSV or `.xlsx` (E2) |
-| `file_too_large` | 413 | Over 900 KB (E4) |
+| `file_too_large` | 413 | Over 100 KB (E4) |
 | `unreadable_excel` | 422 | Corrupt or password-protected `.xlsx` (E3) |
 | `unreadable_layout`, `no_rows`, `low_parse_rate`, `bad_encoding`, `too_many_rows` | 422 | As import.md 6.2 and 6.3 (E1) |
 | `rate_limited` | 429 | E5, per account. With `Retry-After` in seconds |

@@ -83,7 +83,7 @@ test.describe("upload prompt", () => {
     await openPrompt(page, context, info);
     await expect(page.getByTestId("dashboard-first-run")).toHaveCount(0); // the prompt replaces the first-run panel
     await expect(page.getByText("Drop a file here, or")).toBeVisible();
-    await expect(page.getByText("CSV or Excel (.xlsx), up to 900 KB")).toBeVisible();
+    await expect(page.getByText("CSV or Excel (.xlsx), up to 100 KB")).toBeVisible();
     await expect(page.getByText("Nothing is saved until you approve it. You can edit any record later.")).toBeVisible();
     // The welcome (HEM-039): what to do, one file for now, and the one filled button is "Upload a file".
     await expect(page.getByRole("heading", { level: 2, name: "Welcome to HemFin" })).toBeVisible();
@@ -607,7 +607,7 @@ test.describe("errors", () => {
     { code: "unsupported_format", title: "This file type is not supported yet", body: /CSV or Excel \(\.xlsx\) is supported for now\./, action: "Choose another file", keeps: false },
     { code: "not_supported_format", title: "This file type is not supported yet", body: /Export your transactions as one of these and try again\./, action: "Choose another file", keeps: false },
     { code: "unreadable_excel", title: "We couldn't open this Excel file", body: /The Excel file is password protected\. If the file has a password, save a copy without it and try again\./, action: "Choose another file", keeps: false, file: "mock-unreadable_excel.xlsx" },
-    { code: "file_too_large", title: "This file is too large", body: /The limit is 900 KB\. Export a shorter period, such as 3 months, and try again\./, action: "Choose another file", keeps: false },
+    { code: "file_too_large", title: "This file is too large", body: /The limit is 100 KB\. Export a shorter period, such as 3 months, and try again\./, action: "Choose another file", keeps: false },
     { code: "service_busy", title: "The analysis service is busy", body: /Excel files are being processed right now\. Try again in a few seconds\./, action: "Try again", keeps: true },
     { code: "ai_unavailable", title: "The analysis service is busy", body: /Your file was not sent\. Try again in a few minutes\./, action: "Try again", keeps: true },
     { code: "server_error", title: "We could not reach the server", body: /Check your connection and try again\. Your file was not saved\./, action: "Try again", keeps: true },
@@ -663,14 +663,14 @@ test.describe("errors", () => {
     await snap(page, info, "error-client-unsupported");
   });
 
-  test("E4 at the client: over 900,000 bytes is refused at once and nothing is sent", async ({ page, context }, info) => {
+  test("E4 at the client: over 100,000 bytes is refused at once and nothing is sent", async ({ page, context }, info) => {
     const { me } = await openPrompt(page, context, info);
-    await fileInput(page).setInputFiles({ name: "big.csv", mimeType: "text/csv", buffer: Buffer.alloc(900_001, "a") });
+    await fileInput(page).setInputFiles({ name: "big.csv", mimeType: "text/csv", buffer: Buffer.alloc(100_001, "a") });
     await expect(page.getByTestId("analysis-error")).toContainText("This file is too large");
-    await expect(page.getByTestId("analysis-error")).toContainText("The limit is 900 KB.");
+    await expect(page.getByTestId("analysis-error")).toContainText("The limit is 100 KB.");
     expect((await importCalls(me)).analyze_count).toBe(0);
     // Exactly at the limit is fine.
-    await fileInput(page).setInputFiles({ name: "edge.csv", mimeType: "text/csv", buffer: Buffer.alloc(900_000, "a") });
+    await fileInput(page).setInputFiles({ name: "edge.csv", mimeType: "text/csv", buffer: Buffer.alloc(100_000, "a") });
     await expect(page.getByTestId("analysis-error")).toHaveCount(0);
     await expect(page.getByTestId("file-name")).toHaveText("edge.csv");
     await snap(page, info, "error-client-too-large");

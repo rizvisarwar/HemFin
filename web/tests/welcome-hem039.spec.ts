@@ -20,7 +20,7 @@ test.describe("welcome landing", () => {
     const upload = page.getByRole("button", { name: "Upload a file" });
     await expect(upload).toBeEnabled();
     // Accepted files, AI reading and "nothing saved until you approve" are all on the first screen.
-    await expect(page.getByText("CSV or Excel (.xlsx), up to 900 KB")).toBeVisible();
+    await expect(page.getByText("CSV or Excel (.xlsx), up to 100 KB")).toBeVisible();
     await expect(page.getByText(/sent to an AI service/)).toBeVisible();
     await expect(page.getByText("Nothing is saved until you approve it. You can edit any record later.")).toBeVisible();
     // One file for now: no promise of several (HEM-040).

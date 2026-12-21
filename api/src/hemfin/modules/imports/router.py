@@ -60,7 +60,7 @@ _COMMIT_ERRORS: dict[int | str, dict[str, Any]] = {
     "/analyze",
     summary="Analyse a bank CSV (writes nothing)",
     description=(
-        "Multipart upload: `file` (CSV or `.xlsx`, at most 900 KB and 5,000 rows) and "
+        "Multipart upload: `file` (CSV or `.xlsx`, at most 100 KB and 5,000 rows) and "
         "`ai_consent=true`. The "
         "file is processed in memory and never stored. Returns a preview to review, then send "
         "the approved selection to `commit`."
@@ -104,7 +104,7 @@ async def analyze_import(
     data = await file.read(MAX_BYTES + 1)
     await file.close()
     if len(data) > MAX_BYTES:
-        raise CodedHTTPException(413, "file_too_large", "The file is larger than 900 KB.")
+        raise CodedHTTPException(413, "file_too_large", "The file is larger than 100 KB.")
     file_kind = xlsx.sniff(data)  # decided from the content, never the name or declared type
 
     try:
@@ -160,7 +160,9 @@ async def commit_import(
 # Declared size cap for the whole request (file plus multipart envelope), checked before the
 # body is read; uvicorn never delivers more bytes than Content-Length declares. Staying under
 # 1 MiB means Starlette never spools the body to a temp file, so the CSV stays in memory only.
-MAX_REQUEST_BYTES = 1_000_000
+# The cap is the file limit plus 10 KB of multipart envelope (boundaries, headers, the consent
+# field), so the whole request stays near 100 KB.
+MAX_REQUEST_BYTES = MAX_BYTES + 10_000
 _ANALYZE_PATH = re.compile(r"^/api/v1/spaces/[^/]+/imports/analyze$")
 
 
@@ -181,7 +183,7 @@ class UploadSizeLimitMiddleware:
             if raw is None or not raw.isdigit():
                 problem = (411, "length_required", "Content-Length is required.")
             elif int(raw) > MAX_REQUEST_BYTES:
-                problem = (413, "file_too_large", "The file is larger than 900 KB.")
+                problem = (413, "file_too_large", "The file is larger than 100 KB.")
             if problem is not None:
                 status, code, detail = problem
                 response = problem_response(
