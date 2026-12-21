@@ -332,6 +332,12 @@ def test_reader_constants_match_the_import_parser() -> None:
     )
 
 
+def test_the_sandbox_input_bound_is_the_upload_cap() -> None:
+    from hemfin.modules.analysis_report import sandbox
+
+    assert sandbox.MAX_INPUT_BYTES == parsing.MAX_BYTES == 100_000
+
+
 def test_reply_protocol_is_plain_json() -> None:
     reply = json.loads(json.dumps({"ok": False, "code": "no_rows", "detail": "d"}))
     assert reply["code"] == "no_rows"
